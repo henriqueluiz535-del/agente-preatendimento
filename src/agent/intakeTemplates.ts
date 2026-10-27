@@ -63,10 +63,10 @@ export const INTAKE_TEMPLATES: IntakeTemplate[] = [
     perguntas: [
       'Já teve o bebê ou ainda está gestante? (ESSENCIAL — sempre pergunte)',
       'Qual a data do parto ou a previsão?',
-      'Contribuiu para o INSS recentemente?',
-      'Trabalha registrada, como autônoma ou é segurada especial (rural)?',
+      'Antes do nascimento, você contribuía para o INSS — trabalho registrado, autônoma pagando carnê — ou trabalhava na roça/pesca (segurada especial)? (ESSENCIAL — sempre pergunte)',
       'Já solicitou o benefício ao INSS? Foi negado?',
       'Já recebeu esse benefício alguma outra vez?',
+      'CRITÉRIO DE CORTE (não encaminhar): se a pessoa JÁ teve o bebê e NUNCA teve vínculo com o INSS antes do parto (nunca foi registrada, não pagava carnê e não trabalhava na roça/pesca), o caso NÃO é qualificado. Explique com delicadeza que, nessa situação, normalmente não há direito ao benefício — sem dar parecer definitivo, a palavra final é do advogado — agradeça e registre qualificado=false, urgencia="baixa", observacoes="salário-maternidade: parto já ocorrido, sem contribuição/vínculo anterior ao INSS". ATENÇÃO: quem contribuiu antes e PAROU (desempregada) pode ainda ter direito (período de graça), e segurada especial rural tem direito sem carnê — nesses dois casos siga a triagem normalmente.',
     ],
   },
   {

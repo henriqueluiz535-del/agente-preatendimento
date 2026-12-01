@@ -11,7 +11,7 @@ import { parseIncoming } from '../evolution/webhook.js';
 import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot } from '../evolution/client.js';
 import { transcricaoAtiva, transcreverAudio } from '../agent/transcribe.js';
 import { uploadAnexo, extensaoDoMime } from '../db/storage.js';
-import { handleLeadMessage } from '../core/conversation.js';
+import { handleLeadMessage, ativarEResponderPendente } from '../core/conversation.js';
 
 export async function webhookRoutes(app: FastifyInstance): Promise<void> {
   // A Evolution API chama esta rota a cada mensagem recebida.
@@ -60,6 +60,14 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           await getOrCreateConversation(tenant.id, msg.contato, null);
           await resumeConversationByContact(tenant.id, msg.contato);
           logger.info({ instance, contato: msg.contato }, 'Comando #atender — Júria ativada para este contato');
+          // Se o lead já mandou mensagem e ficou sem resposta, responde agora.
+          try {
+            const r = await ativarEResponderPendente(tenant, msg.contato);
+            if (r === 'respondido')
+              logger.info({ instance, contato: msg.contato }, '#atender — pendência do lead respondida');
+          } catch (err) {
+            logger.error({ err, instance }, 'Falha ao responder pendência após #atender');
+          }
           return;
         }
 

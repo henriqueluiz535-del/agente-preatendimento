@@ -1,7 +1,9 @@
 import { logger } from '../logger.js';
-import type { Tenant } from '../db/types.js';
+import type { Tenant, Conversation } from '../db/types.js';
 import {
   getOrCreateConversation,
+  getConversation,
+  getLastMessage,
   addMessage,
   getRecentMessages,
   upsertLead,
@@ -15,6 +17,78 @@ import {
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
 import { notificarAdvogado } from '../notify/handoff.js';
+
+/**
+ * Miolo do atendimento: lê o histórico, pensa (IA), responde pelo WhatsApp,
+ * atualiza a ficha e encaminha se qualificado. Usado tanto quando chega
+ * mensagem nova do lead quanto ao "ativar a Júria" com pendência.
+ */
+async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato: string): Promise<void> {
+  const history = await getRecentMessages(conversa.id, 30);
+  // Ajustes internos antes de ir para a IA:
+  // - o caminho do anexo ("[arquivo:...]") sai do texto
+  // - mensagem enviada pelo ADVOGADO via CRM vira 'assistant' com marcador,
+  //   para a IA saber que não foi ela quem escreveu
+  const historyIA = history.map((m) => ({
+    role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
+    content:
+      (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
+      (m.content.replace(/\[arquivo:[^\]]+\]/g, '').trim() || m.content),
+  }));
+  const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA);
+
+  // Responde ao lead pelo WhatsApp
+  await sendText(tenant.evolution_instance, contato, reply);
+  await addMessage(conversa.id, 'assistant', reply);
+  logger.info(
+    { instance: tenant.evolution_instance, contato, conversa: conversa.id },
+    'Resposta enviada ao lead',
+  );
+
+  // Atualiza a ficha estruturada, se houver algo novo
+  if (Object.keys(lead).length > 0) {
+    await upsertLead(conversa.id, tenant.id, {
+      nome: lead.nome,
+      area_juridica: lead.area_juridica,
+      resumo_caso: lead.resumo_caso,
+      urgencia: lead.urgencia,
+      qualificado: lead.qualificado ?? undefined,
+      dados: lead.observacoes ? { observacoes: lead.observacoes } : undefined,
+    });
+  }
+
+  // Encaminhamento: notifica o advogado uma única vez.
+  // Dispara tanto pela flag explícita quanto por qualificado=true — a IA às
+  // vezes marca só um dos dois, e um lead qualificado nunca pode se perder.
+  const deveEncaminhar = prontoParaEncaminhar || lead.qualificado === true;
+  if (deveEncaminhar && conversa.status !== 'encaminhado') {
+    await notificarAdvogado(tenant, contato, lead);
+    await markLeadEncaminhado(conversa.id);
+    await setConversationStatus(conversa.id, 'encaminhado');
+    await marcarEtapaQualificado(conversa.id); // avança no funil do CRM
+  }
+}
+
+/**
+ * "Ativar a Júria" para um contato (#atender, #voltar ou botão no CRM/painel):
+ * reativa a conversa e, se a ÚLTIMA mensagem for do lead (pendência sem
+ * resposta), a Júria responde na hora — sem esperar o lead escrever de novo.
+ */
+export async function ativarEResponderPendente(
+  tenant: Tenant,
+  contato: string,
+): Promise<'respondido' | 'sem_pendencia' | 'sem_conversa'> {
+  const conversa = await getConversation(tenant.id, contato);
+  if (!conversa) return 'sem_conversa';
+  if (conversa.status !== 'ativo') {
+    await setConversationStatus(conversa.id, 'ativo');
+    conversa.status = 'ativo';
+  }
+  const ultima = await getLastMessage(conversa.id);
+  if (!ultima || ultima.role !== 'user') return 'sem_pendencia';
+  await conduzirConversa(tenant, conversa, contato);
+  return 'respondido';
+}
 
 /**
  * Fluxo principal de uma mensagem recebida de um lead:
@@ -79,47 +153,5 @@ export async function handleLeadMessage(
     logger.warn({ err }, 'Falha ao registrar atribuição do criativo (migração pendente?)');
   }
 
-  const history = await getRecentMessages(conversa.id, 30);
-  // Ajustes internos antes de ir para a IA:
-  // - o caminho do anexo ("[arquivo:...]") sai do texto
-  // - mensagem enviada pelo ADVOGADO via CRM vira 'assistant' com marcador,
-  //   para a IA saber que não foi ela quem escreveu
-  const historyIA = history.map((m) => ({
-    role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
-    content:
-      (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
-      (m.content.replace(/\[arquivo:[^\]]+\]/g, '').trim() || m.content),
-  }));
-  const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA);
-
-  // Responde ao lead pelo WhatsApp
-  await sendText(tenant.evolution_instance, contato, reply);
-  await addMessage(conversa.id, 'assistant', reply);
-  logger.info(
-    { instance: tenant.evolution_instance, contato, conversa: conversa.id },
-    'Resposta enviada ao lead',
-  );
-
-  // Atualiza a ficha estruturada, se houver algo novo
-  if (Object.keys(lead).length > 0) {
-    await upsertLead(conversa.id, tenant.id, {
-      nome: lead.nome,
-      area_juridica: lead.area_juridica,
-      resumo_caso: lead.resumo_caso,
-      urgencia: lead.urgencia,
-      qualificado: lead.qualificado ?? undefined,
-      dados: lead.observacoes ? { observacoes: lead.observacoes } : undefined,
-    });
-  }
-
-  // Encaminhamento: notifica o advogado uma única vez.
-  // Dispara tanto pela flag explícita quanto por qualificado=true — a IA às
-  // vezes marca só um dos dois, e um lead qualificado nunca pode se perder.
-  const deveEncaminhar = prontoParaEncaminhar || lead.qualificado === true;
-  if (deveEncaminhar && conversa.status !== 'encaminhado') {
-    await notificarAdvogado(tenant, contato, lead);
-    await markLeadEncaminhado(conversa.id);
-    await setConversationStatus(conversa.id, 'encaminhado');
-    await marcarEtapaQualificado(conversa.id); // avança no funil do CRM
-  }
+  await conduzirConversa(tenant, conversa, contato);
 }

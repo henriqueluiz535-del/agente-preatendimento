@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
-import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa } from '../db/repositories.js';
-import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance } from '../evolution/client.js';
+import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
+import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
 import { loginEquipe, validarTokenEquipe, listarEquipe, criarMembro, removerMembro } from '../painel/equipe.js';
@@ -239,6 +239,38 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const token = gerarAcessoDireto(email);
     const host = req.headers.host ?? 'juria.henriquecerdigital.com';
     return reply.send({ link: `https://${host}/crm?acesso=${token}`, validade_dias: 365 });
+  });
+
+  // Iniciar atendimento da Júria com um contato (resgate de lead que ficou
+  // invisível — ex: barrado pelo modo só-anúncios). A Júria manda a PRIMEIRA
+  // mensagem (gancho) pelo WhatsApp do escritório, a conversa fica registrada
+  // e as respostas do lead seguem o fluxo normal.
+  app.post('/admin/tenants/:instance/iniciar', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    const b = (req.body ?? {}) as { contato?: string; mensagem?: string };
+    const contato = (b.contato ?? '').replace(/\D/g, '');
+    if (!contato || contato.length < 10) return reply.code(400).send({ error: 'informe o contato (DDI+DDD+número)' });
+    const tenant = await getTenantByInstance(instance);
+    if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
+    if (tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado (Somente CRM)' });
+    }
+    const conversa = await getOrCreateConversation(tenant.id, contato, null);
+    await resumeConversationByContact(tenant.id, contato);
+    const area = tenant.areas?.length ? ` sobre ${tenant.areas[0]}` : '';
+    const texto =
+      b.mensagem?.trim() ||
+      `Olá! Sou a Júria, assistente de ${tenant.nome_advogado} 😊 Vi seu contato${area} — me conta rapidinho: o que está acontecendo?`;
+    try {
+      await sendText(instance, contato, texto);
+    } catch (err) {
+      logger.error({ err, instance, contato }, 'Falha ao iniciar atendimento (envio)');
+      return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp do escritório está conectado?' });
+    }
+    await addMessage(conversa.id, 'assistant', texto);
+    await ensureLead(conversa.id, tenant.id, null); // aparece no painel e no CRM
+    logger.info({ instance, contato }, 'Atendimento iniciado pela Júria via comando');
+    return reply.send({ ok: true, contato, enviado: texto });
   });
 
   // Resumo do CRM do escritório (acompanhamento da entrega pela agência)

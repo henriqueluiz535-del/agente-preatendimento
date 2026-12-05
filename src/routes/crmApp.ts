@@ -454,7 +454,7 @@ var VERSAO='1.8.0';
 var NOVIDADES=[
  {v:'1.8.0',data:'05/12/2026',titulo:'App no celular + notificações push + Financeiro',itens:[
   'O CRM agora instala como aplicativo no celular: no Android o navegador oferece "Instalar"; no iPhone é Compartilhar → Adicionar à Tela de Início',
-  'Notificações no celular: novo lead na triagem, lead qualificado, reunião agendada, novo cliente fechado, lembrete 30 min antes da reunião e parcela atrasada',
+  'Notificações no celular: novo lead na triagem, triagem feita (lead encaminhado), reunião agendada, novo cliente fechado, lembrete 30 min antes da reunião e parcela atrasada',
   'Ative em Meu perfil → Notificações no celular — e escolha quais avisos quer receber',
   'Nova aba Financeiro: cadastre as parcelas dos honorários com vencimento e acompanhe pago, pendente e atrasado — com aviso automático de atraso'
  ]},
@@ -1159,7 +1159,7 @@ function cancelarAgendada(aid){
 // =============== PUSH (notificações no celular) ===============
 var PUSH_TIPOS=[
  ['novolead','🚀 Novo lead na triagem','A Júria começou a atender um contato novo'],
- ['qualificado','⭐ Lead qualificado','A Júria qualificou e encaminhou — hora de agir'],
+ ['qualificado','✅ Triagem feita','A Júria concluiu a triagem e encaminhou o lead — hora de agir'],
  ['reuniao','📅 Reunião agendada','Alguém marcou reunião no CRM'],
  ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião'],
  ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
@@ -1193,7 +1193,7 @@ function renderPushBox(){
     return reg.pushManager.getSubscription().then(function(sub){
       if(!sub){
         bx.innerHTML='<button class="btn sm" onclick="ativarPush()">Ativar notificações neste aparelho</button>'+
-          '<div class="mini" style="margin-top:6px">Novo lead, lead qualificado, reunião, cliente fechado, lembrete e parcela atrasada.</div>'+
+          '<div class="mini" style="margin-top:6px">Novo lead, triagem feita, reunião, cliente fechado, lembrete e parcela atrasada.</div>'+
           (ehIphone()&&!appInstalado()?'<div class="mini" style="margin-top:4px">No iPhone, instale antes: Safari → Compartilhar → Adicionar à Tela de Início.</div>':'');
         return;
       }

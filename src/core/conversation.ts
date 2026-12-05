@@ -71,8 +71,8 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
     enviarPushTenant(
       tenant.id,
       'qualificado',
-      '⭐ Lead qualificado!',
-      `${lead.nome ?? 'Lead'}${lead.area_juridica ? ` — ${lead.area_juridica}` : ''}. A Júria encaminhou: hora de agir.`,
+      '✅ Triagem feita!',
+      `${lead.nome ?? 'Lead'}${lead.area_juridica ? ` — ${lead.area_juridica}` : ''}. A Júria concluiu a triagem e encaminhou: hora de agir.`,
     ).catch(() => {});
   }
 }

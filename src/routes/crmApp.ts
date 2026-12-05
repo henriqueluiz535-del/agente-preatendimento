@@ -18,9 +18,35 @@ html{color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--texto);font-family:var(--sans);font-size:14px;line-height:1.45}
 .hidden{display:none!important}
 button{font-family:inherit}
-/* ---------- login ---------- */
-.login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1a1a1a,#000);padding:20px}
-.login .box{background:var(--card);border-radius:18px;padding:34px;max-width:380px;width:100%;text-align:center;border:1px solid var(--linha);border-top:3px solid var(--dourado)}
+/* ---------- login (premium: feixes dourados + borda viva) ---------- */
+/* A tela de entrada é sempre escura, mesmo no tema claro: */
+.login{--dourado:#e8b84b;--dourado2:#f2c65f;--muted:#8d8468;--texto:#f0ead8;--linha:#2b2817;--card2:#14130e;
+  color-scheme:dark;color:#f0ead8;min-height:100vh;display:flex;align-items:center;justify-content:center;
+  background:#070604;padding:20px;position:relative;overflow:hidden}
+.lgbeams{position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(ellipse 70% 45% at 50% -12%,rgba(232,184,75,.16),transparent 62%),
+  linear-gradient(118deg,transparent 28%,rgba(232,184,75,.12) 38%,transparent 46%),
+  linear-gradient(118deg,transparent 52%,rgba(255,228,150,.07) 60%,transparent 67%),
+  linear-gradient(118deg,transparent 70%,rgba(232,184,75,.10) 80%,transparent 88%)}
+.lgbeams::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 118%,rgba(232,184,75,.09),transparent 55%)}
+@property --lga{syntax:'<angle>';initial-value:210deg;inherits:false}
+.lgwrap{position:relative;max-width:396px;width:100%;border-radius:23px;padding:1.6px;z-index:1;
+  background:conic-gradient(from var(--lga,210deg),rgba(232,184,75,.07),#e8b84b 13%,rgba(255,238,185,.75) 21%,rgba(232,184,75,.07) 40%,rgba(232,184,75,.07) 56%,rgba(232,184,75,.55) 70%,rgba(232,184,75,.07) 85%);
+  box-shadow:0 0 46px rgba(232,184,75,.15),0 26px 60px rgba(0,0,0,.65);
+  animation:lgGira 7s linear infinite}
+@keyframes lgGira{to{--lga:570deg}}
+.login .box{background:linear-gradient(180deg,rgba(23,21,14,.96),rgba(13,12,9,.97));backdrop-filter:blur(10px);
+  border-radius:21px;padding:36px 32px 28px;width:100%;text-align:center}
+.lgin{position:relative;margin-top:2px}
+.lgin .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#8d8468;pointer-events:none;display:flex}
+.lgin input{padding:0 40px 0 38px;height:44px;background:#14130e;border:1px solid #2b2817;border-radius:11px}
+.lgin input:focus-visible{border-color:rgba(232,184,75,.65);box-shadow:0 0 0 3px rgba(232,184,75,.12)}
+.olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:#8d8468;cursor:pointer;padding:7px;display:flex}
+.olho:hover{color:var(--dourado)}
+.lgbt{width:100%;margin-top:14px;height:46px;font-size:14.5px;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:8px}
+.lgbt .seta{transition:transform .15s ease;font-weight:900}
+.lgbt:hover .seta{transform:translateX(3px)}
+.login label{color:#cfcabd}
 .logoH{width:60px;height:60px;margin:0 auto 12px;border:3px solid var(--dourado);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:900;color:var(--dourado)}
 .login b{font-size:22px;font-weight:800;letter-spacing:3px}
 .login .sub{display:block;font-size:10px;letter-spacing:4px;color:var(--dourado);text-transform:uppercase;margin:2px 0 20px}
@@ -283,6 +309,12 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wfoot input:focus-visible{outline:none}
 .wsend{background:#00a884;border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
 .wsend:disabled{opacity:.5;cursor:default}
+.wagbt{background:#2a3942;border:none;color:#8696a0;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.wagbt:hover{color:var(--dourado)}
+.wagpend{background:#182229;border-top:1px solid rgba(134,150,160,.18);padding:6px 14px;font-size:11.5px;color:#8696a0;flex-shrink:0;display:flex;flex-direction:column;gap:3px}
+.wagrow{display:flex;align-items:center;gap:6px}
+.wagrow b{color:#e9edef;font-weight:700}
+.wagx{background:none;border:none;color:var(--erro);cursor:pointer;font-weight:800;font-size:12px;margin-left:auto;padding:2px 4px}
 body.claro .walist{background:#fff}
 body.claro .wlhd{background:#f0f2f5}
 body.claro .wbusca{background:#fff;border:1px solid #e0dcd4}
@@ -296,6 +328,9 @@ body.claro .wam.lead.ini::before{border-top-color:#ffffff}
 body.claro .wam.ia.ini::after{border-top-color:#d9fdd3}
 body.claro .wfoot{background:#f0f2f5;color:#54656f}
 body.claro .wfoot input{background:#fff;color:#111b21;border:1px solid #e0dcd4}
+body.claro .wagbt{background:#e4e0d6;color:#54656f}
+body.claro .wagpend{background:#f0f2f5;border-top-color:#e0dcd4;color:#54656f}
+body.claro .wagrow b{color:#111b21}
 /* ===== tema claro (v1.4) ===== */
 .temabt{position:fixed;top:12px;right:14px;z-index:45;width:36px;height:36px;border-radius:50%;border:1px solid var(--linha);
   background:var(--card);color:var(--dourado);cursor:pointer;display:flex;align-items:center;justify-content:center;
@@ -304,7 +339,7 @@ body.claro .wfoot input{background:#fff;color:#111b21;border:1px solid #e0dcd4}
 .conteudo>div>.row:first-child{padding-right:46px}
 body.claro{--bg:#f2efe8;--preto:#ffffff;--card:#ffffff;--card2:#f6f3ec;--dourado:#a87d1c;--dourado2:#8f6a15;
   --texto:#241f16;--muted:#847c6d;--linha:#e2dccd;--ok:#1e9e63;--erro:#d64536;--azul:#2f77c4;--roxo:#7c4fc4;color-scheme:light}
-body.claro .login{background:radial-gradient(circle at 50% 30%,#ffffff,#e9e4d8)}
+/* (a tela de login fica escura também no tema claro — visual premium) */
 body.claro aside{border-right-color:var(--linha)}
 body.claro aside button.mi:hover{background:#f2eee5}
 body.claro aside button.mi.on{background:rgba(168,125,28,.12)}
@@ -338,20 +373,30 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 <button class="temabt" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
 
 <div id="telaLogin" class="login">
-  <div class="box">
+  <div class="lgbeams"></div>
+  <div class="lgwrap"><div class="box">
     <div class="logoH">H</div>
     <b>HENRIQUECER</b><span class="sub">CRM</span>
     <p class="tagline">Gestão completa do comercial do seu escritório</p>
-    <label>E-mail</label><input id="lEmail" type="text" placeholder="advogado@seuescritorio.com"/>
-    <label>Senha</label><input id="lSenha" type="password" placeholder="••••••••"/>
+    <label>E-mail</label>
+    <div class="lgin">
+      <span class="ic"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
+      <input id="lEmail" type="text" placeholder="advogado@seuescritorio.com"/>
+    </div>
+    <label>Senha</label>
+    <div class="lgin">
+      <span class="ic"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+      <input id="lSenha" type="password" placeholder="••••••••"/>
+      <button type="button" class="olho" id="olhoBt" onclick="verSenha()" title="Mostrar senha" aria-label="Mostrar senha"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
     <div class="erroMsg" id="lErro"></div>
-    <button class="btn" style="width:100%;margin-top:12px" onclick="fazerLogin()">Acessar sistema</button>
+    <button class="btn lgbt" onclick="fazerLogin()">Entrar <span class="seta">→</span></button>
     <button class="btn ghost" style="width:100%;margin-top:8px;font-size:12.5px" onclick="esqueciSenha()">Esqueci minha senha</button>
     <div class="lgfoot">
       <span class="online"><i></i>Sistema online</span><br/>
-      Ambiente seguro · HENRIQUECER · v1.6.0
+      Ambiente seguro · HENRIQUECER · v1.7.0
     </div>
-  </div>
+  </div></div>
 </div>
 
 <div id="telaApp" class="app hidden">
@@ -382,8 +427,14 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 <script>
 // =============== infra ===============
 var TK='crm_token';
-var VERSAO='1.6.0';
+var VERSAO='1.7.0';
 var NOVIDADES=[
+ {v:'1.7.0',data:'05/12/2026',titulo:'Mensagens agendadas + visual novo',itens:[
+  'Agende mensagens: clique no relógio 🕐 na aba Conversas, escolha dia, hora e o texto — ele sai sozinho pelo WhatsApp do escritório na hora marcada',
+  'Os envios agendados ficam visíveis na conversa e dá pra cancelar até a hora do disparo',
+  'Quando a mensagem agendada sai, a Júria pausa 24h naquela conversa (igual a responder na hora)',
+  'Tela de entrada repaginada: visual premium escuro com destaque dourado'
+ ]},
  {v:'1.6.0',data:'30/09/2026',titulo:'Responda o lead direto pelo CRM',itens:[
   'Nova caixa de mensagem na aba Conversas: o que você digitar sai pelo WhatsApp do escritório, na hora',
   'Ao responder, a Júria pausa sozinha naquela conversa por 24h (igual a responder pelo celular)',
@@ -458,6 +509,13 @@ function fazerLogin(){
     .catch(function(e){document.getElementById('lErro').textContent=e.message});
 }
 function sair(){localStorage.removeItem(TK);document.getElementById('telaApp').classList.add('hidden');document.getElementById('telaLogin').classList.remove('hidden')}
+function verSenha(){
+  var i=document.getElementById('lSenha');var b=document.getElementById('olhoBt');
+  if(!i)return;
+  var mostra=i.type==='password';
+  i.type=mostra?'text':'password';
+  if(b){b.style.color=mostra?'var(--dourado)':'';b.title=mostra?'Ocultar senha':'Mostrar senha'}
+}
 function esqueciSenha(){
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button>'+
     '<h3>Redefinir senha</h3>'+
@@ -912,6 +970,7 @@ function renderConversas(){
   '</div>'+
   '<div class="wachat"><div class="wahd" id="wahd"><div class="wava">?</div><div><b>Selecione uma conversa</b><small>na lista ao lado</small></div></div>'+
   '<div class="wabody" id="cchat"><div class="vazio" style="color:#8696a0">As mensagens aparecem aqui, como no WhatsApp.</div></div>'+
+  '<div class="wagpend hidden" id="wagpend"></div>'+
   '<div class="wfoot" id="wfoot">🔒 Selecione uma conversa pra ver e responder.</div>'+
   '</div></div>';
   el.innerHTML=h;
@@ -973,7 +1032,9 @@ function abrirChat(id){
     pintarFotoLead(id,'wavaHd');}
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarResposta()"/>'+
+    '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">🕐</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+  carregarAgendadas(id);
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/leads/'+id+'/mensagens').then(function(d){
     var h='';var diaAnt='';var roleAnt='';
@@ -1010,6 +1071,55 @@ function enviarResposta(){
       if(inp)inp.focus();
     })
     .catch(function(e){if(bt)bt.disabled=false;alert('Não consegui enviar: '+e.message)});
+}
+// ---- mensagens agendadas (saem sozinhas na hora marcada) ----
+function carregarAgendadas(id){
+  var bx=document.getElementById('wagpend');if(!bx)return;
+  api('/api/crm/leads/'+id+'/agendadas').then(function(d){
+    bx=document.getElementById('wagpend');
+    if(!bx||CHAT_ATUAL!==id)return;
+    var lista=(d&&d.agendadas)||[];
+    if(!lista.length){bx.classList.add('hidden');bx.innerHTML='';return}
+    bx.classList.remove('hidden');
+    bx.innerHTML=lista.map(function(a){
+      var dt=new Date(a.enviar_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+      var t=String(a.texto||'');if(t.length>64)t=t.slice(0,64)+'…';
+      return '<div class="wagrow">🕐 <b>'+dt+'</b> · '+esc(t)+
+        '<button class="wagx" onclick="cancelarAgendada(\\''+a.id+'\\')" title="Cancelar este envio">✕</button></div>';
+    }).join('');
+  }).catch(function(){if(bx)bx.classList.add('hidden')});
+}
+function abrirAgendar(){
+  if(!CHAT_ATUAL)return;
+  var id=CHAT_ATUAL;
+  var l=LEADS.find(function(x){return x.id===id})||{};
+  var nome=l.nome||(l.conversations||{}).nome_contato||'o lead';
+  var min=new Date(Date.now()+10*60000);min.setSeconds(0,0);
+  var pad=function(n){return (n<10?'0':'')+n};
+  var vmin=min.getFullYear()+'-'+pad(min.getMonth()+1)+'-'+pad(min.getDate())+'T'+pad(min.getHours())+':'+pad(min.getMinutes());
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>🕐 Agendar mensagem</h3>'+
+   '<p class="mini">Pra <b>'+esc(nome)+'</b> — sai sozinha pelo WhatsApp do escritório na hora marcada. Ao disparar, a Júria pausa 24h nessa conversa.</p>'+
+   '<label>Enviar em</label><input id="agDt" type="datetime-local" value="'+vmin+'" min="'+vmin+'"/>'+
+   '<label>Mensagem</label><textarea id="agTx" rows="4" placeholder="Ex.: Bom dia! Passando pra confirmar nossa reunião de amanhã. 😊"></textarea>'+
+   '<div class="erroMsg" id="agErr"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarAgendada(\\''+id+'\\')">Agendar envio</button>');
+}
+function salvarAgendada(id){
+  var dt=(document.getElementById('agDt')||{}).value;
+  var tx=((document.getElementById('agTx')||{}).value||'').trim();
+  var er=document.getElementById('agErr');
+  if(!dt||!tx){if(er)er.textContent='Preencha a data e a mensagem.';return}
+  var quando=new Date(dt);
+  if(!(quando.getTime()>Date.now())){if(er)er.textContent='Escolha um horário no futuro.';return}
+  api('/api/crm/leads/'+id+'/agendar',{method:'POST',body:JSON.stringify({texto:tx,enviar_em:quando.toISOString()})})
+    .then(function(){fecharModal();if(CHAT_ATUAL===id)carregarAgendadas(id)})
+    .catch(function(e){if(er)er.textContent=e.message});
+}
+function cancelarAgendada(aid){
+  if(!confirm('Cancelar esta mensagem agendada?'))return;
+  api('/api/crm/agendadas/'+aid,{method:'DELETE'})
+    .then(function(){if(CHAT_ATUAL)carregarAgendadas(CHAT_ATUAL)})
+    .catch(function(e){alert('Não consegui cancelar: '+e.message)});
 }
 
 // =============== AGENDA ===============

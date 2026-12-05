@@ -8,6 +8,7 @@ import { maqueteRoutes } from './routes/maquete.js';
 import { crmApiRoutes } from './routes/crmApi.js';
 import { crmAppRoutes } from './routes/crmApp.js';
 import { iniciarFollowups } from './core/followups.js';
+import { iniciarAgendadas } from './core/agendadas.js';
 
 async function main(): Promise<void> {
   const app = Fastify({ loggerInstance: logger as any });
@@ -25,6 +26,7 @@ async function main(): Promise<void> {
   logger.info(`Agente de pré-atendimento no ar na porta ${config.port}`);
 
   iniciarFollowups();
+  iniciarAgendadas();
 }
 
 main().catch((err) => {

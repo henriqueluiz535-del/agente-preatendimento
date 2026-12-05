@@ -320,6 +320,89 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Mensagens agendadas (custo zero de IA) ----------
+  // O texto fica guardado e o servidor envia na hora marcada pelo WhatsApp
+  // do escritório, como envio MANUAL — ao disparar, a Júria pausa 24h.
+  app.post('/api/crm/leads/:id/agendar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const texto = String(b.texto ?? '').trim();
+    const enviarEm = new Date(String(b.enviar_em ?? ''));
+    if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
+    if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    if (Number.isNaN(enviarEm.getTime()) || enviarEm.getTime() < Date.now() - 60_000) {
+      return reply.code(400).send({ error: 'escolha uma data/hora no futuro' });
+    }
+    if (enviarEm.getTime() > Date.now() + 90 * 86_400_000) {
+      return reply.code(400).send({ error: 'agendamento de até 90 dias' });
+    }
+    const { data: lead } = await db
+      .from('leads')
+      .select('conversation_id, conversations(contato)')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    const contato = (lead as any)?.conversations?.contato;
+    if (!lead?.conversation_id || !contato) {
+      return reply.code(400).send({ error: 'este lead não tem conversa no WhatsApp' });
+    }
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    const { data, error } = await db
+      .from('crm_agendadas')
+      .insert({
+        tenant_id: u.tenant_id,
+        lead_id: id,
+        conversation_id: lead.conversation_id,
+        contato,
+        texto,
+        enviar_em: enviarEm.toISOString(),
+        criado_por: (u as any).email ?? '',
+      })
+      .select()
+      .maybeSingle();
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true, agendada: data });
+  });
+
+  app.get('/api/crm/leads/:id/agendadas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { data, error } = await db
+      .from('crm_agendadas')
+      .select('id, texto, enviar_em, status')
+      .eq('tenant_id', u.tenant_id)
+      .eq('lead_id', id)
+      .eq('status', 'pendente')
+      .order('enviar_em')
+      .limit(50);
+    if (error) return reply.send({ agendadas: [] }); // migração pendente — não quebra a tela
+    return reply.send({ agendadas: data ?? [] });
+  });
+
+  app.delete('/api/crm/agendadas/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { error } = await db
+      .from('crm_agendadas')
+      .update({ status: 'cancelada' })
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .eq('status', 'pendente');
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
   // ---------- Eventos (agenda) ----------
   app.get('/api/crm/eventos', async (req, reply) => {
     const u = await auth(req, reply);

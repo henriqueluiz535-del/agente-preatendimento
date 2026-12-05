@@ -125,6 +125,7 @@ const HTML = /* html */ `<!doctype html>
   <header>
     <div class="brand"><b><i>H</i>ENRIQUECER</b><span>Assessoria Digital · Painel Júria</span></div>
     <div style="display:flex;gap:8px">
+      <button class="sair" onclick="abrirVerCrm()">Ver CRM</button>
       <button class="sair hidden" id="btnEquipe" onclick="abrirEquipe()">Equipe</button>
       <button class="sair" onclick="sair()">Sair</button>
     </div>
@@ -631,14 +632,24 @@ function abrirCrm(inst){
     '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="gerarLinkCrm(\\''+inst+'\\')">Ou gerar link p/ o advogado se cadastrar sozinho</button>'+
     '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="verCrmAgora(\\''+inst+'\\',this)">👁 Entrar no CRM agora (ver como está)</button>');
 }
+function abrirVerCrm(){
+  if(!TENANTS||!TENANTS.length){alert('Os escritórios ainda estão carregando — tenta de novo em 2 segundos.');return}
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Ver CRM de qual escritório?</h3>'+
+    '<p class="muted">Abre o CRM do cliente numa aba nova, já logado como HENRIQUECER · Suporte.</p>';
+  TENANTS.slice().sort(function(a,b){return String(a.nome_escritorio||'').localeCompare(String(b.nome_escritorio||''))}).forEach(function(t){
+    h+='<button class="btn ghost" style="width:100%;margin-top:8px;text-align:left" onclick="verCrmAgora(\\''+t.evolution_instance+'\\',this)">👁 '+esc(t.nome_escritorio||t.nome_advogado||t.evolution_instance)+'</button>';
+  });
+  abrirModal(h);
+}
 async function verCrmAgora(inst,bt){
+  var rotulo=bt?bt.textContent:'';
   if(bt){bt.disabled=true;bt.textContent='Abrindo…'}
   try{
     const d=await api('/admin/tenants/'+inst+'/crm-link');
     window.open(d.link,'_blank');
     fecharModal();
   }catch(e){alert('Erro: '+e.message)}
-  if(bt){bt.disabled=false;bt.textContent='👁 Entrar no CRM agora (ver como está)'}
+  if(bt){bt.disabled=false;bt.textContent=rotulo}
 }
 async function gerarLinkCrm(inst){
   const t=TENANTS.find(function(x){return x.evolution_instance===inst})||{};

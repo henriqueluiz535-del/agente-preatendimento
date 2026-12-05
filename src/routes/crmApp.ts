@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { ICONE_512, ICONE_192, ICONE_180 } from './pwaIcons.js';
 
 // CRM HENRIQUECER — aplicação do advogado, servida em /crm.
 // Página única que consome /api/crm/*. Identidade: preto + dourado.
@@ -9,6 +10,14 @@ const HTML = `<!doctype html>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>CRM · HENRIQUECER</title>
+<link rel="manifest" href="/crm/manifest.json"/>
+<meta name="theme-color" content="#0b0a07"/>
+<link rel="icon" type="image/png" href="/crm/icone-192.png"/>
+<link rel="apple-touch-icon" href="/crm/icone-180.png"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Henriquecer"/>
 <style>
 :root{--bg:#0d0d0d;--preto:#000;--card:#191919;--card2:#141414;--dourado:#e8b84b;--dourado2:#d1a238;
 --texto:#f4f2ec;--muted:#9b968c;--linha:#2b2b2b;--ok:#3ecf8e;--erro:#ff6b5e;--azul:#6db3f2;--roxo:#b58ce6;
@@ -208,6 +217,17 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .leadc.atrasada{border-color:rgba(255,107,94,.55)}
 .leadc.feita{opacity:.55}
 .resp{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin:5px 4px 0 0;background:rgba(109,179,242,.14);color:var(--azul)}
+/* financeiro */
+.stp{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:7px;background:#242424;color:var(--muted)}
+.stp.pago{background:rgba(74,222,128,.14);color:var(--ok)}
+.stp.pendente{background:rgba(232,184,75,.15);color:var(--dourado)}
+.stp.atrasado{background:rgba(255,107,94,.16);color:var(--erro)}
+body.claro .stp{background:#e8e3d5}
+/* notificações push (perfil) */
+.pushl{display:flex;gap:9px;align-items:flex-start;margin:9px 0;cursor:pointer;font-weight:400;font-size:12.5px}
+.pushl input{width:auto;margin-top:3px;accent-color:var(--dourado)}
+.pushl span{display:block;line-height:1.3}
+.pushl small{display:block;color:var(--muted);font-size:11px;font-weight:400}
 /* ===== v1.3 — acabamento visual ===== */
 .btn{background:linear-gradient(180deg,#f2c65f,#d9a838);box-shadow:0 2px 10px rgba(232,184,75,.22);transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
 .btn:hover{background:linear-gradient(180deg,#f6cd6e,#e0b044);transform:translateY(-1px);box-shadow:0 4px 16px rgba(232,184,75,.3)}
@@ -394,7 +414,7 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
     <button class="btn ghost" style="width:100%;margin-top:8px;font-size:12.5px" onclick="esqueciSenha()">Esqueci minha senha</button>
     <div class="lgfoot">
       <span class="online"><i></i>Sistema online</span><br/>
-      Ambiente seguro · HENRIQUECER · v1.7.0
+      Ambiente seguro · HENRIQUECER · v1.8.0
     </div>
   </div></div>
 </div>
@@ -408,6 +428,7 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
     <button class="mi" data-v="conversas" onclick="irPara('conversas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>Conversas</button>
     <button class="mi" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Agenda</button>
     <button class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Demandas</button>
+    <button class="mi" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Financeiro</button>
     <button class="mi" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Novidades<span id="novDot" class="novdot hidden"></span></button>
     <div class="rodape"><button class="perfilbt" onclick="modalPerfil()" title="Editar perfil"><span class="avaW"><span class="ava" id="uAva">H</span><i class="dotON"></i></span><span><b id="uNome"></b><span id="uEsc" class="cargo"></span></span></button><button class="sair" onclick="sair()">Sair</button></div>
   </aside>
@@ -418,6 +439,7 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
     <div id="vw-conversas" class="hidden"></div>
     <div id="vw-agenda" class="hidden"></div>
     <div id="vw-demandas" class="hidden"></div>
+    <div id="vw-financeiro" class="hidden"></div>
     <div id="vw-novidades" class="hidden"></div>
   </div>
 </div>
@@ -427,8 +449,15 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 <script>
 // =============== infra ===============
 var TK='crm_token';
-var VERSAO='1.7.0';
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
+var VERSAO='1.8.0';
 var NOVIDADES=[
+ {v:'1.8.0',data:'05/12/2026',titulo:'App no celular + notificações push + Financeiro',itens:[
+  'O CRM agora instala como aplicativo no celular: no Android o navegador oferece "Instalar"; no iPhone é Compartilhar → Adicionar à Tela de Início',
+  'Notificações no celular: novo lead na triagem, lead qualificado, reunião agendada, novo cliente fechado, lembrete 30 min antes da reunião e parcela atrasada',
+  'Ative em Meu perfil → Notificações no celular — e escolha quais avisos quer receber',
+  'Nova aba Financeiro: cadastre as parcelas dos honorários com vencimento e acompanhe pago, pendente e atrasado — com aviso automático de atraso'
+ ]},
  {v:'1.7.0',data:'05/12/2026',titulo:'Mensagens agendadas + visual novo',itens:[
   'Agende mensagens: clique no relógio 🕐 na aba Conversas, escolha dia, hora e o texto — ele sai sozinho pelo WhatsApp do escritório na hora marcada',
   'Os envios agendados ficam visíveis na conversa e dá pra cancelar até a hora do disparo',
@@ -627,9 +656,13 @@ function modalPerfil(){
   '<label>Seu nome</label><input id="pf_nome" value="'+esc(localStorage.getItem('crm_nome')||'')+'"/>'+
   '<div class="erroMsg" id="pf_erro"></div>'+
   '<div class="duo" style="margin-top:12px"><button class="btn" onclick="salvarPerfil()">Salvar</button>'+
-  '<button class="btn ghost sm" onclick="FOTO_TMP=\\'\\';pintarAvatar(document.getElementById(\\'pf_prev\\'),null,\\''+esc(ini.charAt(0))+'\\')">Remover foto</button></div>';
+  '<button class="btn ghost sm" onclick="FOTO_TMP=\\'\\';pintarAvatar(document.getElementById(\\'pf_prev\\'),null,\\''+esc(ini.charAt(0))+'\\')">Remover foto</button></div>'+
+  '<hr style="border:none;border-top:1px solid var(--linha);margin:18px 0 10px"/>'+
+  '<h3 style="font-size:15px;margin:0 0 6px">🔔 Notificações no celular</h3>'+
+  '<div id="pushBox" class="mini">Verificando…</div>';
   abrirModal(h);
   pintarAvatar(document.getElementById('pf_prev'),localStorage.getItem('crm_foto'),ini);
+  renderPushBox();
 }
 function trocarFoto(ev){
   var f=ev.target.files&&ev.target.files[0];if(!f)return;
@@ -684,13 +717,14 @@ function enviarComentario(alvo,id){
 }
 function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
-  ['painel','funil','leads','conversas','agenda','demandas','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  ['painel','funil','leads','conversas','agenda','demandas','financeiro','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
   if(v==='leads')carregarLeads().then(renderLeads);
   if(v==='conversas')carregarLeads().then(renderConversas);
   if(v==='agenda')renderAgenda();
   if(v==='demandas')carregarDemandas();
+  if(v==='financeiro')carregarLeads().then(carregarFinanceiro);
   if(v==='novidades')renderNovidades();
 }
 function renderNovidades(){
@@ -1122,6 +1156,174 @@ function cancelarAgendada(aid){
     .catch(function(e){alert('Não consegui cancelar: '+e.message)});
 }
 
+// =============== PUSH (notificações no celular) ===============
+var PUSH_TIPOS=[
+ ['novolead','🚀 Novo lead na triagem','A Júria começou a atender um contato novo'],
+ ['qualificado','⭐ Lead qualificado','A Júria qualificou e encaminhou — hora de agir'],
+ ['reuniao','📅 Reunião agendada','Alguém marcou reunião no CRM'],
+ ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião'],
+ ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
+ ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro']
+];
+function u8DaChave(b64){
+  var pad='='.repeat((4-b64.length%4)%4);
+  var base=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');
+  var raw=atob(base);var arr=new Uint8Array(raw.length);
+  for(var i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i);
+  return arr;
+}
+function ehIphone(){return /iphone|ipad|ipod/i.test(navigator.userAgent)}
+function appInstalado(){try{return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}}
+function prefsPush(){try{return JSON.parse(localStorage.getItem('crm_push_prefs')||'{}')}catch(e){return{}}}
+function renderPushBox(){
+  var bx=document.getElementById('pushBox');if(!bx)return;
+  if(!('Notification' in window)||!('PushManager' in window)||!('serviceWorker' in navigator)){
+    if(ehIphone()&&!appInstalado()){
+      bx.innerHTML='Pra receber notificações no iPhone, primeiro instale o app:<br/><b>Safari → Compartilhar → "Adicionar à Tela de Início"</b>.<br/>Depois abra pelo ícone novo e ative aqui.';
+    }else{
+      bx.innerHTML='Este navegador não suporta notificações push.';
+    }
+    return;
+  }
+  if(Notification.permission==='denied'){bx.innerHTML='As notificações estão bloqueadas nas configurações do navegador pra este site.';return}
+  navigator.serviceWorker.getRegistration('/crm').then(function(reg){
+    if(!reg)return navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'});
+    return reg;
+  }).then(function(reg){
+    return reg.pushManager.getSubscription().then(function(sub){
+      if(!sub){
+        bx.innerHTML='<button class="btn sm" onclick="ativarPush()">Ativar notificações neste aparelho</button>'+
+          '<div class="mini" style="margin-top:6px">Novo lead, lead qualificado, reunião, cliente fechado, lembrete e parcela atrasada.</div>'+
+          (ehIphone()&&!appInstalado()?'<div class="mini" style="margin-top:4px">No iPhone, instale antes: Safari → Compartilhar → Adicionar à Tela de Início.</div>':'');
+        return;
+      }
+      var p=prefsPush();
+      var h='<div class="mini" style="color:var(--ok);font-weight:700">✓ Ativas neste aparelho</div>';
+      PUSH_TIPOS.forEach(function(t){
+        var on=p[t[0]]!==false;
+        h+='<label class="pushl"><input type="checkbox" '+(on?'checked':'')+' onchange="mudarPrefPush(\\''+t[0]+'\\',this.checked)"/> <span><b>'+t[1]+'</b><small>'+t[2]+'</small></span></label>';
+      });
+      h+='<div class="duo" style="margin-top:8px"><button class="btn ghost sm" onclick="testarPush(this)">Enviar teste</button><button class="btn ghost sm" style="color:var(--erro)" onclick="desativarPush()">Desativar aqui</button></div>';
+      bx.innerHTML=h;
+    });
+  }).catch(function(){bx.innerHTML='Não consegui verificar as notificações neste aparelho.'});
+}
+function ativarPush(){
+  Notification.requestPermission().then(function(perm){
+    if(perm!=='granted'){renderPushBox();return}
+    navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).then(function(){return navigator.serviceWorker.ready})
+    .then(function(reg){
+      return api('/api/crm/push/chave').then(function(d){
+        return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8DaChave(d.publicKey)});
+      });
+    })
+    .then(function(sub){
+      var j=sub.toJSON();
+      var prefs={};PUSH_TIPOS.forEach(function(t){prefs[t[0]]=true});
+      localStorage.setItem('crm_push_prefs',JSON.stringify(prefs));
+      localStorage.setItem('crm_push_endpoint',sub.endpoint);
+      return api('/api/crm/push/sub',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint,keys:j.keys,prefs:prefs})});
+    })
+    .then(function(){renderPushBox();return api('/api/crm/push/teste',{method:'POST',body:'{}'})})
+    .catch(function(e){alert('Não consegui ativar: '+e.message)});
+  });
+}
+function mudarPrefPush(tipo,on){
+  var p=prefsPush();p[tipo]=!!on;
+  localStorage.setItem('crm_push_prefs',JSON.stringify(p));
+  var ep=localStorage.getItem('crm_push_endpoint');
+  if(ep)api('/api/crm/push/sub',{method:'PATCH',body:JSON.stringify({endpoint:ep,prefs:p})}).catch(function(){});
+}
+function testarPush(bt){
+  if(bt)bt.disabled=true;
+  api('/api/crm/push/teste',{method:'POST',body:'{}'}).then(function(){if(bt){bt.disabled=false;bt.textContent='Teste enviado ✓'}})
+   .catch(function(){if(bt)bt.disabled=false});
+}
+function desativarPush(){
+  navigator.serviceWorker.getRegistration('/crm').then(function(reg){
+    if(!reg)return null;
+    return reg.pushManager.getSubscription();
+  }).then(function(sub){
+    if(sub){api('/api/crm/push/sub',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})}).catch(function(){});return sub.unsubscribe()}
+    return null;
+  }).then(function(){localStorage.removeItem('crm_push_endpoint');renderPushBox()});
+}
+
+// =============== FINANCEIRO (parcelas) ===============
+var PARC=[];var PARC_MIG=false;
+function hojeISOf(){var d=new Date();var p=function(n){return(n<10?'0':'')+n};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function stParc(p){if(p.status==='pago')return 'pago';return String(p.vencimento)<hojeISOf()?'atrasado':'pendente'}
+function brl(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function carregarFinanceiro(){
+  api('/api/crm/parcelas').then(function(d){PARC=d.parcelas||[];PARC_MIG=!!d.pendenteMigracao;renderFinanceiro()})
+   .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
+}
+function renderFinanceiro(){
+  var el=document.getElementById('vw-financeiro');if(!el)return;
+  var mes=hojeISOf().slice(0,7);
+  var recMes=0,atr=0,pagoMes=0,pend=0;
+  PARC.forEach(function(p){
+    var st=stParc(p);var v=Number(p.valor)||0;
+    if(st==='pago'){if(String(p.pago_em||'').slice(0,7)===mes)pagoMes+=v}
+    else{pend+=v;
+      if(st==='atrasado')atr+=v;
+      if(String(p.vencimento).slice(0,7)===mes)recMes+=v}
+  });
+  var h='<div class="row"><h2>Financeiro</h2><button class="btn sm" onclick="modalParcela()">+ Nova parcela</button></div>';
+  h+='<p class="mini" style="margin:0 0 14px">Parcelas dos honorários com vencimento. Atrasadas geram aviso no celular todo dia de manhã (ative no seu perfil).</p>';
+  h+='<div class="kpis" style="margin-bottom:14px">'+
+    '<div class="kpi"><small>A receber no mês</small><b style="display:block;font-size:19px;margin-top:3px">'+brl(recMes)+'</b></div>'+
+    '<div class="kpi"><small>Atrasado</small><b style="display:block;font-size:19px;margin-top:3px;color:var(--erro)">'+brl(atr)+'</b></div>'+
+    '<div class="kpi"><small>Recebido no mês</small><b style="display:block;font-size:19px;margin-top:3px;color:var(--ok)">'+brl(pagoMes)+'</b></div>'+
+    '<div class="kpi"><small>Pendente (total)</small><b style="display:block;font-size:19px;margin-top:3px">'+brl(pend)+'</b></div></div>';
+  if(PARC_MIG){h+='<div class="card">O financeiro ainda está sendo preparado pra este escritório — avise a HENRIQUECER.</div>';el.innerHTML=h;return}
+  if(!PARC.length){h+='<div class="card" style="text-align:center;color:var(--muted);padding:30px">Nenhuma parcela ainda.<br/>Clique em <b>+ Nova parcela</b> pra cadastrar os honorários parcelados de um cliente.</div>';el.innerHTML=h;return}
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Cliente / descrição</th><th>Valor</th><th>Vencimento</th><th>Status</th><th></th></tr></thead><tbody>';
+  PARC.forEach(function(p){
+    var st=stParc(p);
+    var nome=(p.leads&&p.leads.nome)||'';
+    var rot=nome?esc(nome)+(p.descricao?' <span class="mini">· '+esc(p.descricao)+'</span>':''):esc(p.descricao||'—');
+    var vc=String(p.vencimento).split('-');var venc=vc.length===3?vc[2]+'/'+vc[1]+'/'+vc[0]:p.vencimento;
+    h+='<tr><td>'+rot+'</td><td style="font-weight:700">'+brl(p.valor)+'</td><td>'+venc+'</td>'+
+      '<td><span class="stp '+st+'">'+(st==='pago'?'Pago':(st==='atrasado'?'Atrasado':'Pendente'))+'</span></td>'+
+      '<td style="white-space:nowrap;text-align:right">'+
+      (st==='pago'
+        ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">↩ Reabrir</button>'
+        :'<button class="btn sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">✓ Pago</button>')+
+      ' <button class="btn ghost sm" style="color:var(--erro)" title="Excluir" onclick="excluirParcela(\\''+p.id+'\\')">✕</button></td></tr>';
+  });
+  h+='</tbody></table></div>';
+  el.innerHTML=h;
+}
+function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(carregarFinanceiro).catch(function(e){alert('Erro: '+e.message)})}
+function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(carregarFinanceiro).catch(function(e){alert('Erro: '+e.message)})}
+function modalParcela(){
+  var ops='<option value="">(sem vínculo com cliente)</option>';
+  LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
+    if(l.nome)ops+='<option value="'+l.id+'">'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
+  });
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Nova parcela</h3>'+
+   '<label>Cliente</label><select id="pc_lead">'+ops+'</select>'+
+   '<label>Descrição (opcional)</label><input id="pc_desc" placeholder="Ex.: honorário inicial"/>'+
+   '<div class="duo"><div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500"/></div>'+
+   '<div><label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'"/></div></div>'+
+   '<label>Quantas parcelas</label><select id="pc_rep">'+[1,2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+(n===1?'Só uma':n+'x (uma por mês)')+'</option>'}).join('')+'</select>'+
+   '<div class="erroMsg" id="pc_erro"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarParcela()">Salvar</button>');
+}
+function salvarParcela(){
+  var er=document.getElementById('pc_erro');
+  var b={lead_id:document.getElementById('pc_lead').value||null,
+    descricao:document.getElementById('pc_desc').value,
+    valor:parseFloat(document.getElementById('pc_valor').value||'0'),
+    vencimento:document.getElementById('pc_venc').value,
+    repetir:parseInt(document.getElementById('pc_rep').value||'1',10)};
+  if(!b.valor||b.valor<=0){er.textContent='Informe o valor.';return}
+  if(!b.vencimento){er.textContent='Informe o vencimento.';return}
+  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(){fecharModal();carregarFinanceiro()})
+   .catch(function(e){er.textContent=e.message});
+}
+
 // =============== AGENDA ===============
 var AG={modo:'mes',ref:new Date(),filtro:'todos'};
 function stEv(e){return e.status||(e.concluido?'realizada':'pendente')}
@@ -1435,8 +1637,61 @@ else if(tk()){api('/api/crm/leads').then(iniciar).catch(function(){sair()})}
 </body>
 </html>`;
 
+// ---------- PWA: manifest, service worker e ícones ----------
+const MANIFEST = JSON.stringify({
+  name: 'HENRIQUECER CRM',
+  short_name: 'Henriquecer',
+  start_url: '/crm',
+  scope: '/crm',
+  display: 'standalone',
+  background_color: '#0b0a07',
+  theme_color: '#0b0a07',
+  icons: [
+    { src: '/crm/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+    { src: '/crm/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+  ],
+});
+
+// Service worker: recebe o push e mostra a notificação; clique abre o CRM.
+const SW = `self.addEventListener('install',function(e){self.skipWaiting()});
+self.addEventListener('activate',function(e){e.waitUntil(clients.claim())});
+self.addEventListener('fetch',function(){});
+self.addEventListener('push',function(e){
+  var d={};try{d=e.data?e.data.json():{}}catch(err){}
+  e.waitUntil(self.registration.showNotification(d.titulo||'HENRIQUECER CRM',{
+    body:d.corpo||'',icon:'/crm/icone-192.png',badge:'/crm/icone-192.png',
+    tag:(d.tipo||'crm')+Date.now(),data:{url:'/crm'}}));
+});
+self.addEventListener('notificationclick',function(e){
+  e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(ws){
+    for(var i=0;i<ws.length;i++){if(ws[i].url.indexOf('/crm')>-1)return ws[i].focus()}
+    return clients.openWindow('/crm');
+  }));
+});`;
+
 export async function crmAppRoutes(app: FastifyInstance): Promise<void> {
   app.get('/crm', async (_req, reply) => {
     reply.header('Content-Type', 'text/html; charset=utf-8').send(HTML);
   });
+  app.get('/crm/manifest.json', async (_req, reply) => {
+    reply.header('Content-Type', 'application/manifest+json').send(MANIFEST);
+  });
+  // Na raiz pra poder controlar o escopo /crm
+  app.get('/crm-sw.js', async (_req, reply) => {
+    reply.header('Content-Type', 'text/javascript; charset=utf-8').send(SW);
+  });
+  const icones: Array<[string, string]> = [
+    ['/crm/icone-512.png', ICONE_512],
+    ['/crm/icone-192.png', ICONE_192],
+    ['/crm/icone-180.png', ICONE_180],
+  ];
+  for (const [rota, b64] of icones) {
+    app.get(rota, async (_req, reply) => {
+      reply
+        .header('Content-Type', 'image/png')
+        .header('Cache-Control', 'public, max-age=86400')
+        .send(Buffer.from(b64, 'base64'));
+    });
+  }
 }

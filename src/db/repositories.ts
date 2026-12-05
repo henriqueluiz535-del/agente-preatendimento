@@ -129,7 +129,7 @@ export async function getOrCreateConversation(
   tenantId: string,
   contato: string,
   nomeContato?: string | null,
-): Promise<Conversation> {
+): Promise<Conversation & { criadaAgora?: boolean }> {
   const { data: existing, error: selErr } = await db
     .from('conversations')
     .select('*')
@@ -145,7 +145,7 @@ export async function getOrCreateConversation(
     .select('*')
     .single();
   if (error) throw error;
-  return data as Conversation;
+  return { ...(data as Conversation), criadaAgora: true };
 }
 
 export async function setConversationStatus(conversationId: string, status: string): Promise<void> {

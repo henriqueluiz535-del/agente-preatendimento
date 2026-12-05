@@ -5,6 +5,7 @@ import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage } from '../db/storage.js';
 import { fetchProfilePicture, sendText } from '../evolution/client.js';
+import { getVapid, enviarPushTenant } from '../core/push.js';
 
 // Etapas válidas do funil
 const ETAPAS = ['novo', 'qualificado', 'reuniao', 'followup', 'proposta', 'negociacao', 'fechado', 'perdido'];
@@ -206,6 +207,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     for (const campo of ['notas', 'origem', 'nome', 'area_juridica', 'urgencia', 'motivo_perda'] as const) {
       if (b[campo] !== undefined) patch[campo] = b[campo];
     }
+    // Pra avisar no push quando o lead VIRA fechado (sem repetir)
+    let eraFechado = false;
+    if (patch.etapa === 'fechado') {
+      const { data: antes } = await db.from('leads').select('etapa, nome').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+      eraFechado = antes?.etapa === 'fechado';
+      if (!eraFechado) {
+        enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${antes?.nome ?? 'Lead'} agora é cliente do escritório. Parabéns! 🎉`).catch(() => {});
+      }
+    }
     const { error } = await db.from('leads').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
@@ -403,6 +413,141 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Notificações push (Web Push, custo zero) ----------
+  app.get('/api/crm/push/chave', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const chaves = await getVapid();
+    if (!chaves) return reply.code(503).send({ error: 'push indisponível (migração pendente)' });
+    return reply.send({ publicKey: chaves.publicKey });
+  });
+
+  app.post('/api/crm/push/sub', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const endpoint = String(b.endpoint ?? '');
+    const p256dh = String(b.keys?.p256dh ?? '');
+    const authKey = String(b.keys?.auth ?? '');
+    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+      return reply.code(400).send({ error: 'inscrição inválida' });
+    }
+    const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
+    const { error } = await db
+      .from('crm_push_subs')
+      .upsert(
+        { tenant_id: u.tenant_id, email: u.email ?? '', endpoint, p256dh, auth: authKey, prefs },
+        { onConflict: 'endpoint' },
+      );
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.patch('/api/crm/push/sub', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const endpoint = String(b.endpoint ?? '');
+    if (!endpoint) return reply.code(400).send({ error: 'endpoint é obrigatório' });
+    const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
+    const { error } = await db
+      .from('crm_push_subs')
+      .update({ prefs })
+      .eq('endpoint', endpoint)
+      .eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/push/sub', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const endpoint = String(((req.body ?? {}) as any).endpoint ?? '');
+    if (endpoint) await db.from('crm_push_subs').delete().eq('endpoint', endpoint).eq('tenant_id', u.tenant_id);
+    return reply.send({ ok: true });
+  });
+
+  // Teste: dispara uma notificação de verdade pro próprio escritório
+  app.post('/api/crm/push/teste', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    await enviarPushTenant(u.tenant_id, 'teste', '🔔 Notificações ativadas!', 'Tudo certo — os avisos do CRM vão chegar assim.');
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Financeiro: parcelas (pago | pendente | atrasado) ----------
+  app.get('/api/crm/parcelas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_parcelas')
+      .select('*, leads(nome)')
+      .eq('tenant_id', u.tenant_id)
+      .order('vencimento')
+      .limit(1000);
+    if (error) return reply.send({ parcelas: [], pendenteMigracao: true });
+    return reply.send({ parcelas: data ?? [] });
+  });
+
+  app.post('/api/crm/parcelas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const valor = Number(b.valor ?? 0);
+    const venc = String(b.vencimento ?? '');
+    if (!valor || valor <= 0) return reply.code(400).send({ error: 'informe o valor' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) return reply.code(400).send({ error: 'informe o vencimento' });
+    // repetir: gera N parcelas mensais a partir do vencimento (ex.: 12x)
+    const repetir = Math.min(Math.max(Number(b.repetir ?? 1) || 1, 1), 48);
+    const linhas = [];
+    const base = new Date(venc + 'T12:00:00Z');
+    for (let i = 0; i < repetir; i++) {
+      const d = new Date(base);
+      d.setUTCMonth(d.getUTCMonth() + i);
+      linhas.push({
+        tenant_id: u.tenant_id,
+        lead_id: b.lead_id || null,
+        descricao: String(b.descricao ?? '').slice(0, 200) + (repetir > 1 ? ` (${i + 1}/${repetir})` : ''),
+        valor,
+        vencimento: d.toISOString().slice(0, 10),
+      });
+    }
+    const { data, error } = await db.from('crm_parcelas').insert(linhas).select('*');
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true, parcelas: data });
+  });
+
+  app.patch('/api/crm/parcelas/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const patch: Record<string, unknown> = {};
+    if (b.status === 'pago') {
+      patch.status = 'pago';
+      patch.pago_em = new Date().toISOString();
+    } else if (b.status === 'pendente') {
+      patch.status = 'pendente';
+      patch.pago_em = null;
+    }
+    if (b.valor !== undefined) patch.valor = Number(b.valor) || 0;
+    if (b.vencimento !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)) patch.vencimento = b.vencimento;
+    if (b.descricao !== undefined) patch.descricao = String(b.descricao).slice(0, 200);
+    if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
+    const { error } = await db.from('crm_parcelas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/parcelas/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { error } = await db.from('crm_parcelas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
   // ---------- Eventos (agenda) ----------
   app.get('/api/crm/eventos', async (req, reply) => {
     const u = await auth(req, reply);
@@ -443,6 +588,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .eq('id', b.lead_id)
         .eq('tenant_id', u.tenant_id)
         .in('etapa', ['novo', 'qualificado']);
+    }
+    if (b.tipo !== 'followup') {
+      const quando = new Date(b.inicio).toLocaleString('pt-BR', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Maceio',
+      });
+      enviarPushTenant(u.tenant_id, 'reuniao', '📅 Reunião agendada', `${b.titulo} — ${quando}${b.local ? ` · ${b.local}` : ''}`).catch(() => {});
     }
     return reply.send({ evento: data });
   });
@@ -675,11 +826,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .select('*')
       .single();
     if (error) return reply.code(500).send({ error: error.message });
+    const { data: leadF } = await db
+      .from('leads')
+      .select('nome, etapa')
+      .eq('id', b.lead_id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
     await db
       .from('leads')
       .update({ etapa: 'fechado', origem: b.origem ?? 'anúncio', updated_at: new Date().toISOString() })
       .eq('id', b.lead_id)
       .eq('tenant_id', u.tenant_id);
+    if (leadF && leadF.etapa !== 'fechado') {
+      const vlr = Number(b.honorario_inicial ?? 0) || 0;
+      const tkt = vlr > 0 ? ` Ticket ${vlr.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` : '';
+      enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${leadF.nome ?? 'Lead'} agora é cliente do escritório.${tkt} 🎉`).catch(() => {});
+    }
     return reply.send({ fechamento: data });
   });
 

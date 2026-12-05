@@ -17,6 +17,7 @@ import {
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
 import { notificarAdvogado } from '../notify/handoff.js';
+import { enviarPushTenant } from './push.js';
 
 /**
  * Miolo do atendimento: lê o histórico, pensa (IA), responde pelo WhatsApp,
@@ -66,6 +67,13 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
     await markLeadEncaminhado(conversa.id);
     await setConversationStatus(conversa.id, 'encaminhado');
     await marcarEtapaQualificado(conversa.id); // avança no funil do CRM
+    // Push no celular: o momento de ouro — lead qualificado esperando contato
+    enviarPushTenant(
+      tenant.id,
+      'qualificado',
+      '⭐ Lead qualificado!',
+      `${lead.nome ?? 'Lead'}${lead.area_juridica ? ` — ${lead.area_juridica}` : ''}. A Júria encaminhou: hora de agir.`,
+    ).catch(() => {});
   }
 }
 
@@ -102,6 +110,16 @@ export async function handleLeadMessage(
   anuncio?: { id: string | null; titulo: string | null },
 ): Promise<void> {
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
+
+  // Contato novo: a Júria acabou de iniciar a triagem — avisa o celular do escritório
+  if (conversa.criadaAgora) {
+    enviarPushTenant(
+      tenant.id,
+      'novolead',
+      '🚀 Novo lead na triagem',
+      `${nomeContato || contato} chegou agora — a Júria já está atendendo.`,
+    ).catch(() => {});
+  }
 
   // Se um humano (advogado) assumiu, a IA não responde — só registra.
   // Exceção: se a janela de takeover expirou, a Júria reassume sozinha

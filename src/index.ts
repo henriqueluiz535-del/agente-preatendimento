@@ -9,6 +9,7 @@ import { crmApiRoutes } from './routes/crmApi.js';
 import { crmAppRoutes } from './routes/crmApp.js';
 import { iniciarFollowups } from './core/followups.js';
 import { iniciarAgendadas } from './core/agendadas.js';
+import { iniciarNotificacoes } from './core/notificacoes.js';
 
 async function main(): Promise<void> {
   const app = Fastify({ loggerInstance: logger as any });
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
 
   iniciarFollowups();
   iniciarAgendadas();
+  iniciarNotificacoes();
 }
 
 main().catch((err) => {

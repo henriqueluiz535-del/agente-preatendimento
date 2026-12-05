@@ -628,7 +628,17 @@ function abrirCrm(inst){
     '<label>E-mail de acesso do advogado</label><input id="c_email" placeholder="advogado@escritorio.com"/>'+
     '<div class="erroMsg" id="c_erro"></div>'+
     '<button class="btn" style="width:100%;margin-top:12px" id="c_btn" onclick="criarCrm(\\''+inst+'\\')">Gerar acesso</button>'+
-    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="gerarLinkCrm(\\''+inst+'\\')">Ou gerar link p/ o advogado se cadastrar sozinho</button>');
+    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="gerarLinkCrm(\\''+inst+'\\')">Ou gerar link p/ o advogado se cadastrar sozinho</button>'+
+    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="verCrmAgora(\\''+inst+'\\',this)">👁 Entrar no CRM agora (ver como está)</button>');
+}
+async function verCrmAgora(inst,bt){
+  if(bt){bt.disabled=true;bt.textContent='Abrindo…'}
+  try{
+    const d=await api('/admin/tenants/'+inst+'/crm-link');
+    window.open(d.link,'_blank');
+    fecharModal();
+  }catch(e){alert('Erro: '+e.message)}
+  if(bt){bt.disabled=false;bt.textContent='👁 Entrar no CRM agora (ver como está)'}
 }
 async function gerarLinkCrm(inst){
   const t=TENANTS.find(function(x){return x.evolution_instance===inst})||{};

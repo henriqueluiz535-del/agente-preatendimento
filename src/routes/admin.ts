@@ -241,6 +241,21 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ link: `https://${host}/crm?acesso=${token}`, validade_dias: 365 });
   });
 
+  // "Ver CRM" do painel: entra no CRM de um escritório como conta interna
+  // da HENRIQUECER (suporte), sem senha — pra agência ver como está.
+  // Disponível pra dono e operadores do painel.
+  app.get('/admin/tenants/:instance/crm-link', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    const tenant = await getTenantByInstance(instance);
+    if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
+    const emailInterno = `suporte+${tenant.id}@henriquecer.crm`;
+    await criarUsuarioCrm(tenant.id, emailInterno, gerarSenhaAleatoria(), 'HENRIQUECER · Suporte');
+    const token = gerarAcessoDireto(emailInterno);
+    const host = req.headers.host ?? 'juria.henriquecerdigital.com';
+    logger.info({ instance }, 'Painel abriu o CRM do escritório (conta interna de suporte)');
+    return reply.send({ link: `https://${host}/crm?acesso=${token}` });
+  });
+
   // Iniciar atendimento da Júria com um contato (resgate de lead que ficou
   // invisível — ex: barrado pelo modo só-anúncios). A Júria manda a PRIMEIRA
   // mensagem (gancho) pelo WhatsApp do escritório, a conversa fica registrada

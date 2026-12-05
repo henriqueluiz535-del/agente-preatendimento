@@ -14,7 +14,7 @@
 //   lembrete   — 30 min antes de cada reunião
 //   parcela    — parcela de honorário atrasada
 // ============================================================
-import webpush from 'web-push';
+import { generateVAPIDKeys, setVapidDetails, sendNotification } from 'web-push';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 
@@ -30,7 +30,7 @@ export async function getVapid(): Promise<{ publicKey: string; privateKey: strin
       vapid = { publicKey: data.public_key, privateKey: data.private_key };
       return vapid;
     }
-    const novas = webpush.generateVAPIDKeys();
+    const novas = generateVAPIDKeys();
     const { error } = await db
       .from('crm_push_keys')
       .insert({ id: 1, public_key: novas.publicKey, private_key: novas.privateKey });
@@ -65,7 +65,7 @@ export async function enviarPushTenant(
   try {
     const chaves = await getVapid();
     if (!chaves) return;
-    webpush.setVapidDetails(SUBJECT, chaves.publicKey, chaves.privateKey);
+    setVapidDetails(SUBJECT, chaves.publicKey, chaves.privateKey);
     const { data: subs } = await db
       .from('crm_push_subs')
       .select('id, endpoint, p256dh, auth, prefs')
@@ -75,7 +75,7 @@ export async function enviarPushTenant(
       const prefs = (s.prefs ?? {}) as Record<string, unknown>;
       if (prefs[tipo] === false) continue;
       try {
-        await webpush.sendNotification(
+        await sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           JSON.stringify({ titulo, corpo, tipo }),
           { TTL: 3600 },

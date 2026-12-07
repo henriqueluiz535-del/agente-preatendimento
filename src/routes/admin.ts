@@ -20,6 +20,7 @@ interface CriarTenantBody {
   whatsapp_advogado?: string;
   evolution_instance?: string;
   modo_atendimento?: string;
+  apresentacao?: string;
   frases_anuncio?: string;
   somente_crm?: boolean;
 }
@@ -275,7 +276,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const area = tenant.areas?.length ? ` sobre ${tenant.areas[0]}` : '';
     const texto =
       b.mensagem?.trim() ||
-      `Olá! Sou a Júria, assistente de ${tenant.nome_advogado} 😊 Vi seu contato${area} — me conta rapidinho: o que está acontecendo?`;
+      `Olá! Sou a Júria, assistente ${tenant.apresentacao === 'escritorio' ? `do escritório ${tenant.nome_escritorio}` : `de ${tenant.nome_advogado}`} 😊 Vi seu contato${area} — me conta rapidinho: o que está acontecendo?`;
     try {
       await sendText(instance, contato, texto);
     } catch (err) {
@@ -360,6 +361,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: 'modo_atendimento inválido' });
       }
       patch.modo_atendimento = b.modo_atendimento;
+    }
+    if (b.apresentacao !== undefined) {
+      if (!['advogado', 'escritorio'].includes(b.apresentacao)) {
+        return reply.code(400).send({ error: 'apresentacao inválida' });
+      }
+      patch.apresentacao = b.apresentacao;
     }
     if (b.frases_anuncio !== undefined) patch.frases_anuncio = b.frases_anuncio;
     if (Object.keys(patch).length === 0) return reply.code(400).send({ error: 'nada para atualizar' });

@@ -559,6 +559,10 @@ function abrirEditar(inst){
     '<label>Áreas (separadas por vírgula)</label><input id="e_areas" value="'+esc((t.areas||[]).join(', '))+'"/>'+
     '<label>WhatsApp p/ receber leads (DDD+número)</label><input id="e_wpp" value="'+esc(t.whatsapp_advogado||'')+'"/>'+
     (soCrm?'':(
+    '<label>Como a Júria se apresenta</label><select id="e_apres">'+
+      '<option value="advogado"'+((t.apresentacao||'advogado')==='advogado'?' selected':'')+'>Assistente do advogado(a) — cita o nome desde a abertura (padrão)</option>'+
+      '<option value="escritorio"'+(t.apresentacao==='escritorio'?' selected':'')+'>Assistente do ESCRITÓRIO — o advogado só é citado no encaminhamento</option>'+
+    '</select>'+
     '<label>Quem a Júria atende</label><select id="e_modo">'+
       '<option value="todos"'+((t.modo_atendimento||'todos')==='todos'?' selected':'')+'>Todos os contatos novos (padrão)</option>'+
       '<option value="so_anuncio"'+(t.modo_atendimento==='so_anuncio'?' selected':'')+'>Só quem vem de anúncio (WhatsApp misto com clientes)</option>'+
@@ -581,6 +585,7 @@ async function salvarEdicao(inst){
   if(modoEl){
     body.modo_atendimento=modoEl.value;
     body.frases_anuncio=document.getElementById('e_frases').value.trim();
+    body.apresentacao=document.getElementById('e_apres').value;
   }
   try{
     await api('/admin/tenants/'+inst,{method:'PATCH',body:JSON.stringify(body)});

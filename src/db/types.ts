@@ -12,6 +12,7 @@ export interface Tenant {
   whatsapp_advogado: string | null;
   evolution_instance: string;
   modo_atendimento?: string | null; // 'todos' (padrão) | 'so_anuncio'
+  apresentacao?: string | null; // 'advogado' (padrão) | 'escritorio' — como a Júria se apresenta
   frases_anuncio?: string | null; // frases dos anúncios, separadas por vírgula
 }
 

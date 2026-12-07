@@ -6,6 +6,7 @@ import {
   resumeConversationByContact,
   getConversation,
   getOrCreateConversation,
+  registrarBloqueado,
 } from '../db/repositories.js';
 import { parseIncoming } from '../evolution/webhook.js';
 import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot } from '../evolution/client.js';
@@ -112,6 +113,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
               { instance, contato: msg.contato },
               'Modo só-anúncios: contato sem origem de anúncio — Júria não responde',
             );
+            await registrarBloqueado(tenant.id, msg.contato, msg.texto ?? (msg.isAudio ? '[áudio]' : ''));
             return;
           }
         }

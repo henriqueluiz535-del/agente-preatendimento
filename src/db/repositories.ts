@@ -366,6 +366,23 @@ export async function ensureLead(conversationId: string, tenantId: string, nome?
  * só escreve enquanto primeira_msg estiver vazia. Tolerante à ausência das
  * colunas (migração ainda não aplicada): loga e segue sem quebrar o fluxo.
  */
+/**
+ * Guarda um contato barrado pelo modo "só anúncios" (quem, quando e o que
+ * escreveu) — pra fila de revisão e ajuste das frases. Nunca lança erro:
+ * se a migração ainda não rodou, o atendimento segue normal.
+ */
+export async function registrarBloqueado(tenantId: string, contato: string, texto: string): Promise<void> {
+  try {
+    await db.from('bloqueados_anuncio').insert({
+      tenant_id: tenantId,
+      contato,
+      texto: (texto ?? '').slice(0, 500),
+    });
+  } catch {
+    // migração pendente — só o log do servidor continua registrando
+  }
+}
+
 export async function registrarAtribuicao(
   conversationId: string,
   criativoId: string | null,

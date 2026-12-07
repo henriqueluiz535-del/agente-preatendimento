@@ -56,7 +56,7 @@ button{font-family:inherit}
 .lgbt .seta{transition:transform .15s ease;font-weight:900}
 .lgbt:hover .seta{transform:translateX(3px)}
 .login label{color:#cfcabd}
-.logoH{width:60px;height:60px;margin:0 auto 12px;border:3px solid var(--dourado);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:900;color:var(--dourado)}
+.logoH{width:64px;height:64px;margin:0 auto 12px;border-radius:15px;border:1px solid rgba(232,184,75,.45);display:block;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .login b{font-size:22px;font-weight:800;letter-spacing:3px}
 .login .sub{display:block;font-size:10px;letter-spacing:4px;color:var(--dourado);text-transform:uppercase;margin:2px 0 20px}
 label{display:block;font-size:12.5px;font-weight:700;margin:12px 0 4px;color:#cfcabd;text-align:left}
@@ -395,7 +395,7 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 <div id="telaLogin" class="login">
   <div class="lgbeams"></div>
   <div class="lgwrap"><div class="box">
-    <div class="logoH">H</div>
+    <img class="logoH" src="/crm/icone-192.png" alt="HENRIQUECER"/>
     <b>HENRIQUECER</b><span class="sub">CRM</span>
     <p class="tagline">Gestão completa do comercial do seu escritório</p>
     <label>E-mail</label>
@@ -572,7 +572,7 @@ function enviarEsqueci(){
 var CONVITE=new URLSearchParams(location.search).get('convite');
 function telaCadastro(){
   var box=document.querySelector('#telaLogin .box');
-  box.innerHTML='<div class="logoH">H</div>'+
+  box.innerHTML='<img class="logoH" src="/crm/icone-192.png" alt="HENRIQUECER"/>'+
     '<b>HENRIQUECER</b><span class="sub">CRM</span>'+
     '<p class="tagline">Crie seu acesso ao CRM do seu escritório</p>'+
     '<label>Seu e-mail</label><input id="rEmail" type="text" placeholder="advogado@seuescritorio.com"/>'+

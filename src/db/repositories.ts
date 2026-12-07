@@ -114,12 +114,29 @@ export async function engajamentoPorConversa(convIds: string[]): Promise<Record<
 // ---------- Conversations ----------
 
 /** Busca a conversa de um contato SEM criar (null se nunca conversou). */
+/**
+ * O WhatsApp identifica o MESMO número brasileiro ora COM o nono dígito,
+ * ora SEM (ex.: 5582998182708 ↔ 558298182708). A conversa pode ter sido
+ * criada numa forma e a resposta do lead chegar na outra — então toda
+ * busca por contato considera as duas variações.
+ */
+export function variantesContato(contato: string): string[] {
+  const v = [contato];
+  const com9 = contato.match(/^55(\d{2})9(\d{8})$/);
+  if (com9) v.push(`55${com9[1]}${com9[2]}`);
+  const sem9 = contato.match(/^55(\d{2})(\d{8})$/);
+  if (sem9) v.push(`55${sem9[1]}9${sem9[2]}`);
+  return v;
+}
+
 export async function getConversation(tenantId: string, contato: string): Promise<Conversation | null> {
   const { data, error } = await db
     .from('conversations')
     .select('*')
     .eq('tenant_id', tenantId)
-    .eq('contato', contato)
+    .in('contato', variantesContato(contato))
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   return data as Conversation | null;
@@ -134,7 +151,9 @@ export async function getOrCreateConversation(
     .from('conversations')
     .select('*')
     .eq('tenant_id', tenantId)
-    .eq('contato', contato)
+    .in('contato', variantesContato(contato))
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
   if (selErr) throw selErr;
   if (existing) return existing as Conversation;
@@ -184,7 +203,9 @@ export async function pauseConversationByContact(
     .from('conversations')
     .select('id, status')
     .eq('tenant_id', tenantId)
-    .eq('contato', contato)
+    .in('contato', variantesContato(contato))
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -202,7 +223,9 @@ export async function resumeConversationByContact(tenantId: string, contato: str
     .from('conversations')
     .select('id')
     .eq('tenant_id', tenantId)
-    .eq('contato', contato)
+    .in('contato', variantesContato(contato))
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;

@@ -390,7 +390,7 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 </head>
 <body>
 
-<button class="temabt" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
+<button class="temabt hidden" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
 
 <div id="telaLogin" class="login">
   <div class="lgbeams"></div>
@@ -537,7 +537,7 @@ function fazerLogin(){
     .then(function(d){localStorage.setItem(TK,d.token);localStorage.setItem('crm_nome',d.nome||'');localStorage.setItem('crm_esc',d.escritorio||'');iniciar()})
     .catch(function(e){document.getElementById('lErro').textContent=e.message});
 }
-function sair(){localStorage.removeItem(TK);document.getElementById('telaApp').classList.add('hidden');document.getElementById('telaLogin').classList.remove('hidden')}
+function sair(){localStorage.removeItem(TK);document.getElementById('telaApp').classList.add('hidden');document.getElementById('telaLogin').classList.remove('hidden');var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden')}
 function verSenha(){
   var i=document.getElementById('lSenha');var b=document.getElementById('olhoBt');
   if(!i)return;
@@ -604,6 +604,8 @@ function fazerCadastro(){
 function iniciar(){
   document.getElementById('telaLogin').classList.add('hidden');
   document.getElementById('telaApp').classList.remove('hidden');
+  // o botão de tema só existe dentro do sistema (o login é sempre escuro)
+  var tb=document.getElementById('temaBt');if(tb)tb.classList.remove('hidden');
   pintarPerfil();
   api('/api/crm/perfil').then(function(p){
     if(p.nome)localStorage.setItem('crm_nome',p.nome);

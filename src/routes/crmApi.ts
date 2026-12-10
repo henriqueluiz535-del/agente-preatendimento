@@ -6,6 +6,7 @@ import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage } from '../db/storage.js';
 import { fetchProfilePicture, sendText } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
+import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
 
 // Etapas válidas do funil
 const ETAPAS = ['novo', 'qualificado', 'reuniao', 'followup', 'proposta', 'negociacao', 'fechado', 'perdido'];
@@ -214,6 +215,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       eraFechado = antes?.etapa === 'fechado';
       if (!eraFechado) {
         enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${antes?.nome ?? 'Lead'} agora é cliente do escritório. Parabéns! 🎉`).catch(() => {});
+        avisarAgenciaVenda(u.tenant_id, antes?.nome ?? 'Cliente', 0).catch(() => {});
       }
     }
     const { error } = await db.from('leads').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
@@ -594,6 +596,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Maceio',
       });
       enviarPushTenant(u.tenant_id, 'reuniao', '📅 Reunião agendada', `${b.titulo} — ${quando}${b.local ? ` · ${b.local}` : ''}`).catch(() => {});
+      avisarAgenciaReuniao(u.tenant_id, String(b.titulo), String(b.inicio)).catch(() => {});
     }
     return reply.send({ evento: data });
   });
@@ -841,6 +844,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const vlr = Number(b.honorario_inicial ?? 0) || 0;
       const tkt = vlr > 0 ? ` Ticket ${vlr.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` : '';
       enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${leadF.nome ?? 'Lead'} agora é cliente do escritório.${tkt} 🎉`).catch(() => {});
+      avisarAgenciaVenda(u.tenant_id, leadF.nome ?? 'Cliente', vlr).catch(() => {});
     }
     return reply.send({ fechamento: data });
   });

@@ -6,6 +6,12 @@ import { createInstance, connectInstance, connectionState, logoutInstance, delet
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
 import { loginEquipe, validarTokenEquipe, listarEquipe, criarMembro, removerMembro } from '../painel/equipe.js';
+import {
+  resumoCentral, feedCentral, radarCentral, salvarMeta,
+  lancarVendaManual, lancarReuniaoManual, relatorioTenant, enviarPushAgencia,
+} from '../core/central.js';
+import { getVapid } from '../core/push.js';
+import { db } from '../db/client.js';
 
 interface CriarTenantBody {
   nome_escritorio: string;
@@ -72,7 +78,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const desconectar = req.method === 'POST' && req.url.endsWith('/disconnect');
           const gerirEquipe = req.url.startsWith('/admin/equipe');
           const acessoDireto = req.url.startsWith('/admin/crm-acesso-direto');
-          if (excluirTenant || desconectar || gerirEquipe || acessoDireto) {
+          const metaCentral = req.url.startsWith('/admin/central/meta');
+          if (excluirTenant || desconectar || gerirEquipe || acessoDireto || metaCentral) {
             reply.code(403).send({ error: 'seu acesso não permite esta ação — fale com o administrador' });
             return;
           }
@@ -255,6 +262,104 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const host = req.headers.host ?? 'juria.henriquecerdigital.com';
     logger.info({ instance }, 'Painel abriu o CRM do escritório (conta interna de suporte)');
     return reply.send({ link: `https://${host}/crm?acesso=${token}` });
+  });
+
+  // ================= CENTRAL HENRIQUECER (cockpit da agência) =================
+  app.get('/admin/central', async (_req, reply) => {
+    const [resumo, feed, radar] = await Promise.all([resumoCentral(), feedCentral(), radarCentral()]);
+    return reply.send({ ...resumo, feed, radar });
+  });
+
+  app.post('/admin/central/meta', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    const valor = Number(b.valor);
+    const ano = Number(b.ano) || new Date().getFullYear() + 1;
+    if (!Number.isFinite(valor) || valor < 0) return reply.code(400).send({ error: 'informe a meta' });
+    await salvarMeta(valor, ano);
+    return reply.send({ ok: true });
+  });
+
+  // Lançamento manual — pro cliente que não preenche o CRM (relatório de sexta)
+  app.post('/admin/central/venda', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    const tenant = await getTenantByInstance(String(b.instance ?? ''));
+    if (!tenant) return reply.code(404).send({ error: 'escritório não encontrado' });
+    try {
+      const r = await lancarVendaManual(tenant.id, b);
+      logger.info({ instance: b.instance, valor: r.valor }, 'Venda lançada manualmente pela agência');
+      return reply.send({ ok: true, ...r });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  app.post('/admin/central/reuniao', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    const tenant = await getTenantByInstance(String(b.instance ?? ''));
+    if (!tenant) return reply.code(404).send({ error: 'escritório não encontrado' });
+    try {
+      await lancarReuniaoManual(tenant.id, b);
+      logger.info({ instance: b.instance }, 'Reunião lançada manualmente pela agência');
+      return reply.send({ ok: true });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  // Relatório por escritório (semana/mês — o do grupo de sexta)
+  app.get('/admin/tenants/:instance/relatorio', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    const { de, ate } = req.query as { de?: string; ate?: string };
+    const tenant = await getTenantByInstance(instance);
+    if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
+    const deISO = de && !Number.isNaN(Date.parse(de)) ? new Date(de).toISOString() : new Date(Date.now() - 7 * 86400_000).toISOString();
+    const ateISO = ate && !Number.isNaN(Date.parse(ate)) ? new Date(ate).toISOString() : new Date().toISOString();
+    const r = await relatorioTenant(tenant.id, deISO, ateISO);
+    return reply.send({ escritorio: tenant.nome_escritorio, de: deISO, ate: ateISO, ...r });
+  });
+
+  // ---------- push do time da agência ----------
+  app.get('/admin/push/chave', async (_req, reply) => {
+    const chaves = await getVapid();
+    if (!chaves) return reply.code(503).send({ error: 'push indisponível (migração pendente)' });
+    return reply.send({ publicKey: chaves.publicKey });
+  });
+
+  app.post('/admin/push/sub', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    const endpoint = String(b.endpoint ?? '');
+    const p256dh = String(b.keys?.p256dh ?? '');
+    const authKey = String(b.keys?.auth ?? '');
+    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+      return reply.code(400).send({ error: 'inscrição inválida' });
+    }
+    const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
+    const { error } = await db
+      .from('agencia_push_subs')
+      .upsert({ email: String(b.email ?? ''), endpoint, p256dh, auth: authKey, prefs }, { onConflict: 'endpoint' });
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.patch('/admin/push/sub', async (req, reply) => {
+    const b = (req.body ?? {}) as any;
+    const endpoint = String(b.endpoint ?? '');
+    if (!endpoint) return reply.code(400).send({ error: 'endpoint é obrigatório' });
+    const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
+    const { error } = await db.from('agencia_push_subs').update({ prefs }).eq('endpoint', endpoint);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/admin/push/sub', async (req, reply) => {
+    const endpoint = String(((req.body ?? {}) as any).endpoint ?? '');
+    if (endpoint) await db.from('agencia_push_subs').delete().eq('endpoint', endpoint);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/admin/push/teste', async (_req, reply) => {
+    await enviarPushAgencia('teste', '🔔 Central HENRIQUECER ativa!', 'Os avisos da operação vão chegar assim.');
+    return reply.send({ ok: true });
   });
 
   // Iniciar atendimento da Júria com um contato (resgate de lead que ficou

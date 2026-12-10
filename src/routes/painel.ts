@@ -10,6 +10,13 @@ const HTML = /* html */ `<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>HENRIQUECER · Painel Júria</title>
+<link rel="manifest" href="/painel/manifest.json"/>
+<meta name="theme-color" content="#0b0a07"/>
+<link rel="icon" type="image/png" href="/crm/icone-192.png"/>
+<link rel="apple-touch-icon" href="/crm/icone-180.png"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="Central H"/>
 <style>
   :root{
     --bg:#0d0d0d; --preto:#000; --card:#191919; --card-2:#141414;
@@ -98,6 +105,12 @@ const HTML = /* html */ `<!doctype html>
   .login .sub{display:block;font-size:10px;letter-spacing:4px;color:var(--dourado);text-transform:uppercase;margin:2px 0 22px}
   .erroMsg{color:var(--erro);font-size:13px;margin-top:10px;min-height:16px}
   .muted{color:var(--muted);font-size:12px}
+  /* Central */
+  .cgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  @media(max-width:900px){.cgrid{grid-template-columns:1fr}}
+  .pushl{display:flex;gap:9px;align-items:flex-start;margin:8px 0;cursor:pointer;font-weight:400;font-size:12.5px}
+  .pushl input{width:auto;margin-top:3px;accent-color:var(--dourado)}
+  .pushl small{display:block;color:var(--muted);font-size:11px}
 </style>
 </head>
 <body>
@@ -132,9 +145,12 @@ const HTML = /* html */ `<!doctype html>
   </header>
   <main>
     <div class="tabs">
+      <button id="tabCentral" onclick="mostrar('central')">🎯 Central</button>
       <button id="tabAdv" class="on" onclick="mostrar('adv')">Advogados</button>
       <button id="tabLeads" onclick="mostrar('leads')">Leads</button>
     </div>
+
+    <section id="secCentral" class="hidden"><div id="centralRoot"></div></section>
 
     <section id="secAdv">
       <div class="row">
@@ -200,11 +216,210 @@ function sair(){localStorage.removeItem(KEY);localStorage.removeItem(TOK);localS
 function mostrar(t){
   document.getElementById('secAdv').classList.toggle('hidden',t!=='adv');
   document.getElementById('secLeads').classList.toggle('hidden',t!=='leads');
+  document.getElementById('secCentral').classList.toggle('hidden',t!=='central');
   document.getElementById('tabAdv').classList.toggle('on',t==='adv');
   document.getElementById('tabLeads').classList.toggle('on',t==='leads');
+  document.getElementById('tabCentral').classList.toggle('on',t==='central');
   if(t==='leads')carregarLeads();
+  if(t==='central')carregarCentral();
 }
 function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+// =============== CENTRAL HENRIQUECER ===============
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/painel-sw.js',{scope:'/'}).catch(function(){})}catch(e){}}
+var CENTRAL=null;
+function gv(id){var e=document.getElementById(id);return e?String(e.value).trim():''}
+function brlC(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0})}
+function tempoRel(iso){var m=Math.floor((Date.now()-new Date(iso).getTime())/60000);if(m<1)return 'agora';if(m<60)return m+' min';var h=Math.floor(m/60);if(h<24)return h+'h';return Math.floor(h/24)+'d'}
+async function carregarCentral(){
+  var el=document.getElementById('centralRoot');
+  el.innerHTML='<div class="vazio">Carregando a Central…</div>';
+  try{
+    if(!TENANTS.length){try{const d=await api('/admin/tenants');TENANTS=d.tenants||[]}catch(e){}}
+    CENTRAL=await api('/admin/central');
+    desenharCentral();
+  }catch(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'}
+}
+function desenharCentral(){
+  var d=CENTRAL||{};var h='';
+  var meta=d.meta||{};var hon=d.honorarios||{};
+  var pct=meta.valor>0?Math.min(100,Math.round((hon.ano||0)/meta.valor*100)):0;
+  h+='<div class="row"><h2>🎯 Central HENRIQUECER</h2><div style="display:flex;gap:8px;flex-wrap:wrap">'+
+     '<button class="btn sm" onclick="modalVendaManual()">+ Lançar venda</button>'+
+     '<button class="btn ghost sm" onclick="modalReuniaoManual()">+ Lançar reunião</button>'+
+     '<button class="btn ghost sm" onclick="modalRelatorio()">📄 Relatório</button>'+
+     '</div></div>';
+  h+='<div class="card" style="border-color:rgba(232,184,75,.5);margin-bottom:14px">'+
+     '<div class="muted" style="letter-spacing:2px;font-size:10px;text-transform:uppercase">💰 Honorariômetro — honorários gerados pelos clientes HENRIQUECER</div>'+
+     '<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:baseline;margin-top:8px">'+
+     '<div><div style="font-size:36px;font-weight:800;color:var(--dourado);line-height:1.1">'+brlC(hon.ano)+'</div><div class="muted" style="font-size:11px">em '+(new Date().getFullYear())+' · '+(hon.contratos_ano||0)+' contrato(s)</div></div>'+
+     '<div><div style="font-size:19px;font-weight:800">'+brlC(hon.mes)+'</div><div class="muted" style="font-size:11px">neste mês</div></div>'+
+     '<div><div style="font-size:19px;font-weight:800">'+brlC(hon.total)+'</div><div class="muted" style="font-size:11px">desde o início · '+(hon.contratos_total||0)+' contratos</div></div>'+
+     '<div><div style="font-size:19px;font-weight:800">'+brlC(hon.finais_estimados_ano)+'</div><div class="muted" style="font-size:11px">finais estimados (ano)</div></div>'+
+     '</div>';
+  if(meta.valor>0){
+    h+='<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font-size:11.5px" class="muted"><span>Meta '+esc(meta.ano)+': '+brlC(meta.valor)+'</span><b style="color:var(--dourado)">'+pct+'%</b></div>'+
+       '<div style="height:11px;border-radius:7px;background:#242014;border:1px solid var(--linha);overflow:hidden;margin-top:4px"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#8a6b1f,var(--dourado))"></div></div></div>';
+  }
+  if(papel()==='dono'){h+='<button class="btn ghost sm" style="margin-top:12px" onclick="modalMeta()">🎯 '+(meta.valor>0?'Editar meta':'Definir meta do ano')+'</button>'}
+  h+='</div>';
+  h+='<div class="cgrid">';
+  var r=d.radar||{};
+  h+='<div><div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 8px">🚨 Radar</h3>';
+  if(r.erro_views)h+='<div class="muted" style="margin-bottom:6px">⚠️ Rode a migração da Central no Supabase pra ligar o radar completo.</div>';
+  var pend=r.pendencias||[];
+  h+='<div style="font-weight:800;margin:4px 0 4px">'+(pend.length?'⏳ '+pend.length+' lead(s) sem resposta há +1h':'✅ Nenhum lead sem resposta há +1h')+'</div>';
+  pend.slice(0,8).forEach(function(p){h+='<div class="muted" style="font-size:12px;padding:2px 0">'+esc(p.esc)+' · '+esc(p.contato)+' · há '+tempoRel(p.desde)+'</div>'});
+  var bar=r.barrados||[];
+  if(bar.length){h+='<div style="font-weight:800;margin:10px 0 4px">🚧 Barrados pelo filtro (7 dias)</div>';bar.slice(0,6).forEach(function(b){h+='<div class="muted" style="font-size:12px;padding:2px 0">'+esc(b.esc)+': '+b.total+' contato(s)</div>'})}
+  var ina=r.inativos||[];
+  if(ina.length){h+='<div style="font-weight:800;margin:10px 0 4px">😴 Sem abrir o CRM há 14+ dias (risco de churn)</div>';ina.slice(0,8).forEach(function(i){h+='<div class="muted" style="font-size:12px;padding:2px 0">'+esc(i.esc)+(i.ultimo?' · último acesso: '+new Date(i.ultimo).toLocaleDateString('pt-BR'):' · nunca entrou')+'</div>'})}
+  h+='</div>';
+  h+='<div class="card"><h3 style="margin:0 0 8px">🔔 Notificações da operação (este aparelho)</h3><div id="agPushBox" class="muted" style="font-size:12.5px">Verificando…</div></div></div>';
+  h+='<div class="card"><h3 style="margin:0 0 8px">📡 Feed da operação</h3>';
+  var feed=d.feed||[];var ICO={venda:'💰',reuniao:'📅',qualificado:'✅',lead:'🚀'};
+  if(!feed.length)h+='<div class="muted">Sem eventos ainda.</div>';
+  feed.forEach(function(f){h+='<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #1e1b13;font-size:12.5px"><span>'+(ICO[f.tipo]||'•')+'</span><div style="min-width:0"><b>'+esc(f.esc||'—')+'</b> · '+esc(f.texto)+' <span class="muted">· '+tempoRel(f.t)+'</span></div></div>'});
+  h+='</div></div>';
+  document.getElementById('centralRoot').innerHTML=h;
+  renderAgPush();
+}
+function selEscritorios(id){
+  return '<label>Escritório</label><select id="'+id+'">'+TENANTS.map(function(t){return '<option value="'+esc(t.evolution_instance)+'">'+esc(t.nome_escritorio)+'</option>'}).join('')+'</select>';
+}
+function modalVendaManual(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Lançar venda (manual)</h3>'+
+  '<p class="muted">Pro escritório que fechou mas não registrou no CRM — entra no honorariômetro, no CRM dele e nos relatórios.</p>'+
+  selEscritorios('mv_esc')+
+  '<label>Nome do cliente</label><input id="mv_nome" placeholder="Maria Souza"/>'+
+  '<div class="duo"><div><label>Honorário inicial (R$)</label><input id="mv_hi" type="number" placeholder="2500"/></div><div><label>Já recebido (R$)</label><input id="mv_rec" type="number" placeholder="1000"/></div></div>'+
+  '<div class="duo"><div><label>Data do fechamento</label><input id="mv_data" type="date"/></div><div><label>Origem</label><select id="mv_orig"><option>anúncio</option><option>indicação</option><option>outro</option></select></div></div>'+
+  '<label>Parcelamento (texto, opcional)</label><input id="mv_parc" placeholder="3x de R$ 500"/>'+
+  '<label>Honorários finais estimados (R$, opcional)</label><input id="mv_fin" type="number"/>'+
+  '<div class="erroMsg" id="mv_erro"></div>'+
+  '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarVendaManual()">Lançar no honorariômetro 💰</button>');
+}
+async function salvarVendaManual(){
+  var b={instance:gv('mv_esc'),nome_lead:gv('mv_nome'),honorario_inicial:gv('mv_hi'),inicial_recebido:gv('mv_rec'),data:gv('mv_data'),origem:gv('mv_orig'),parcelas:gv('mv_parc'),honorario_final_estimado:gv('mv_fin')};
+  if(!b.nome_lead){document.getElementById('mv_erro').textContent='Informe o nome do cliente.';return}
+  if(!b.honorario_inicial){document.getElementById('mv_erro').textContent='Informe o honorário inicial.';return}
+  try{await api('/admin/central/venda',{method:'POST',body:JSON.stringify(b)});fecharModal();carregarCentral()}
+  catch(e){document.getElementById('mv_erro').textContent=e.message}
+}
+function modalReuniaoManual(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Lançar reunião (manual)</h3>'+
+  '<p class="muted">Reunião que o cliente marcou por fora do CRM. Data passada entra como realizada.</p>'+
+  selEscritorios('mr_esc')+
+  '<label>Título / cliente</label><input id="mr_tit" placeholder="Reunião — Maria Souza"/>'+
+  '<div class="duo"><div><label>Data e hora</label><input id="mr_dt" type="datetime-local"/></div><div><label>Local</label><select id="mr_loc"><option>Meet</option><option>Presencial</option><option>Telefone</option></select></div></div>'+
+  '<div class="erroMsg" id="mr_erro"></div>'+
+  '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarReuniaoManual()">Lançar reunião 📅</button>');
+}
+async function salvarReuniaoManual(){
+  var b={instance:gv('mr_esc'),titulo:gv('mr_tit'),inicio:gv('mr_dt'),local:gv('mr_loc')};
+  if(!b.titulo||!b.inicio){document.getElementById('mr_erro').textContent='Informe o título e a data/hora.';return}
+  try{await api('/admin/central/reuniao',{method:'POST',body:JSON.stringify(b)});fecharModal();carregarCentral()}
+  catch(e){document.getElementById('mr_erro').textContent=e.message}
+}
+function modalMeta(){
+  var m=(CENTRAL&&CENTRAL.meta)||{};
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>🎯 Meta do honorariômetro</h3>'+
+  '<p class="muted">A barra de progresso da Central acompanha os honorários do ano contra esta meta.</p>'+
+  '<div class="duo"><div><label>Meta (R$)</label><input id="mt_val" type="number" value="'+(m.valor||'')+'" placeholder="1000000"/></div>'+
+  '<div><label>Ano</label><input id="mt_ano" type="number" value="'+(m.ano||new Date().getFullYear()+1)+'"/></div></div>'+
+  '<div class="erroMsg" id="mt_erro"></div>'+
+  '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarMetaC()">Salvar meta</button>');
+}
+async function salvarMetaC(){
+  try{await api('/admin/central/meta',{method:'POST',body:JSON.stringify({valor:gv('mt_val'),ano:gv('mt_ano')})});fecharModal();carregarCentral()}
+  catch(e){document.getElementById('mt_erro').textContent=e.message}
+}
+// ---------- relatório pro grupo (sexta-feira) ----------
+function modalRelatorio(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>📄 Relatório do escritório</h3>'+
+  '<p class="muted">Gera o texto pronto pra colar no grupo (os lançamentos manuais já entram na conta).</p>'+
+  selEscritorios('rl_esc')+
+  '<label>Período</label><select id="rl_per"><option value="semana">Esta semana (seg → agora)</option><option value="semana_passada">Semana passada</option><option value="mes">Este mês</option></select>'+
+  '<div class="erroMsg" id="rl_erro"></div>'+
+  '<button class="btn" style="width:100%;margin-top:12px" onclick="gerarRelatorio()">Gerar texto</button>'+
+  '<div id="rl_saida"></div>');
+}
+function inicioSemana(d){var x=new Date(d);var dia=(x.getDay()+6)%7;x.setHours(0,0,0,0);x.setDate(x.getDate()-dia);return x}
+async function gerarRelatorio(){
+  var per=gv('rl_per');var agora=new Date();var de,ate=new Date(),rotulo;
+  if(per==='semana'){de=inicioSemana(agora);rotulo='Semana de '+de.toLocaleDateString('pt-BR')}
+  else if(per==='semana_passada'){ate=inicioSemana(agora);de=new Date(ate.getTime()-7*86400000);rotulo='Semana de '+de.toLocaleDateString('pt-BR')+' a '+new Date(ate.getTime()-86400000).toLocaleDateString('pt-BR')}
+  else{de=new Date(agora.getFullYear(),agora.getMonth(),1);rotulo=agora.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}
+  try{
+    var r=await api('/admin/tenants/'+gv('rl_esc')+'/relatorio?de='+de.toISOString()+'&ate='+ate.toISOString());
+    var tx='📊 *RELATÓRIO — '+r.escritorio+'*\\n🗓 '+rotulo+'\\n\\n'+
+      '🚀 Leads novos: *'+r.leads+'*\\n'+
+      '✅ Qualificados: *'+r.qualificados+'*\\n'+
+      '📅 Reuniões: *'+r.reunioes+'* (realizadas: '+r.realizadas+')\\n'+
+      '💰 Vendas fechadas: *'+r.vendas+'*\\n'+
+      '🏆 Honorários gerados: *'+brlC(r.honorarios)+'*\\n\\n'+
+      '_Central HENRIQUECER_';
+    document.getElementById('rl_saida').innerHTML='<label style="margin-top:12px">Texto pronto</label><textarea id="rl_txt" rows="9" style="font-size:12.5px">'+esc(tx)+'</textarea>'+
+      '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="copiarRelatorio(this)">📋 Copiar</button>';
+  }catch(e){document.getElementById('rl_erro').textContent=e.message}
+}
+function copiarRelatorio(bt){
+  var t=document.getElementById('rl_txt');t.select();
+  try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}
+  bt.textContent='✓ Copiado!';setTimeout(function(){bt.textContent='📋 Copiar'},1500);
+}
+// ---------- push da agência ----------
+var AG_TIPOS=[
+ ['reuniao','📅 Reunião agendada','Qualquer escritório marcou reunião'],
+ ['venda','💰 Venda fechada','Cliente fechou contrato — com o valor no honorariômetro'],
+ ['marco','🏆 Marcos do ano','A cada R$ 50 mil gerados no ano']
+];
+function u8Chave(b64){var pad='='.repeat((4-b64.length%4)%4);var base=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');var raw=atob(base);var arr=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i);return arr}
+function agPrefs(){try{return JSON.parse(localStorage.getItem('ag_push_prefs')||'{}')}catch(e){return{}}}
+function renderAgPush(){
+  var bx=document.getElementById('agPushBox');if(!bx)return;
+  if(!('Notification' in window)||!('PushManager' in window)||!('serviceWorker' in navigator)){bx.innerHTML='Este navegador não suporta notificações. No iPhone: instale o painel como app (Compartilhar → Adicionar à Tela de Início).';return}
+  if(Notification.permission==='denied'){bx.innerHTML='Notificações bloqueadas nas configurações do navegador.';return}
+  navigator.serviceWorker.getRegistration('/').then(function(reg){
+    if(!reg)return navigator.serviceWorker.register('/painel-sw.js',{scope:'/'});
+    return reg;
+  }).then(function(reg){
+    return reg.pushManager.getSubscription().then(function(sub){
+      if(!sub){bx.innerHTML='<button class="btn sm" onclick="ativarAgPush()">Ativar neste aparelho</button><div class="muted" style="margin-top:6px">Reunião marcada, venda fechada e marcos do ano — de qualquer escritório.</div>';return}
+      var p=agPrefs();var h='<div style="color:var(--ok);font-weight:800;font-size:12px">✓ Ativas neste aparelho</div>';
+      AG_TIPOS.forEach(function(t){var on=p[t[0]]!==false;
+        h+='<label class="pushl"><input type="checkbox" '+(on?'checked':'')+' onchange="mudarAgPref(\\''+t[0]+'\\',this.checked)"/> <span><b>'+t[1]+'</b><small>'+t[2]+'</small></span></label>'});
+      h+='<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" onclick="testarAgPush(this)">Enviar teste</button><button class="btn ghost sm" style="color:var(--erro)" onclick="desativarAgPush()">Desativar</button></div>';
+      bx.innerHTML=h;
+    });
+  }).catch(function(){bx.innerHTML='Não consegui verificar as notificações aqui.'});
+}
+function ativarAgPush(){
+  Notification.requestPermission().then(function(perm){
+    if(perm!=='granted'){renderAgPush();return}
+    navigator.serviceWorker.register('/painel-sw.js',{scope:'/'}).then(function(){return navigator.serviceWorker.ready})
+    .then(function(reg){return api('/admin/push/chave').then(function(d){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8Chave(d.publicKey)})})})
+    .then(function(sub){
+      var j=sub.toJSON();var prefs={};AG_TIPOS.forEach(function(t){prefs[t[0]]=true});
+      localStorage.setItem('ag_push_prefs',JSON.stringify(prefs));
+      localStorage.setItem('ag_push_endpoint',sub.endpoint);
+      return api('/admin/push/sub',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint,keys:j.keys,prefs:prefs})});
+    })
+    .then(function(){renderAgPush();return api('/admin/push/teste',{method:'POST',body:'{}'})})
+    .catch(function(e){alert('Não consegui ativar: '+e.message)});
+  });
+}
+function mudarAgPref(tipo,on){
+  var p=agPrefs();p[tipo]=!!on;localStorage.setItem('ag_push_prefs',JSON.stringify(p));
+  var ep=localStorage.getItem('ag_push_endpoint');
+  if(ep)api('/admin/push/sub',{method:'PATCH',body:JSON.stringify({endpoint:ep,prefs:p})}).catch(function(){});
+}
+function testarAgPush(bt){bt.disabled=true;api('/admin/push/teste',{method:'POST',body:'{}'}).then(function(){bt.disabled=false;bt.textContent='Teste enviado ✓'}).catch(function(){bt.disabled=false})}
+function desativarAgPush(){
+  navigator.serviceWorker.getRegistration('/').then(function(reg){if(!reg)return null;return reg.pushManager.getSubscription()})
+  .then(function(sub){if(sub){api('/admin/push/sub',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})}).catch(function(){});return sub.unsubscribe()}return null})
+  .then(function(){localStorage.removeItem('ag_push_endpoint');renderAgPush()});
+}
 
 async function carregarAdv(){
   const el=document.getElementById('listaAdv');
@@ -801,10 +1016,48 @@ document.getElementById('chave').addEventListener('keydown',e=>{if(e.key==='Ente
 </body>
 </html>`;
 
+// PWA do painel (Central HENRIQUECER no celular do time)
+const MANIFEST_PAINEL = JSON.stringify({
+  name: 'Central HENRIQUECER',
+  short_name: 'Central H',
+  start_url: '/painel',
+  scope: '/',
+  display: 'standalone',
+  background_color: '#0b0a07',
+  theme_color: '#0b0a07',
+  icons: [
+    { src: '/crm/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+    { src: '/crm/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+  ],
+});
+
+const SW_PAINEL = `self.addEventListener('install',function(e){self.skipWaiting()});
+self.addEventListener('activate',function(e){e.waitUntil(clients.claim())});
+self.addEventListener('fetch',function(){});
+self.addEventListener('push',function(e){
+  var d={};try{d=e.data?e.data.json():{}}catch(err){}
+  e.waitUntil(self.registration.showNotification(d.titulo||'Central HENRIQUECER',{
+    body:d.corpo||'',icon:'/crm/icone-192.png',badge:'/crm/icone-192.png',
+    tag:(d.tipo||'ag')+Date.now(),data:{url:'/painel'}}));
+});
+self.addEventListener('notificationclick',function(e){
+  e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(ws){
+    for(var i=0;i<ws.length;i++){if(ws[i].url.indexOf('/painel')>-1)return ws[i].focus()}
+    return clients.openWindow('/painel');
+  }));
+});`;
+
 export async function painelRoutes(app: FastifyInstance): Promise<void> {
   const serve = async (_req: unknown, reply: any) => {
     reply.header('Content-Type', 'text/html; charset=utf-8').send(HTML);
   };
   app.get('/', serve);
   app.get('/painel', serve);
+  app.get('/painel/manifest.json', async (_req, reply) => {
+    reply.header('Content-Type', 'application/manifest+json').send(MANIFEST_PAINEL);
+  });
+  app.get('/painel-sw.js', async (_req, reply) => {
+    reply.header('Content-Type', 'text/javascript; charset=utf-8').send(SW_PAINEL);
+  });
 }

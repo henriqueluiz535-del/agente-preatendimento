@@ -206,8 +206,11 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .lgfoot .online i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;font-style:normal}
 .novlist{margin:0;padding-left:18px;font-size:13px}
 .novlist li{margin:5px 0}
-.evm.re,.ev.re{opacity:.5}
-.evm.nc,.ev.nc{background:rgba(255,107,94,.13);color:var(--erro);text-decoration:line-through}
+/* status com cor própria: pendente = dourado (padrão) · realizada = verde · no-show = vermelho */
+.evm.re,.ev.re{background:rgba(74,222,128,.15);color:var(--ok);opacity:1}
+.ev.re{border-left-color:var(--ok)}
+.evm.re::before,.ev.re::before{content:'✓ '}
+.evm.nc,.ev.nc{background:rgba(255,107,94,.15);color:var(--erro);text-decoration:line-through;opacity:1}
 .ev.nc{border-left-color:var(--erro)}
 .dotleg{width:9px;height:9px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:4px}
 /* demandas */
@@ -1413,7 +1416,7 @@ function desenharAgenda(){
       h+='<div class="ev'+(e.tipo==='followup'?' f':'')+clsEv(e)+'" style="margin-bottom:10px" onclick="abrirEvento(\\''+e.id+'\\')"><b>'+hh+' · '+(e.tipo==='followup'?'Follow-up':'Reunião · '+esc(e.local||''))+'</b>'+esc(e.titulo)+(e.notas?'<div class="mini">'+esc(e.notas)+'</div>':'')+'</div>'});
     h+='</div>';
   }
-  h+='<p class="mini" style="margin-top:12px"><span class="dotleg" style="background:var(--dourado)"></span>reuniões · <span class="dotleg" style="background:var(--azul)"></span>follow-ups · <span class="dotleg" style="background:var(--erro)"></span>não compareceu · clique num evento para atualizar o status</p>';
+  h+='<p class="mini" style="margin-top:12px"><span class="dotleg" style="background:var(--dourado)"></span>pendente · <span class="dotleg" style="background:var(--ok)"></span>realizada · <span class="dotleg" style="background:var(--erro)"></span>não compareceu · <span class="dotleg" style="background:var(--azul)"></span>follow-up · clique num evento para atualizar o status</p>';
   el.innerHTML=h;
 }
 function modalAgendar(leadId){

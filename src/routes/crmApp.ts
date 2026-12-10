@@ -315,13 +315,17 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wchip{background:#202c33;color:#8696a0;border:none;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:600;cursor:pointer}
 .wchip.on{background:rgba(0,168,132,.18);color:#00a884}
 .wlitens{flex:1;overflow:auto}
-.witem{display:flex;gap:11px;align-items:center;padding:9px 12px;cursor:pointer;border-bottom:1px solid rgba(134,150,160,.1)}
+.witem{display:flex;gap:12px;align-items:center;padding:10px 13px;cursor:pointer;border-bottom:1px solid rgba(134,150,160,.1)}
 .witem:hover,.witem.on{background:#202c33}
-.witem .wava{width:42px;height:42px;font-size:17px;background-size:cover;background-position:center}
+.witem .wava{width:46px;height:46px;font-size:18px;background-size:cover;background-position:center}
 .witem .wtx{flex:1;min-width:0}
-.witem b{display:block;font-size:13.5px;color:#e9edef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.witem small{display:block;font-size:11.5px;color:#8696a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.witem .whora{font-size:10.5px;color:#8696a0;align-self:flex-start;padding-top:4px;flex-shrink:0}
+.witem b{display:block;font-size:14px;color:#e9edef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.witem small{display:block;font-size:12px;color:#8696a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.witem small .wtick{font-size:11px}
+.witem .whora{font-size:10.5px;color:#8696a0;flex-shrink:0}
+.witem .whora.nv{color:#00a884;font-weight:800}
+.wmeta2{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;align-self:flex-start;padding-top:3px}
+.wbadge{background:#00a884;color:#0b141a;border-radius:999px;min-width:19px;height:19px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
 .wdia{align-self:center;background:#1f2c34;color:#8696a0;font-size:10.5px;font-weight:600;border-radius:7px;padding:4px 11px;margin:8px 0 4px;box-shadow:0 1px 1px rgba(0,0,0,.25)}
 .wam{position:relative}
 .wam.lead.ini{border-top-left-radius:0}
@@ -475,8 +479,13 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='1.9.1';
+var VERSAO='1.9.2';
 var NOVIDADES=[
+ {v:'1.9.2',data:'10/12/2026',titulo:'Mídia nas mensagens rápidas + lista repaginada',itens:[
+  '⚡ Mensagens rápidas agora aceitam imagem, vídeo, áudio e PDF — cadastre uma vez, envie com 2 cliques',
+  'Lista de conversas no padrão WhatsApp: prévia da última mensagem ("Você: ✓✓ …"), hora em verde e bolinha com a contagem quando o lead está sem resposta',
+  'Filtros novos: Precisam de você (encaminhadas e assumidas), Com a IA (em triagem) e Do celular (conversas fora da Júria)'
+ ]},
  {v:'1.9.1',data:'10/12/2026',titulo:'Conversas turbinadas',itens:[
   '⚡ Mensagens rápidas: cadastre os textos que a equipe mais repete (valores, endereço, documentos) e mande com 2 cliques — botão ⚡ ao lado do campo de digitar',
   'Eventos da conversa no meio do chat: "Entrou pelo WhatsApp", "Você assumiu · Júria pausada", "Triagem concluída — encaminhada pro escritório" e outros',
@@ -1064,7 +1073,7 @@ function renderConversas(){
     '<div class="wlhd">'+
       '<div class="wbusca">🔍<input id="wbusca" placeholder="Pesquisar conversa" value="'+esc(WCV.busca)+'" oninput="WCV.busca=this.value;desenhaListaConv()"/></div>'+
       '<div class="wchips">'+
-        [['todas','Tudo'],['triagem','Em triagem'],['encaminhadas','Encaminhadas'],['outros','Outros']].map(function(f){
+        [['todas','Todas'],['precisam','Precisam de você'],['triagem','Com a IA'],['outros','Do celular']].map(function(f){
           return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('')+
       '</div>'+
       '<div class="wavis hidden" id="wavis">⚠️ WhatsApp do escritório desconectado — mensagens não entram nem saem. Avise o suporte HENRIQUECER.</div>'+
@@ -1079,6 +1088,7 @@ function renderConversas(){
   '</div></div>';
   el.innerHTML=h;
   desenhaListaConv();
+  carregarPrevias();
   checarStatusWhats();
 }
 var WSTAT={t:0,v:null};
@@ -1101,7 +1111,7 @@ function desenhaListaConv(){
     if(!l.conversation_id)return false;
     var c=l.conversations||{};
     if(WCV.filtro==='triagem'&&c.status!=='ativo')return false;
-    if(WCV.filtro==='encaminhadas'&&c.status!=='encaminhado')return false;
+    if(WCV.filtro==='precisam'&&c.status!=='encaminhado'&&c.status!=='pausado')return false;
     if(q&&!(String(l.nome||c.nome_contato||'').toLowerCase().includes(q)||String(l.area_juridica||'').toLowerCase().includes(q)||String(c.contato||'').includes(q)))return false;
     return true;
   });
@@ -1109,13 +1119,28 @@ function desenhaListaConv(){
   box.innerHTML=lista.map(function(l){
     var c=l.conversations||{};
     var nome=l.nome||c.nome_contato||'(sem nome)';
-    var previa=l.resumo_caso||l.area_juridica||c.contato||'';
+    var p=PREVIAS[l.conversation_id];
+    var previa=p?previaTexto(p):(l.resumo_caso||l.area_juridica||c.contato||'');
+    var hora=p?horaCurta(p.em):horaCurta(l.updated_at);
+    var novas=p?(p.novas||0):0;
     return '<div class="witem" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
       '<div class="wava" id="wav-'+l.id+'">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+esc(previa)+'</small></div>'+
-      '<span class="whora">'+horaCurta(l.updated_at)+'</span>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+previa+'</small></div>'+
+      '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+hora+'</span>'+
+      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+'</div>'+
     '</div>'}).join('');
   lista.forEach(function(l){pintarFotoLead(l.id,'wav-'+l.id)});
+}
+var PREVIAS={};
+function previaTexto(p){
+  var quem=p.role==='advogado'?'Você: <span class="wtick">✓✓</span> ':p.role==='assistant'?'Júria: <span class="wtick">✓✓</span> ':'';
+  return quem+esc(p.content||'');
+}
+function carregarPrevias(){
+  api('/api/crm/conversas-previa').then(function(d){
+    PREVIAS=(d&&d.previas)||{};
+    desenhaListaConv();
+  }).catch(function(){});
 }
 function pintarFotoLead(leadId,elId){
   var aplica=function(url){var av=document.getElementById(elId);
@@ -1141,10 +1166,14 @@ function desenhaListaOutros(){
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nada por aqui ainda. Conversas do dia a dia do WhatsApp (que a Júria não atende) vão aparecendo nesta aba.</div>';return}
   box.innerHTML=lista.map(function(c){
     var nome=c.nome_contato||c.contato||'(sem nome)';
+    var p=PREVIAS[c.id];
+    var previa=p?previaTexto(p):esc(c.contato||'');
+    var novas=p?(p.novas||0):0;
     return '<div class="witem" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
       '<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+'</small></div>'+
-      '<span class="whora">'+horaCurta(c.updated_at)+'</span>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+previa+'</small></div>'+
+      '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+horaCurta(p?p.em:c.updated_at)+'</span>'+
+      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+'</div>'+
     '</div>'}).join('');
 }
 var OUTRO_ATUAL=null;
@@ -1308,32 +1337,82 @@ function desenhaRapidas(){
   if(!(RAPIDAS||[]).length)h+='<div class="mini" style="padding:4px 0 8px">Nenhuma ainda. Crie atalhos pros textos que a equipe mais repete — valores, endereço, documentos…</div>';
   else h+=RAPIDAS.map(function(r){
     var t=String(r.texto||'');if(t.length>72)t=t.slice(0,72)+'…';
-    return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+esc(r.titulo)+'</b><small>'+esc(t)+'</small></div>'+
+    var ico={imagem:'🖼️',video:'🎬',audio:'🎧',documento:'📄'}[r.tipo]||'';
+    var sub=t||(r.arquivo_nome?esc(r.arquivo_nome):'');
+    return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+(ico?ico+' ':'')+esc(r.titulo)+'</b><small>'+sub+'</small></div>'+
       '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">✕</button></div>';
   }).join('');
   p.innerHTML=h;
 }
 function usarRapida(id){
   var r=(RAPIDAS||[]).find(function(x){return x.id===id});if(!r)return;
-  var inp=document.getElementById('wmsg');if(inp){inp.value=r.texto;inp.focus()}
-  var p=document.getElementById('wrpanel');if(p)p.classList.add('hidden');
+  var tipo=r.tipo||'texto';
+  var p=document.getElementById('wrpanel');
+  if(tipo==='texto'){
+    var inp=document.getElementById('wmsg');if(inp){inp.value=r.texto;inp.focus()}
+    if(p)p.classList.add('hidden');
+    return;
+  }
+  var cid=OUTRO_ATUAL||((LEADS.find(function(x){return x.id===CHAT_ATUAL})||{}).conversation_id);
+  if(!cid){alert('Abra uma conversa primeiro.');return}
+  if(!confirm('Enviar "'+r.titulo+'" agora nesta conversa?'))return;
+  api('/api/crm/rapidas/'+id+'/enviar',{method:'POST',body:JSON.stringify({cid:cid})})
+    .then(function(d){
+      var box=document.getElementById('cchat');
+      if(box){
+        if(box.querySelector('.vazio'))box.innerHTML='';
+        box.insertAdjacentHTML('beforeend',renderMsgWA({role:'advogado',origem:'crm',content:(d&&d.registro)||r.titulo,created_at:new Date().toISOString()},true));
+        box.scrollTop=box.scrollHeight;
+      }
+      if(p)p.classList.add('hidden');
+    })
+    .catch(function(e){alert('Não consegui enviar: '+e.message)});
 }
 function modalRapida(){
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>⚡ Nova mensagem rápida</h3>'+
-   '<p class="mini">Atalhos pros textos que vocês mais mandam — toda a equipe do escritório vê e usa.</p>'+
+   '<p class="mini">Atalhos pro que vocês mais mandam — texto, imagem, vídeo, áudio ou PDF. Toda a equipe do escritório vê e usa.</p>'+
+   '<label>Tipo</label><select id="rpTipo" onchange="trocaTipoRapida()">'+
+     '<option value="texto">Texto</option><option value="imagem">Imagem</option><option value="video">Vídeo</option>'+
+     '<option value="audio">Áudio</option><option value="documento">Documento (PDF)</option></select>'+
    '<label>Nome do atalho</label><input id="rpT" placeholder="Ex.: Valores da consulta" maxlength="60"/>'+
-   '<label>Mensagem</label><textarea id="rpX" rows="4" placeholder="O texto completo que vai pro campo de mensagem"></textarea>'+
+   '<div id="rpArqBox" class="hidden"><label>Arquivo</label><input id="rpArq" type="file"/></div>'+
+   '<label id="rpXl">Mensagem</label><textarea id="rpX" rows="4" placeholder="O texto completo que vai pro campo de mensagem"></textarea>'+
    '<div class="erroMsg" id="rpErr"></div>'+
-   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarRapida()">Salvar</button>');
+   '<button class="btn" style="width:100%;margin-top:10px" id="rpBt" onclick="salvarRapida()">Salvar</button>');
+}
+function trocaTipoRapida(){
+  var t=((document.getElementById('rpTipo')||{}).value)||'texto';
+  var box=document.getElementById('rpArqBox');if(box)box.classList.toggle('hidden',t==='texto');
+  var arq=document.getElementById('rpArq');
+  if(arq)arq.accept=t==='imagem'?'image/jpeg,image/png,image/webp':t==='video'?'video/mp4,video/quicktime':t==='audio'?'audio/mpeg,audio/mp4,audio/ogg,audio/x-m4a,audio/aac':'application/pdf';
+  var xl=document.getElementById('rpXl');
+  if(xl)xl.textContent=t==='texto'?'Mensagem':t==='audio'?'Anotação (só a equipe vê)':'Legenda (opcional)';
 }
 function salvarRapida(){
   var t=((document.getElementById('rpT')||{}).value||'').trim();
   var x=((document.getElementById('rpX')||{}).value||'').trim();
-  var err=document.getElementById('rpErr');
-  if(!t||!x){if(err)err.textContent='Preencha o atalho e a mensagem.';return}
-  api('/api/crm/rapidas',{method:'POST',body:JSON.stringify({titulo:t,texto:x})})
-    .then(function(d){RAPIDAS=(RAPIDAS||[]).concat([d.rapida]);fecharModal();desenhaRapidas()})
-    .catch(function(e){if(err)err.textContent='Erro: '+e.message});
+  var tipo=((document.getElementById('rpTipo')||{}).value)||'texto';
+  var err=document.getElementById('rpErr');var bt=document.getElementById('rpBt');
+  if(!t){if(err)err.textContent='Dê um nome pro atalho.';return}
+  if(tipo==='texto'&&!x){if(err)err.textContent='Escreva a mensagem.';return}
+  var enviar=function(body){
+    if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+    api('/api/crm/rapidas',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){RAPIDAS=(RAPIDAS||[]).concat([d.rapida]);fecharModal();desenhaRapidas()})
+      .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}if(err)err.textContent='Erro: '+e.message});
+  };
+  if(tipo==='texto'){enviar({titulo:t,texto:x,tipo:'texto'});return}
+  var fs=(document.getElementById('rpArq')||{}).files;var f=fs&&fs[0];
+  if(!f){if(err)err.textContent='Anexe o arquivo.';return}
+  var lim=tipo==='imagem'?5:tipo==='documento'?10:16;
+  if(f.size>lim*1024*1024){if(err)err.textContent='Arquivo grande demais (máx. '+lim+'MB).';return}
+  var rd=new FileReader();
+  rd.onload=function(){
+    var b64=String(rd.result||'').split(',')[1]||'';
+    enviar({titulo:t,texto:x,tipo:tipo,arquivo:b64,arquivo_mime:f.type,arquivo_nome:f.name});
+  };
+  rd.onerror=function(){if(err)err.textContent='Não consegui ler o arquivo.'};
+  rd.readAsDataURL(f);
 }
 function excluirRapida(id){
   if(!confirm('Excluir esta mensagem rápida?'))return;

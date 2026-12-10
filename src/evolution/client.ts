@@ -96,6 +96,40 @@ export async function sendText(
 }
 
 /**
+ * Envia mídia (imagem, vídeo ou documento) em base64. Sempre manual (CRM):
+ * registra a legenda no mapa do CRM pro eco do webhook não duplicar.
+ */
+export async function sendMedia(
+  instance: string,
+  number: string,
+  opts: { mediatype: 'image' | 'video' | 'document'; mimetype: string; base64: string; fileName?: string; caption?: string },
+): Promise<void> {
+  if (opts.caption?.trim()) {
+    enviadosPeloCrm.set(chaveEnvio(instance, number, opts.caption.trim()), Date.now() + TTL_ENVIO_MS);
+  }
+  await evoFetch(`/message/sendMedia/${instance}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      number,
+      mediatype: opts.mediatype,
+      mimetype: opts.mimetype,
+      media: opts.base64,
+      fileName: opts.fileName ?? 'arquivo',
+      ...(opts.caption ? { caption: opts.caption } : {}),
+    }),
+  });
+}
+
+/** Envia áudio (voz) em base64. Marca '[áudio]' no mapa do CRM pro eco não duplicar. */
+export async function sendAudio(instance: string, number: string, base64: string): Promise<void> {
+  enviadosPeloCrm.set(chaveEnvio(instance, number, '[áudio]'), Date.now() + TTL_ENVIO_MS);
+  await evoFetch(`/message/sendWhatsAppAudio/${instance}`, {
+    method: 'POST',
+    body: JSON.stringify({ number, audio: base64 }),
+  });
+}
+
+/**
  * Cria um GRUPO de WhatsApp pelo número do escritório (ex.: grupo do caso
  * com o lead + advogado + equipe). Retorna os dados do grupo (id etc.).
  */

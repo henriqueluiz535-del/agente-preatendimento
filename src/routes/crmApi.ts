@@ -3,9 +3,9 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
-import { baixarAnexoStorage } from '../db/storage.js';
+import { baixarAnexoStorage, uploadAnexo, extensaoDoMime } from '../db/storage.js';
 import { ensureLead, addMessage } from '../db/repositories.js';
-import { fetchProfilePicture, sendText, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
+import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
 
@@ -357,30 +357,189 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/rapidas', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const { data, error } = await db
+    let { data, error } = (await db
       .from('crm_respostas_rapidas')
-      .select('id, titulo, texto')
+      .select('id, titulo, texto, tipo, arquivo_nome')
       .eq('tenant_id', u.tenant_id)
-      .order('titulo');
+      .order('titulo')) as { data: any[] | null; error: any };
+    if (error) {
+      // colunas de mídia podem não existir ainda (migração pendente)
+      ({ data, error } = await db
+        .from('crm_respostas_rapidas')
+        .select('id, titulo, texto')
+        .eq('tenant_id', u.tenant_id)
+        .order('titulo'));
+    }
     if (error) return reply.send({ rapidas: [], pendenteMigracao: true });
     return reply.send({ rapidas: data ?? [] });
   });
 
-  app.post('/api/crm/rapidas', async (req, reply) => {
+  const MIMES_RAPIDA: Record<string, { mediatype: 'image' | 'video' | 'document'; max: number }> = {
+    'image/jpeg': { mediatype: 'image', max: 5 * 1024 * 1024 },
+    'image/png': { mediatype: 'image', max: 5 * 1024 * 1024 },
+    'image/webp': { mediatype: 'image', max: 5 * 1024 * 1024 },
+    'video/mp4': { mediatype: 'video', max: 16 * 1024 * 1024 },
+    'video/quicktime': { mediatype: 'video', max: 16 * 1024 * 1024 },
+    'application/pdf': { mediatype: 'document', max: 10 * 1024 * 1024 },
+  };
+  const MIMES_AUDIO = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/webm', 'audio/x-m4a', 'audio/aac'];
+
+  app.post('/api/crm/rapidas', { bodyLimit: 26 * 1024 * 1024 }, async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
     const b = (req.body ?? {}) as any;
     const titulo = String(b.titulo ?? '').trim().slice(0, 60);
     const texto = String(b.texto ?? '').trim();
-    if (!titulo || !texto) return reply.code(400).send({ error: 'preencha o atalho e a mensagem' });
+    const tipo = ['texto', 'imagem', 'video', 'audio', 'documento'].includes(b.tipo) ? b.tipo : 'texto';
+    if (!titulo) return reply.code(400).send({ error: 'dê um nome pro atalho' });
+    if (tipo === 'texto' && !texto) return reply.code(400).send({ error: 'escreva a mensagem' });
     if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
+
+    let arquivo_path: string | null = null;
+    let arquivo_mime: string | null = null;
+    let arquivo_nome: string | null = null;
+    if (tipo !== 'texto') {
+      const base64 = String(b.arquivo ?? '');
+      arquivo_mime = String(b.arquivo_mime ?? '');
+      arquivo_nome = String(b.arquivo_nome ?? 'arquivo').slice(0, 120);
+      if (!base64) return reply.code(400).send({ error: 'anexe o arquivo' });
+      const tamanho = Math.floor(base64.length * 0.75);
+      const ehAudio = tipo === 'audio';
+      if (ehAudio) {
+        if (!MIMES_AUDIO.includes(arquivo_mime)) return reply.code(400).send({ error: 'formato de áudio não aceito (use mp3, m4a ou ogg)' });
+        if (tamanho > 16 * 1024 * 1024) return reply.code(400).send({ error: 'áudio grande demais (máx. 16MB)' });
+      } else {
+        const regra = MIMES_RAPIDA[arquivo_mime];
+        if (!regra) return reply.code(400).send({ error: 'formato não aceito (jpg, png, webp, mp4, mov ou pdf)' });
+        if (tamanho > regra.max) return reply.code(400).send({ error: 'arquivo grande demais' });
+      }
+      arquivo_path = `${u.tenant_id}/rapidas/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(arquivo_mime)}`;
+      try {
+        await uploadAnexo(arquivo_path, base64, arquivo_mime);
+      } catch (err: any) {
+        logger.error({ err }, 'Falha no upload da mensagem rápida');
+        return reply.code(502).send({ error: 'não consegui guardar o arquivo — tenta de novo' });
+      }
+    }
+
     const { data, error } = await db
       .from('crm_respostas_rapidas')
-      .insert({ tenant_id: u.tenant_id, titulo, texto, criado_por: u.id })
-      .select('id, titulo, texto')
+      .insert({ tenant_id: u.tenant_id, titulo, texto, criado_por: u.id, tipo, arquivo_path, arquivo_mime, arquivo_nome })
+      .select('id, titulo, texto, tipo, arquivo_nome')
       .single();
-    if (error) return reply.code(500).send({ error: error.message });
+    if (error) {
+      if (tipo !== 'texto') return reply.code(400).send({ error: 'rode a migração v1.9.2 no Supabase pra ativar mídia nas mensagens rápidas' });
+      return reply.code(500).send({ error: error.message });
+    }
     return reply.send({ rapida: data });
+  });
+
+  // Envia uma mensagem rápida de MÍDIA numa conversa (lead ou "Outros")
+  app.post('/api/crm/rapidas/:id/enviar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { id } = req.params as { id: string };
+    const cid = String(((req.body ?? {}) as any).cid ?? '');
+    if (!cid) return reply.code(400).send({ error: 'conversa não informada' });
+    const { data: rap } = await db
+      .from('crm_respostas_rapidas')
+      .select('*')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!rap) return reply.code(404).send({ error: 'mensagem rápida não encontrada' });
+    const { data: conv } = await db
+      .from('conversations')
+      .select('id, contato')
+      .eq('id', cid)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+
+    const caption = String(rap.texto ?? '').trim();
+    let registro = '';
+    try {
+      if (rap.tipo === 'texto') {
+        await sendText(tenant.evolution_instance, conv.contato, caption, { manual: true });
+        registro = caption;
+      } else {
+        if (!rap.arquivo_path || !rap.arquivo_mime) return reply.code(400).send({ error: 'arquivo da mensagem rápida não encontrado' });
+        const arq = await baixarAnexoStorage(rap.arquivo_path);
+        if (!arq) return reply.code(502).send({ error: 'não consegui ler o arquivo guardado' });
+        const base64 = arq.bytes.toString('base64');
+        if (rap.tipo === 'audio') {
+          await sendAudio(tenant.evolution_instance, conv.contato, base64);
+          registro = `[áudio] ${rap.titulo}`;
+        } else {
+          const mediatype = rap.tipo === 'imagem' ? 'image' : rap.tipo === 'video' ? 'video' : 'document';
+          await sendMedia(tenant.evolution_instance, conv.contato, {
+            mediatype,
+            mimetype: rap.arquivo_mime,
+            base64,
+            fileName: rap.arquivo_nome ?? 'arquivo',
+            caption: caption || undefined,
+          });
+          const rotulo = rap.tipo === 'imagem' ? '[imagem]' : rap.tipo === 'video' ? '[vídeo]' : '[documento]';
+          registro = caption ? `${rotulo} ${caption}` : `${rotulo} ${rap.titulo}`;
+        }
+      }
+    } catch (err) {
+      logger.error({ err, rapida: id }, 'Falha ao enviar mensagem rápida');
+      return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
+    }
+    await addMessage(cid, 'advogado', registro, 'crm');
+    await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
+    return reply.send({ ok: true, registro });
+  });
+
+  // ---------- Prévia da lista de conversas (última mensagem + não lidas) ----------
+  app.get('/api/crm/conversas-previa', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: convs } = await db
+      .from('conversations')
+      .select('id')
+      .eq('tenant_id', u.tenant_id)
+      .order('created_at', { ascending: false })
+      .limit(300);
+    const ids = (convs ?? []).map((c: any) => c.id);
+    if (!ids.length) return reply.send({ previas: {} });
+    const { data: msgs, error } = await db
+      .from('messages')
+      .select('conversation_id, role, content, created_at')
+      .in('conversation_id', ids)
+      .neq('role', 'sistema')
+      .order('created_at', { ascending: false })
+      .limit(900);
+    if (error) return reply.send({ previas: {} });
+    const previas: Record<string, { role: string; content: string; em: string; novas: number }> = {};
+    const contando: Record<string, boolean> = {};
+    for (const m of msgs ?? []) {
+      const cid2 = (m as any).conversation_id as string;
+      if (!previas[cid2]) {
+        previas[cid2] = {
+          role: (m as any).role,
+          content: String((m as any).content ?? '').slice(0, 90),
+          em: (m as any).created_at,
+          novas: 0,
+        };
+        contando[cid2] = true;
+      }
+      if (contando[cid2]) {
+        if ((m as any).role === 'user') previas[cid2].novas++;
+        else contando[cid2] = false; // achou resposta — para de contar
+      }
+    }
+    return reply.send({ previas });
   });
 
   app.delete('/api/crm/rapidas/:id', async (req, reply) => {

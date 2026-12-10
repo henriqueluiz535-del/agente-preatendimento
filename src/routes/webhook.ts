@@ -85,7 +85,9 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         // O que o PRÓPRIO CRM enviou (responder/agendada/grupo) já foi
         // gravado lá — o eco não duplica.
         const textoManual = msg.texto ?? (msg.isAudio ? '[áudio]' : '');
-        const viaCrm = !!msg.texto && foiEnviadoPeloCrm(instance, msg.contato, msg.texto);
+        const viaCrm =
+          (!!msg.texto && foiEnviadoPeloCrm(instance, msg.contato, msg.texto)) ||
+          (!!msg.isAudio && foiEnviadoPeloCrm(instance, msg.contato, '[áudio]'));
         let convManual = await getConversation(tenant.id, msg.contato);
         if (!convManual && textoManual) {
           // Advogado puxou papo com contato novo (ex.: cliente antigo do

@@ -154,8 +154,8 @@ tbody tr:hover{background:#1d1d1d}
 .st.perdido{background:rgba(255,107,94,.13);color:var(--erro)}
 .vazio{color:var(--muted);padding:38px;text-align:center}
 /* conversas */
-.convgrid{display:grid;grid-template-columns:280px 1fr;gap:12px;min-height:420px}
-@media(max-width:800px){.convgrid{grid-template-columns:1fr}}
+.convgrid{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:420px;border:1px solid var(--linha);border-radius:14px;overflow:hidden;box-shadow:0 12px 34px rgba(0,0,0,.3)}
+@media(max-width:800px){.convgrid{grid-template-columns:1fr}.walist{border-right:none;border-bottom:1px solid rgba(134,150,160,.16)}.walist,.wachat{height:auto;max-height:62vh;min-height:320px}}
 .convlist{background:var(--card);border:1px solid var(--linha);border-radius:14px;overflow:auto;max-height:70vh}
 .convitem{padding:11px 13px;border-bottom:1px solid var(--linha);cursor:pointer}
 .convitem:hover,.convitem.on{background:#1d1d1d}
@@ -280,14 +280,14 @@ tbody tr{transition:background .12s ease}
 .cmtform input{flex:1}
 .recb{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin:5px 4px 0 0;background:rgba(181,140,230,.16);color:var(--roxo)}
 /* ===== conversas estilo WhatsApp (v1.5) ===== */
-.wachat{display:flex;flex-direction:column;border:1px solid var(--linha);border-radius:14px;overflow:hidden;max-height:70vh;min-height:420px;background:#0b141a}
+.wachat{display:flex;flex-direction:column;border:none;border-radius:0;overflow:hidden;height:calc(100vh - 210px);min-height:460px;background:#0b141a}
 .wahd{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#1f2c34;flex-shrink:0}
 .wava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#6a7175,#4a5155);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .wahd b{font-size:13.5px;color:#e9edef;display:block;line-height:1.2}
 .wahd small{color:#8696a0;font-size:11px}
-.wabody{flex:1;overflow:auto;padding:16px 14px;display:flex;flex-direction:column;gap:4px;
-  background-color:#0b141a;background-image:radial-gradient(rgba(255,255,255,.028) 1px,transparent 1.2px);background-size:17px 17px}
-.wam{max-width:78%;padding:7px 9px 5px;border-radius:9px;font-size:13.2px;line-height:1.4;color:#e9edef;white-space:pre-wrap;box-shadow:0 1px 1px rgba(0,0,0,.35);margin-bottom:3px}
+.wabody{flex:1;overflow:auto;padding:16px 14px;display:flex;flex-direction:column;gap:4px;background-color:#0b141a;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'><g fill='none' stroke='%23e9edef' stroke-opacity='.05' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M34 40c-5-7-15-5-15 3 0 7 8 12 15 17 7-5 15-10 15-17 0-8-10-10-15-3z'/><path d='M198 24l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/><path d='M118 58V36l14-4v22'/><circle cx='113' cy='58' r='5'/><circle cx='127' cy='54' r='5'/><path d='M30 142q22-24 44 0-22 24-44 0z'/><path d='M34 142h36'/><path d='M160 150h34v16q0 10-17 10t-17-10z'/><path d='M194 153q10 0 10 7t-10 7'/><circle cx='226' cy='120' r='14'/><path d='M226 112l7 5-3 8h-8l-3-8z'/><circle cx='70' cy='210' r='5'/><circle cx='81' cy='218' r='5'/><circle cx='77' cy='231' r='5'/><circle cx='63' cy='231' r='5'/><circle cx='59' cy='218' r='5'/><path d='M150 210l-12 20h10l-8 18 20-24h-10l8-14z'/><circle cx='222' cy='210' r='12'/><path d='M222 202v8l6 4'/><circle cx='90' cy='90' r='12'/><path d='M85 87h.1M95 87h.1M84 94q6 5 12 0'/><path d='M180 176l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/></g></svg>")}
+.wam{max-width:72%;padding:7px 10px 5px;border-radius:7.5px;font-size:14px;line-height:1.38;color:#e9edef;white-space:pre-wrap;box-shadow:0 1px 1px rgba(0,0,0,.35);margin-bottom:3px}
 .wam.lead{background:#202c33;align-self:flex-start;border-top-left-radius:2px}
 .wam.ia{background:#005c4b;align-self:flex-end;border-top-right-radius:2px}
 .wmeta{float:right;margin:8px -3px -2px 10px;font-size:10px;color:rgba(233,237,239,.55);white-space:nowrap}
@@ -296,7 +296,9 @@ tbody tr{transition:background .12s ease}
 body.claro .wachat{background:#efeae2}
 body.claro .wahd{background:#f0f2f5}
 body.claro .wahd b{color:#111b21}
-body.claro .wabody{background-color:#efeae2;background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1.2px)}
+body.claro .wabody{background-color:#efeae2;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'><g fill='none' stroke='%23917a5e' stroke-opacity='.16' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M34 40c-5-7-15-5-15 3 0 7 8 12 15 17 7-5 15-10 15-17 0-8-10-10-15-3z'/><path d='M198 24l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/><path d='M118 58V36l14-4v22'/><circle cx='113' cy='58' r='5'/><circle cx='127' cy='54' r='5'/><path d='M30 142q22-24 44 0-22 24-44 0z'/><path d='M34 142h36'/><path d='M160 150h34v16q0 10-17 10t-17-10z'/><path d='M194 153q10 0 10 7t-10 7'/><circle cx='226' cy='120' r='14'/><path d='M226 112l7 5-3 8h-8l-3-8z'/><circle cx='70' cy='210' r='5'/><circle cx='81' cy='218' r='5'/><circle cx='77' cy='231' r='5'/><circle cx='63' cy='231' r='5'/><circle cx='59' cy='218' r='5'/><path d='M150 210l-12 20h10l-8 18 20-24h-10l8-14z'/><circle cx='222' cy='210' r='12'/><path d='M222 202v8l6 4'/><circle cx='90' cy='90' r='12'/><path d='M85 87h.1M95 87h.1M84 94q6 5 12 0'/><path d='M180 176l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/></g></svg>")}
+body.claro .walist{border-right-color:#e0dcd4}
 body.claro .wam{color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.1)}
 body.claro .wam.lead{background:#ffffff}
 body.claro .wam.ia{background:#d9fdd3}
@@ -304,7 +306,7 @@ body.claro .wmeta{color:rgba(17,27,33,.45)}
 body.claro .wtick{color:#4fb3e3}
 body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 /* lista de conversas estilo WhatsApp Web (v1.5.1) */
-.walist{background:#111b21;border:1px solid var(--linha);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;max-height:70vh;min-height:420px}
+.walist{background:#111b21;border:none;border-right:1px solid rgba(134,150,160,.16);border-radius:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 210px);min-height:460px}
 .wlhd{padding:10px 12px;background:#1f2c34;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
 .wbusca{display:flex;align-items:center;gap:8px;background:#202c33;border-radius:8px;padding:5px 10px}
 .wbusca input{background:none;border:none;padding:2px;font-size:12.5px;color:#e9edef;width:100%}
@@ -326,8 +328,8 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wam.lead.ini::before{content:'';position:absolute;left:-7px;top:0;border:7px solid transparent;border-top-color:#202c33;border-right:0;border-left:0}
 .wam.ia.ini{border-top-right-radius:0}
 .wam.ia.ini::after{content:'';position:absolute;right:-7px;top:0;border:7px solid transparent;border-top-color:#005c4b;border-left:0;border-right:0}
-.wfoot{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#1f2c34;color:#8696a0;font-size:12px;flex-shrink:0}
-.wfoot input{flex:1;background:#2a3942;border:none;border-radius:8px;padding:9px 12px;color:#e9edef;font-size:13px}
+.wfoot{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#1f2c34;color:#8696a0;font-size:12px;flex-shrink:0}
+.wfoot input{flex:1;background:#2a3942;border:none;border-radius:999px;padding:10px 16px;color:#e9edef;font-size:14px}
 .wfoot input::placeholder{color:#8696a0}
 .wfoot input:focus-visible{outline:none}
 .wsend{background:#00a884;border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
@@ -1035,7 +1037,7 @@ function renderConversas(){
     '<div class="wlhd">'+
       '<div class="wbusca">🔍<input id="wbusca" placeholder="Pesquisar conversa" value="'+esc(WCV.busca)+'" oninput="WCV.busca=this.value;desenhaListaConv()"/></div>'+
       '<div class="wchips">'+
-        [['todas','Todas'],['triagem','Em triagem'],['encaminhadas','Encaminhadas'],['outros','Outros']].map(function(f){
+        [['todas','Tudo'],['triagem','Em triagem'],['encaminhadas','Encaminhadas'],['outros','Outros']].map(function(f){
           return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('')+
       '</div>'+
     '</div>'+

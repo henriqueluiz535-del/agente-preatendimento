@@ -167,6 +167,41 @@ export async function getOrCreateConversation(
   return { ...(data as Conversation), criadaAgora: true };
 }
 
+/**
+ * Conversa "espelho": contato do WhatsApp fora do funil da Júria (dia a dia,
+ * barrado pelo filtro, ou iniciada pelo advogado). Aparece na aba "Outros"
+ * do CRM; a Júria NUNCA responde nela até ser promovida a lead.
+ */
+export async function getOrCreateConversaEspelho(
+  tenantId: string,
+  contato: string,
+  nomeContato?: string | null,
+): Promise<Conversation> {
+  const existente = await getConversation(tenantId, contato);
+  if (existente) return existente;
+  const { data, error } = await db
+    .from('conversations')
+    .insert({ tenant_id: tenantId, contato, nome_contato: nomeContato ?? null, espelho: true, status: 'pausado' })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Conversation;
+}
+
+/** Promove uma conversa "Outros" a conversa normal (entra no funil). */
+export async function promoverConversaEspelho(conversationId: string): Promise<void> {
+  const { error } = await db
+    .from('conversations')
+    .update({ espelho: false, status: 'ativo', updated_at: new Date().toISOString() })
+    .eq('id', conversationId);
+  if (error) throw error;
+}
+
+/** Atualiza o updated_at da conversa (ordenação da lista de conversas). */
+export async function touchConversa(conversationId: string): Promise<void> {
+  await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId);
+}
+
 export async function setConversationStatus(conversationId: string, status: string): Promise<void> {
   const { error } = await db
     .from('conversations')

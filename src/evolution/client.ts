@@ -48,6 +48,17 @@ function limparExpirados(): void {
 }
 
 /** A mensagem fromMe recebida no webhook foi enviada pela própria Júria? */
+// Envios manuais FEITOS PELO SISTEMA (CRM/agendadas/grupo): o eco fromMe
+// deles não deve ser gravado de novo — o CRM já registrou a mensagem.
+const enviadosPeloCrm = new Map<string, number>();
+export function foiEnviadoPeloCrm(instance: string, number: string, text: string): boolean {
+  const agora = Date.now();
+  for (const [k, exp] of enviadosPeloCrm) {
+    if (exp < agora) enviadosPeloCrm.delete(k);
+  }
+  return enviadosPeloCrm.has(chaveEnvio(instance, number, text));
+}
+
 export function foiEnviadoPeloBot(instance: string, number: string, text: string): boolean {
   limparExpirados();
   return enviadosPeloBot.has(chaveEnvio(instance, number, text));
@@ -77,6 +88,7 @@ export async function sendText(
 ): Promise<void> {
   const texto = paraFormatoWhatsApp(text);
   if (!opts.manual) enviadosPeloBot.set(chaveEnvio(instance, number, texto), Date.now() + TTL_ENVIO_MS);
+  else enviadosPeloCrm.set(chaveEnvio(instance, number, texto), Date.now() + TTL_ENVIO_MS);
   await evoFetch(`/message/sendText/${instance}`, {
     method: 'POST',
     body: JSON.stringify({ number, text: texto }),

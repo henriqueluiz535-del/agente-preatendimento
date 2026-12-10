@@ -13,6 +13,7 @@ import {
   ensureLead,
   marcarEtapaQualificado,
   registrarAtribuicao,
+  touchConversa,
 } from '../db/repositories.js';
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
@@ -110,6 +111,15 @@ export async function handleLeadMessage(
   anuncio?: { id: string | null; titulo: string | null },
 ): Promise<void> {
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
+
+  // Conversa "espelho" (aba Outros do CRM): a Júria NUNCA responde aqui —
+  // só registra a mensagem pra thread ficar completa. Vira atendimento da
+  // Júria apenas se for promovida a lead no CRM (ou via #atender).
+  if (conversa.espelho) {
+    await addMessage(conversa.id, 'user', texto);
+    await touchConversa(conversa.id);
+    return;
+  }
 
   // Contato novo: a Júria acabou de iniciar a triagem — avisa o celular do escritório
   if (conversa.criadaAgora) {

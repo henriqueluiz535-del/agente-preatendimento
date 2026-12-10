@@ -4,6 +4,7 @@ import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage } from '../db/storage.js';
+import { ensureLead } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, criarGrupo, conviteGrupo } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
@@ -329,6 +330,99 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp do escritório está conectado?' });
     }
     await db.from('messages').insert({ conversation_id: lead.conversation_id, role: 'advogado', content: texto });
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Caixa completa: conversas "Outros" (fora do funil da Júria) ----------
+  // Privacidade: a conta interna de suporte da agência NÃO enxerga estas
+  // conversas — são do dia a dia do escritório.
+  const ehSuporteInterno = (u: CrmUsuario) =>
+    u.email.startsWith('suporte+') && u.email.endsWith('@henriquecer.crm');
+
+  app.get('/api/crm/outros', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (ehSuporteInterno(u)) return reply.send({ conversas: [] });
+    const { data, error } = await db
+      .from('conversations')
+      .select('id, contato, nome_contato, updated_at')
+      .eq('tenant_id', u.tenant_id)
+      .eq('espelho', true)
+      .order('updated_at', { ascending: false })
+      .limit(200);
+    if (error) return reply.send({ conversas: [], pendenteMigracao: true });
+    return reply.send({ conversas: data ?? [] });
+  });
+
+  // Conversa espelho: valida tenant + bloqueia a conta de suporte
+  const conversaEspelhoDoTenant = async (u: CrmUsuario, cid: string) => {
+    const { data } = await db
+      .from('conversations')
+      .select('id, contato, espelho, nome_contato')
+      .eq('id', cid)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    return data && data.espelho ? data : null;
+  };
+
+  app.get('/api/crm/outros/:cid/mensagens', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { cid } = req.params as { cid: string };
+    const conv = await conversaEspelhoDoTenant(u, cid);
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    const { data, error } = await db
+      .from('messages')
+      .select('role, content, created_at')
+      .eq('conversation_id', cid)
+      .order('created_at', { ascending: true })
+      .limit(500);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ contato: conv.contato, nome: conv.nome_contato, mensagens: data ?? [] });
+  });
+
+  app.post('/api/crm/outros/:cid/responder', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { cid } = req.params as { cid: string };
+    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
+    if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const conv = await conversaEspelhoDoTenant(u, cid);
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    try {
+      await sendText(tenant.evolution_instance, conv.contato, texto, { manual: true });
+    } catch {
+      return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
+    }
+    await db.from('messages').insert({ conversation_id: cid, role: 'advogado', content: texto });
+    await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/crm/outros/:cid/promover', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { cid } = req.params as { cid: string };
+    const conv = await conversaEspelhoDoTenant(u, cid);
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    await db
+      .from('conversations')
+      .update({ espelho: false, status: 'ativo', updated_at: new Date().toISOString() })
+      .eq('id', cid);
+    await ensureLead(cid, u.tenant_id, conv.nome_contato ?? null);
+    logger.info({ tenant: u.tenant_id, conversa: cid }, 'Conversa "Outros" promovida a lead pelo CRM');
     return reply.send({ ok: true });
   });
 

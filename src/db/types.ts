@@ -23,6 +23,7 @@ export interface Conversation {
   nome_contato: string | null;
   status: string;
   pausado_ate?: string | null;
+  espelho?: boolean | null; // conversa fora do funil da Júria (aba "Outros" do CRM)
 }
 
 export interface Message {

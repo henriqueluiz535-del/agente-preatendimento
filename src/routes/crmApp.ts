@@ -309,7 +309,7 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wbusca{display:flex;align-items:center;gap:8px;background:#202c33;border-radius:8px;padding:5px 10px}
 .wbusca input{background:none;border:none;padding:2px;font-size:12.5px;color:#e9edef;width:100%}
 .wbusca input:focus-visible{outline:none}
-.wchips{display:flex;gap:6px}
+.wchips{display:flex;gap:6px;flex-wrap:wrap}
 .wchip{background:#202c33;color:#8696a0;border:none;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:600;cursor:pointer}
 .wchip.on{background:rgba(0,168,132,.18);color:#00a884}
 .wlitens{flex:1;overflow:auto}
@@ -453,8 +453,15 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='1.8.0';
+var VERSAO='1.9.0';
 var NOVIDADES=[
+ {v:'1.9.0',data:'10/12/2026',titulo:'Caixa completa: aba Outros + grupo do caso',itens:[
+  'Novo filtro "Outros" na aba Conversas: as conversas do WhatsApp que a Júria não atende (clientes antigos, contatos do dia a dia) agora aparecem no CRM — dá pra ler e responder por aqui',
+  'Botão ⭐ Promover a lead: qualquer conversa de "Outros" pode virar lead no funil com um clique',
+  'O que você responde pelo celular também passa a aparecer na conversa do CRM (antes só pausava a Júria)',
+  'Botão 👥 Criar grupo na ficha do lead: cria o grupo do caso no WhatsApp com o lead e quem você escolher, já com mensagem de boas-vindas',
+  'Agenda com cores: pendente dourado, realizada verde ✓ e não compareceu vermelho'
+ ]},
  {v:'1.8.0',data:'05/12/2026',titulo:'App no celular + notificações push + Financeiro',itens:[
   'O CRM agora instala como aplicativo no celular: no Android o navegador oferece "Instalar"; no iPhone é Compartilhar → Adicionar à Tela de Início',
   'Notificações no celular: novo lead na triagem, triagem feita (lead encaminhado), reunião agendada, novo cliente fechado, lembrete 30 min antes da reunião e parcela atrasada',
@@ -1028,7 +1035,7 @@ function renderConversas(){
     '<div class="wlhd">'+
       '<div class="wbusca">🔍<input id="wbusca" placeholder="Pesquisar conversa" value="'+esc(WCV.busca)+'" oninput="WCV.busca=this.value;desenhaListaConv()"/></div>'+
       '<div class="wchips">'+
-        [['todas','Todas'],['triagem','Em triagem'],['encaminhadas','Encaminhadas']].map(function(f){
+        [['todas','Todas'],['triagem','Em triagem'],['encaminhadas','Encaminhadas'],['outros','Outros']].map(function(f){
           return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('')+
       '</div>'+
     '</div>'+
@@ -1044,6 +1051,7 @@ function renderConversas(){
 }
 function desenhaListaConv(){
   var box=document.getElementById('wlitens');if(!box)return;
+  if(WCV.filtro==='outros'){desenhaListaOutros();return}
   var q=(WCV.busca||'').toLowerCase();
   var lista=LEADS.filter(function(l){
     if(!l.conversation_id)return false;
@@ -1071,6 +1079,88 @@ function pintarFotoLead(leadId,elId){
   if(leadId in FOTOS){aplica(FOTOS[leadId]);return}
   api('/api/crm/leads/'+leadId+'/foto').then(function(d){FOTOS[leadId]=d.url||null;aplica(d.url)}).catch(function(){FOTOS[leadId]=null});
 }
+// ---- aba "Outros": conversas do WhatsApp fora do funil da Júria ----
+var OUTROS=null;
+function desenhaListaOutros(){
+  var box=document.getElementById('wlitens');if(!box)return;
+  if(OUTROS===null){
+    box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Carregando…</div>';
+    api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()})
+      .catch(function(){OUTROS=[];if(WCV.filtro==='outros')desenhaListaOutros()});
+    return;
+  }
+  var q=(WCV.busca||'').toLowerCase();
+  var lista=OUTROS.filter(function(c){
+    return !q||String(c.nome_contato||'').toLowerCase().includes(q)||String(c.contato||'').includes(q);
+  });
+  if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nada por aqui ainda. Conversas do dia a dia do WhatsApp (que a Júria não atende) vão aparecendo nesta aba.</div>';return}
+  box.innerHTML=lista.map(function(c){
+    var nome=c.nome_contato||c.contato||'(sem nome)';
+    return '<div class="witem" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
+      '<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+'</small></div>'+
+      '<span class="whora">'+horaCurta(c.updated_at)+'</span>'+
+    '</div>'}).join('');
+}
+var OUTRO_ATUAL=null;
+function abrirChatOutro(cid){
+  OUTRO_ATUAL=cid;CHAT_ATUAL=null;
+  document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
+  var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
+  var nome=c.nome_contato||c.contato||'(sem nome)';
+  var hd=document.getElementById('wahd');
+  if(hd)hd.innerHTML='<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
+    '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
+    '<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">⭐ Promover a lead</button>';
+  var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
+  var ft=document.getElementById('wfoot');
+  if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarRespostaOutro()"/>'+
+    '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+  var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
+  api('/api/crm/outros/'+cid+'/mensagens').then(function(d){
+    var h='';var diaAnt='';var roleAnt='';
+    d.mensagens.forEach(function(m){
+      var dia=String(m.created_at).slice(0,10);
+      if(dia!==diaAnt){h+='<div class="wdia">'+rotuloDia(m.created_at)+'</div>';diaAnt=dia;roleAnt=''}
+      h+=renderMsgWA(m,m.role!==roleAnt);
+      roleAnt=m.role;
+    });
+    box.innerHTML=h||'<div class="vazio" style="color:#8696a0">Sem mensagens ainda.</div>';
+    box.scrollTop=box.scrollHeight;
+  }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
+}
+function enviarRespostaOutro(){
+  var inp=document.getElementById('wmsg');var bt=document.getElementById('wsendBt');
+  var texto=(inp&&inp.value||'').trim();
+  if(!texto||!OUTRO_ATUAL)return;
+  var cid=OUTRO_ATUAL;
+  if(bt)bt.disabled=true;
+  api('/api/crm/outros/'+cid+'/responder',{method:'POST',body:JSON.stringify({texto:texto})})
+    .then(function(){
+      var box=document.getElementById('cchat');
+      if(box&&OUTRO_ATUAL===cid){
+        if(box.querySelector('.vazio'))box.innerHTML='';
+        box.insertAdjacentHTML('beforeend',renderMsgWA({role:'advogado',content:texto,created_at:new Date().toISOString()},true));
+        box.scrollTop=box.scrollHeight;
+      }
+      if(inp)inp.value='';
+      if(bt)bt.disabled=false;
+      if(inp)inp.focus();
+    })
+    .catch(function(e){if(bt)bt.disabled=false;alert('Não consegui enviar: '+e.message)});
+}
+function promoverOutro(cid){
+  if(!confirm('Promover esta conversa a lead? Ela entra no funil na etapa Novo e passa a contar como lead do escritório.'))return;
+  var bt=document.getElementById('promBt');if(bt){bt.disabled=true;bt.textContent='Promovendo…'}
+  api('/api/crm/outros/'+cid+'/promover',{method:'POST'})
+    .then(function(){
+      if(bt)bt.textContent='✓ Virou lead!';
+      OUTROS=(OUTROS||[]).filter(function(x){return x.id!==cid});
+      OUTRO_ATUAL=null;
+      setTimeout(function(){WCV.filtro='todas';carregarLeads().then(renderConversas)},900);
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='⭐ Promover a lead'}alert('Não consegui promover: '+e.message)});
+}
 function rotuloDia(iso){
   var d=new Date(iso);var hoje=new Date();var ontem=new Date(hoje.getTime()-86400000);
   if(d.toDateString()===hoje.toDateString())return 'Hoje';
@@ -1087,7 +1177,7 @@ function renderMsgWA(m,ini){
 var CHAT_ATUAL=null;
 var PAUSA_AVISADA={};
 function abrirChat(id){
-  CHAT_ATUAL=id;
+  CHAT_ATUAL=id;OUTRO_ATUAL=null;
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
   var c=l.conversations||{};

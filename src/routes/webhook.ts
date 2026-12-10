@@ -7,9 +7,13 @@ import {
   getConversation,
   getOrCreateConversation,
   registrarBloqueado,
+  getOrCreateConversaEspelho,
+  promoverConversaEspelho,
+  addMessage,
+  touchConversa,
 } from '../db/repositories.js';
 import { parseIncoming } from '../evolution/webhook.js';
-import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot } from '../evolution/client.js';
+import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot, foiEnviadoPeloCrm } from '../evolution/client.js';
 import { transcricaoAtiva, transcreverAudio } from '../agent/transcribe.js';
 import { uploadAnexo, extensaoDoMime } from '../db/storage.js';
 import { handleLeadMessage, ativarEResponderPendente } from '../core/conversation.js';
@@ -58,7 +62,8 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         if (comando === '#atender') {
           // Ativa a Júria para este contato (útil no modo "só anúncios":
           // libera um contato que não veio de anúncio para ser atendido).
-          await getOrCreateConversation(tenant.id, msg.contato, null);
+          const convAtender = await getOrCreateConversation(tenant.id, msg.contato, null);
+          if (convAtender.espelho) await promoverConversaEspelho(convAtender.id);
           await resumeConversationByContact(tenant.id, msg.contato);
           logger.info({ instance, contato: msg.contato }, 'Comando #atender — Júria ativada para este contato');
           // Se o lead já mandou mensagem e ficou sem resposta, responde agora.
@@ -71,6 +76,24 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           }
           return;
         }
+
+        // Registro da mensagem manual na thread do CRM (caixa completa).
+        // O que o PRÓPRIO CRM enviou (responder/agendada/grupo) já foi
+        // gravado lá — o eco não duplica.
+        const textoManual = msg.texto ?? (msg.isAudio ? '[áudio]' : '');
+        const viaCrm = !!msg.texto && foiEnviadoPeloCrm(instance, msg.contato, msg.texto);
+        let convManual = await getConversation(tenant.id, msg.contato);
+        if (!convManual && textoManual) {
+          // Advogado puxou papo com contato novo (ex.: cliente antigo do
+          // CRM anterior) — nasce como conversa "Outros" (espelho).
+          convManual = await getOrCreateConversaEspelho(tenant.id, msg.contato, null);
+        }
+        if (convManual && textoManual && !viaCrm) {
+          await addMessage(convManual.id, 'advogado', textoManual);
+          await touchConversa(convManual.id);
+        }
+
+        if (convManual?.espelho) return; // espelho não tem Júria — nada a pausar
 
         const ate = new Date(Date.now() + TAKEOVER_HORAS * 3600_000).toISOString();
         const pausada = await pauseConversationByContact(tenant.id, msg.contato, ate);
@@ -113,7 +136,16 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
               { instance, contato: msg.contato },
               'Modo só-anúncios: contato sem origem de anúncio — Júria não responde',
             );
-            await registrarBloqueado(tenant.id, msg.contato, msg.texto ?? (msg.isAudio ? '[áudio]' : ''));
+            const textoBloq = msg.texto ?? (msg.isAudio ? '[áudio]' : '[mídia]');
+            await registrarBloqueado(tenant.id, msg.contato, textoBloq);
+            // Caixa completa: a conversa aparece na aba "Outros" do CRM
+            try {
+              const esp = await getOrCreateConversaEspelho(tenant.id, msg.contato, msg.nomeContato);
+              await addMessage(esp.id, 'user', textoBloq);
+              await touchConversa(esp.id);
+            } catch (err) {
+              logger.warn({ err, instance }, 'Falha ao espelhar conversa barrada (migração pendente?)');
+            }
             return;
           }
         }

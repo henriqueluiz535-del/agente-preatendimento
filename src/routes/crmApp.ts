@@ -878,7 +878,8 @@ function abrirLead(id){
   if(l.motivo_perda)h+='<div class="pop" style="border-color:rgba(255,107,94,.4);background:rgba(255,107,94,.08)"><b style="color:var(--erro)">Motivo da perda:</b> '+esc(l.motivo_perda)+'</div>';
   h+='<label>Observações (contexto pra reunião, detalhes do caso…)</label><textarea id="nts" rows="3">'+esc(l.notas||'')+'</textarea>';
   h+='<div class="duo" style="margin-top:10px"><button class="btn sm" onclick="salvarNotas(\\''+l.id+'\\')">Salvar observações</button>'+
-     '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">Agendar</button></div>';
+     '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">Agendar</button>'+
+     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Criar grupo</button>':'')+'</div>';
   h+=cmtHtml('lead',l.id);
   h+='<div id="convBox" style="margin-top:14px" class="mini">Carregando conversa…</div>';
   abrirModal(h);
@@ -891,6 +892,32 @@ function abrirLead(id){
       hh+='<div class="balao '+(m.role==='user'?'lead':'ia')+'">'+renderMsg(m.content)+'<small>'+new Date(m.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+(m.role==='assistant'?' · Júria':'')+'</small></div>'});
     box.innerHTML=hh+'</div>';
   }).catch(function(){});
+}
+// ---- grupo do caso no WhatsApp (criação manual) ----
+function modalGrupo(id){
+  var l=LEADS.find(function(x){return x.id===id})||{};
+  var nome=l.nome||(l.conversations||{}).nome_contato||'Cliente';
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>👥 Criar grupo do caso</h3>'+
+  '<p class="mini">O grupo é criado pelo WhatsApp do escritório, já com o cliente e o advogado dentro. Se a privacidade do cliente impedir a entrada automática, ele recebe o link de convite na conversa.</p>'+
+  '<label>Nome do grupo</label><input id="gp_nome" value="Caso — '+esc(nome)+'"/>'+
+  '<label>Outros participantes (opcional — números com DDD, separados por vírgula)</label><input id="gp_extras" placeholder="82999998888, 82988887777"/>'+
+  '<label>Mensagem de boas-vindas (opcional)</label><textarea id="gp_msg" rows="2" placeholder="Olá! Criamos este grupo para acompanhar seu caso de pertinho. 💛"></textarea>'+
+  '<div class="erroMsg" id="gp_erro"></div>'+
+  '<button class="btn" style="width:100%;margin-top:12px" id="gp_bt" onclick="criarGrupoCaso(\\''+id+'\\')">Criar grupo no WhatsApp</button>');
+}
+function criarGrupoCaso(id){
+  var bt=document.getElementById('gp_bt');bt.disabled=true;bt.textContent='Criando…';
+  api('/api/crm/leads/'+id+'/grupo',{method:'POST',body:JSON.stringify({
+    nome:document.getElementById('gp_nome').value,
+    extras:document.getElementById('gp_extras').value,
+    mensagem:document.getElementById('gp_msg').value
+  })}).then(function(d){
+    bt.textContent='✓ Grupo criado!';bt.style.background='var(--ok)';
+    setTimeout(fecharModal,1200);
+  }).catch(function(e){
+    bt.disabled=false;bt.textContent='Criar grupo no WhatsApp';
+    document.getElementById('gp_erro').textContent=e.message;
+  });
 }
 function salvarNotas(id){
   api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({notas:document.getElementById('nts').value})})

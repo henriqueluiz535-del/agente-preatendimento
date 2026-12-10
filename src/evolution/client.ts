@@ -84,6 +84,35 @@ export async function sendText(
 }
 
 /**
+ * Cria um GRUPO de WhatsApp pelo número do escritório (ex.: grupo do caso
+ * com o lead + advogado + equipe). Retorna os dados do grupo (id etc.).
+ */
+export async function criarGrupo(
+  instance: string,
+  nome: string,
+  participantes: string[],
+): Promise<any> {
+  return evoFetch(`/group/create/${instance}`, {
+    method: 'POST',
+    body: JSON.stringify({ subject: nome, participants: participantes }),
+  });
+}
+
+/** Link de convite do grupo (pra mandar ao lead caso a adição direta falhe). */
+export async function conviteGrupo(instance: string, groupJid: string): Promise<string | null> {
+  try {
+    const r = await evoFetch(`/group/inviteCode/${instance}?groupJid=${encodeURIComponent(groupJid)}`, {
+      method: 'GET',
+    });
+    const code = r?.inviteCode ?? r?.code ?? null;
+    if (code) return `https://chat.whatsapp.com/${code}`;
+    return r?.inviteUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Cria uma nova instância (novo WhatsApp de um advogado) já apontando o webhook
  * para este serviço. É o coração do "plug and play".
  */

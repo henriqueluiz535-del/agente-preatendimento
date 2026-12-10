@@ -4,7 +4,7 @@ import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage } from '../db/storage.js';
-import { fetchProfilePicture, sendText } from '../evolution/client.js';
+import { fetchProfilePicture, sendText, criarGrupo, conviteGrupo } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
 
@@ -330,6 +330,68 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     await db.from('messages').insert({ conversation_id: lead.conversation_id, role: 'advogado', content: texto });
     return reply.send({ ok: true });
+  });
+
+  // ---------- Criar grupo do caso no WhatsApp (manual, pelo SDR/advogado) ----------
+  app.post('/api/crm/leads/:id/grupo', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const normaliza = (s: string): string | null => {
+      const d = String(s ?? '').replace(/\D/g, '');
+      if (d.length < 10) return null;
+      return d.length <= 11 ? `55${d}` : d;
+    };
+    const { data: lead } = await db
+      .from('leads')
+      .select('nome, conversation_id, conversations(contato)')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    const contato = (lead as any)?.conversations?.contato;
+    if (!contato) return reply.code(400).send({ error: 'este lead não tem conversa no WhatsApp' });
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento, whatsapp_advogado, nome_escritorio')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    const nomeGrupo = String(b.nome ?? '').trim().slice(0, 90) || `Caso — ${lead?.nome ?? 'Cliente'}`;
+    const participantes = new Set<string>();
+    participantes.add(String(contato));
+    const adv = normaliza(tenant.whatsapp_advogado ?? '');
+    if (adv) participantes.add(adv);
+    for (const extra of String(b.extras ?? '').split(/[,;\n]/)) {
+      const n = normaliza(extra);
+      if (n) participantes.add(n);
+    }
+    try {
+      const grupo = await criarGrupo(tenant.evolution_instance, nomeGrupo, [...participantes]);
+      const groupJid = grupo?.id ?? grupo?.groupJid ?? grupo?.gid ?? null;
+      // Boas-vindas no grupo + link de convite na conversa 1-a-1 (garantia de acesso)
+      if (groupJid) {
+        const boasVindas = String(b.mensagem ?? '').trim() ||
+          `Olá! Criamos este grupo para acompanhar seu caso de pertinho. 💛 — ${tenant.nome_escritorio}`;
+        sendText(tenant.evolution_instance, groupJid, boasVindas, { manual: true }).catch(() => {});
+        const link = await conviteGrupo(tenant.evolution_instance, groupJid);
+        if (link) {
+          sendText(
+            tenant.evolution_instance,
+            contato,
+            `Criamos o grupo "${nomeGrupo}" pra acompanhar seu caso! Se ele não apareceu aí, entra por este link: ${link}`,
+            { manual: true },
+          ).catch(() => {});
+        }
+      }
+      logger.info({ tenant: u.tenant_id, lead: id, grupo: groupJid }, 'Grupo do caso criado pelo CRM');
+      return reply.send({ ok: true, grupo: nomeGrupo });
+    } catch (err: any) {
+      logger.error({ err }, 'Falha ao criar grupo do caso');
+      return reply.code(502).send({ error: 'não consegui criar o grupo — o WhatsApp do escritório está conectado?' });
+    }
   });
 
   // ---------- Mensagens agendadas (custo zero de IA) ----------

@@ -1083,11 +1083,12 @@ function pintarFotoLead(leadId,elId){
 }
 // ---- aba "Outros": conversas do WhatsApp fora do funil da Júria ----
 var OUTROS=null;
+var OUTROS_SOLISTA=false;
 function desenhaListaOutros(){
   var box=document.getElementById('wlitens');if(!box)return;
   if(OUTROS===null){
     box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Carregando…</div>';
-    api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()})
+    api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];OUTROS_SOLISTA=!!(d&&d.soLista);if(WCV.filtro==='outros')desenhaListaOutros()})
       .catch(function(){OUTROS=[];if(WCV.filtro==='outros')desenhaListaOutros()});
     return;
   }
@@ -1113,8 +1114,15 @@ function abrirChatOutro(cid){
   var hd=document.getElementById('wahd');
   if(hd)hd.innerHTML='<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
-    '<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">⭐ Promover a lead</button>';
+    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">⭐ Promover a lead</button>');
   var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
+  if(OUTROS_SOLISTA){
+    var ftS=document.getElementById('wfoot');
+    if(ftS)ftS.innerHTML='🔒 Conteúdo visível só pro escritório.';
+    var boxS=document.getElementById('cchat');
+    if(boxS)boxS.innerHTML='<div class="vazio" style="color:#8696a0;padding:40px 20px;text-align:center">🔒<b style="color:#e9edef">Conversa protegida</b>O conteúdo das conversas de fora da Júria é visível apenas pra equipe do escritório — privacidade e sigilo profissional.</div>';
+    return;
+  }
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarRespostaOutro()"/>'+
     '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';

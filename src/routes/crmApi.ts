@@ -334,15 +334,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---------- Caixa completa: conversas "Outros" (fora do funil da Júria) ----------
-  // Privacidade: a conta interna de suporte da agência NÃO enxerga estas
-  // conversas — são do dia a dia do escritório.
+  // Privacidade (LGPD + sigilo profissional): a conta interna de suporte da
+  // agência vê a LISTA de contatos (necessário pra operar/diagnosticar), mas
+  // NUNCA o conteúdo das conversas — esse é só do escritório.
   const ehSuporteInterno = (u: CrmUsuario) =>
     u.email.startsWith('suporte+') && u.email.endsWith('@henriquecer.crm');
 
   app.get('/api/crm/outros', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    if (ehSuporteInterno(u)) return reply.send({ conversas: [] });
     const { data, error } = await db
       .from('conversations')
       .select('id, contato, nome_contato, updated_at')
@@ -351,7 +351,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .order('updated_at', { ascending: false })
       .limit(200);
     if (error) return reply.send({ conversas: [], pendenteMigracao: true });
-    return reply.send({ conversas: data ?? [] });
+    return reply.send({ conversas: data ?? [], soLista: ehSuporteInterno(u) });
   });
 
   // Conversa espelho: valida tenant + bloqueia a conta de suporte

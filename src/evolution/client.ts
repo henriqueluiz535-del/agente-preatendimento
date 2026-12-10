@@ -157,6 +157,28 @@ export async function connectionState(instanceName: string): Promise<any> {
   return evoFetch(`/instance/connectionState/${instanceName}`, { method: 'GET' });
 }
 
+/** Lista os chats que a Evolution tem guardados pra instância (formato varia por versão). */
+export async function findChats(instanceName: string): Promise<any[]> {
+  const r = await evoFetch(`/chat/findChats/${instanceName}`, { method: 'POST', body: JSON.stringify({}) });
+  if (Array.isArray(r)) return r;
+  if (Array.isArray(r?.records)) return r.records;
+  if (Array.isArray(r?.chats)) return r.chats;
+  return [];
+}
+
+/** Mensagens guardadas de um chat (as mais recentes primeiro, conforme a Evolution devolver). */
+export async function findMessages(instanceName: string, remoteJid: string, limit = 50): Promise<any[]> {
+  const r = await evoFetch(`/chat/findMessages/${instanceName}`, {
+    method: 'POST',
+    body: JSON.stringify({ where: { key: { remoteJid } }, limit }),
+  });
+  if (Array.isArray(r)) return r;
+  if (Array.isArray(r?.messages?.records)) return r.messages.records;
+  if (Array.isArray(r?.messages)) return r.messages;
+  if (Array.isArray(r?.records)) return r.records;
+  return [];
+}
+
 /** Desconecta o WhatsApp da instância (logout) sem apagar a instância. */
 export async function logoutInstance(instanceName: string): Promise<any> {
   return evoFetch(`/instance/logout/${instanceName}`, { method: 'DELETE' });

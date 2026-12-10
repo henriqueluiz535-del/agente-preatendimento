@@ -338,6 +338,10 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wagbt:hover{color:var(--dourado)}
 .wagpend{background:#182229;border-top:1px solid rgba(134,150,160,.18);padding:6px 14px;font-size:11.5px;color:#8696a0;flex-shrink:0;display:flex;flex-direction:column;gap:3px}
 .wsys{align-self:center;background:rgba(212,175,55,.13);color:#d4af37;font-size:10.5px;font-weight:600;border-radius:7px;padding:4px 11px;margin:6px 0;text-align:center;max-width:88%;box-shadow:0 1px 1px rgba(0,0,0,.2)}
+.wagrbt{display:flex;align-items:center;gap:7px;background:#00a884;color:#0b141a;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;font-family:inherit}
+.wagrbt:hover{background:#06cf9c}
+body.claro .wagrbt{background:#008069;color:#fff}
+body.claro .wagrbt:hover{background:#00a884}
 .wavis{background:rgba(212,175,55,.12);color:#d4af37;font-size:11.5px;font-weight:600;border-radius:8px;padding:7px 10px;line-height:1.35}
 .wrpanel{background:#182229;border-top:1px solid rgba(134,150,160,.18);padding:8px 14px;flex-shrink:0;max-height:220px;overflow:auto}
 .wrhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
@@ -1238,7 +1242,9 @@ function abrirChat(id){
   var hd=document.getElementById('wahd');
   if(hd){hd.innerHTML='<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
-    '<button class="btn ghost sm" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">📅 Reunião</button>';
+    '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
+      'Agendar reunião</button>';
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');

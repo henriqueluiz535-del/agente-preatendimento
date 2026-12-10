@@ -11,6 +11,7 @@ import {
   lancarVendaManual, lancarReuniaoManual, relatorioTenant, enviarPushAgencia,
 } from '../core/central.js';
 import { getVapid } from '../core/push.js';
+import { importarOutros } from '../core/importarOutros.js';
 import { db } from '../db/client.js';
 
 interface CriarTenantBody {
@@ -392,6 +393,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     await ensureLead(conversa.id, tenant.id, null); // aparece no painel e no CRM
     logger.info({ instance, contato }, 'Atendimento iniciado pela Júria via comando');
     return reply.send({ ok: true, contato, enviado: texto });
+  });
+
+  // Importação única dos chats antigos do WhatsApp pra aba "Outros" do CRM.
+  // Custo de IA zero — só Evolution + banco.
+  app.post('/admin/tenants/:instance/importar-outros', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    const tenant = await getTenantByInstance(instance);
+    if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
+    if (tenant.modo_atendimento === 'somente_crm' || !tenant.evolution_instance) {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    try {
+      const r = await importarOutros(tenant);
+      return reply.send({ ok: true, ...r });
+    } catch (err: any) {
+      logger.error({ err, instance }, 'Falha na importação de conversas antigas');
+      return reply.code(502).send({ error: err?.message ?? 'falha na importação' });
+    }
   });
 
   // Resumo do CRM do escritório (acompanhamento da entrega pela agência)

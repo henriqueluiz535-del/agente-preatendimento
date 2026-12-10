@@ -784,7 +784,22 @@ function abrirEditar(inst){
     '</select>'+
     '<label>Frases dos anúncios (separadas por vírgula — detecção reserva do modo "só anúncio")</label><input id="e_frases" placeholder="vi o anúncio, indenização da samarco" value="'+esc(t.frases_anuncio||'')+'"/>'))+
     '<div class="erroMsg" id="e_erro"></div>'+
-    '<button class="btn" style="width:100%;margin-top:14px" id="e_btn" onclick="salvarEdicao(\\''+inst+'\\')">Salvar alterações</button>');
+    '<button class="btn" style="width:100%;margin-top:14px" id="e_btn" onclick="salvarEdicao(\\''+inst+'\\')">Salvar alterações</button>'+
+    (soCrm?'':'<button class="btn ghost" style="width:100%;margin-top:8px" id="e_imp" onclick="importarOutrosPainel(\\''+inst+'\\')">📥 Importar conversas antigas (aba Outros do CRM)</button>'+
+    '<p class="muted" style="margin:6px 0 0;font-size:11px">Puxa da Evolution os contatos e mensagens que ela já guarda e preenche a aba Outros. Custo de IA: zero. Rode uma vez por escritório.</p>'));
+}
+async function importarOutrosPainel(inst){
+  if(!confirm('Importar as conversas antigas do WhatsApp deste escritório pra aba Outros do CRM?\\n\\nContatos que já são leads não são tocados. Pode rodar mais de uma vez sem duplicar.'))return;
+  const b=document.getElementById('e_imp');
+  if(b){b.disabled=true;b.textContent='Importando… (pode levar 1-2 min)'}
+  try{
+    const r=await api('/admin/tenants/'+inst+'/importar-outros',{method:'POST'});
+    if(b){b.disabled=false;b.textContent='📥 Importar conversas antigas (aba Outros do CRM)'}
+    alert('✅ Importação concluída!\\n\\nConversas novas na aba Outros: '+(r.conversasCriadas||0)+'\\nMensagens importadas: '+(r.mensagensImportadas||0)+'\\nJá existiam (não tocadas): '+(r.jaExistiam||0));
+  }catch(e){
+    if(b){b.disabled=false;b.textContent='📥 Importar conversas antigas (aba Outros do CRM)'}
+    alert('Não consegui importar: '+e.message);
+  }
 }
 async function salvarEdicao(inst){
   const b=document.getElementById('e_btn');b.disabled=true;b.textContent='Salvando…';

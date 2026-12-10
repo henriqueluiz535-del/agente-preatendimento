@@ -27,7 +27,7 @@ export interface Conversation {
 }
 
 export interface Message {
-  role: 'user' | 'assistant' | 'advogado';
+  role: 'user' | 'assistant' | 'advogado' | 'sistema';
   content: string;
 }
 

@@ -4,8 +4,8 @@ import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage } from '../db/storage.js';
-import { ensureLead } from '../db/repositories.js';
-import { fetchProfilePicture, sendText, criarGrupo, conviteGrupo } from '../evolution/client.js';
+import { ensureLead, addMessage } from '../db/repositories.js';
+import { fetchProfilePicture, sendText, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
 
@@ -239,7 +239,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!lead?.conversation_id) return reply.send({ mensagens: [] });
     const { data, error } = await db
       .from('messages')
-      .select('role, content, created_at')
+      .select('*')
       .eq('conversation_id', lead.conversation_id)
       .order('created_at', { ascending: true })
       .limit(500);
@@ -329,7 +329,65 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ err }, 'Falha ao enviar resposta manual pelo CRM');
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp do escritório está conectado?' });
     }
-    await db.from('messages').insert({ conversation_id: lead.conversation_id, role: 'advogado', content: texto });
+    await addMessage(lead.conversation_id, 'advogado', texto, 'crm');
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Status do WhatsApp do escritório (banner na aba Conversas) ----------
+  app.get('/api/crm/whats/status', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.send({ conectado: null }); // sem WhatsApp — banner não se aplica
+    }
+    try {
+      const st = await connectionState(tenant.evolution_instance);
+      return reply.send({ conectado: st?.instance?.state === 'open' });
+    } catch {
+      return reply.send({ conectado: null }); // Evolution fora do ar ≠ WhatsApp desconectado
+    }
+  });
+
+  // ---------- Mensagens rápidas (respostas prontas da equipe) ----------
+  app.get('/api/crm/rapidas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_respostas_rapidas')
+      .select('id, titulo, texto')
+      .eq('tenant_id', u.tenant_id)
+      .order('titulo');
+    if (error) return reply.send({ rapidas: [], pendenteMigracao: true });
+    return reply.send({ rapidas: data ?? [] });
+  });
+
+  app.post('/api/crm/rapidas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const titulo = String(b.titulo ?? '').trim().slice(0, 60);
+    const texto = String(b.texto ?? '').trim();
+    if (!titulo || !texto) return reply.code(400).send({ error: 'preencha o atalho e a mensagem' });
+    if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data, error } = await db
+      .from('crm_respostas_rapidas')
+      .insert({ tenant_id: u.tenant_id, titulo, texto, criado_por: u.id })
+      .select('id, titulo, texto')
+      .single();
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ rapida: data });
+  });
+
+  app.delete('/api/crm/rapidas/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    await db.from('crm_respostas_rapidas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     return reply.send({ ok: true });
   });
 
@@ -374,7 +432,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
     const { data, error } = await db
       .from('messages')
-      .select('role, content, created_at')
+      .select('*')
       .eq('conversation_id', cid)
       .order('created_at', { ascending: true })
       .limit(500);
@@ -405,7 +463,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     } catch {
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
     }
-    await db.from('messages').insert({ conversation_id: cid, role: 'advogado', content: texto });
+    await addMessage(cid, 'advogado', texto, 'crm');
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
     return reply.send({ ok: true });
   });

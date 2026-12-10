@@ -116,7 +116,7 @@ async function gerarMensagem(
 ): Promise<string> {
   const bruto = await getRecentMessages(conversationId, 20);
   // Mensagens manuais do advogado (via CRM) viram 'assistant' para a IA.
-  const historico = bruto.map((m) => ({
+  const historico = bruto.filter((m) => m.role !== 'sistema').map((m) => ({
     role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
     content: m.content,
   }));

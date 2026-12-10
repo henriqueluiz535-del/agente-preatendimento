@@ -10,6 +10,7 @@
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { sendText } from '../evolution/client.js';
+import { addMessage } from '../db/repositories.js';
 
 const TICK_MS = 60_000; // 1 min — precisão de minuto é suficiente
 let rodando = false;
@@ -63,9 +64,7 @@ async function enviar(ag: any): Promise<void> {
   }
   await sendText(tenant.evolution_instance, ag.contato, ag.texto, { manual: true });
   if (ag.conversation_id) {
-    await db
-      .from('messages')
-      .insert({ conversation_id: ag.conversation_id, role: 'advogado', content: ag.texto });
+    await addMessage(ag.conversation_id, 'advogado', ag.texto, 'agendada');
   }
   await db
     .from('crm_agendadas')

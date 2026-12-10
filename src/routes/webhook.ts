@@ -11,6 +11,7 @@ import {
   promoverConversaEspelho,
   addMessage,
   touchConversa,
+  chipSistema,
 } from '../db/repositories.js';
 import { parseIncoming } from '../evolution/webhook.js';
 import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot, foiEnviadoPeloCrm } from '../evolution/client.js';
@@ -56,6 +57,8 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         }
         if (comando === '#pausar') {
           await pauseConversationByContact(tenant.id, msg.contato, null); // sem prazo
+          const convPausar = await getConversation(tenant.id, msg.contato);
+          if (convPausar) await chipSistema(convPausar.id, 'Você pausou a Júria nesta conversa (#pausar)');
           logger.info({ instance, contato: msg.contato }, 'Comando #pausar — Júria pausada sem prazo');
           return;
         }
@@ -65,6 +68,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           const convAtender = await getOrCreateConversation(tenant.id, msg.contato, null);
           if (convAtender.espelho) await promoverConversaEspelho(convAtender.id);
           await resumeConversationByContact(tenant.id, msg.contato);
+          await chipSistema(convAtender.id, 'Júria reativada pelo escritório (#atender)');
           logger.info({ instance, contato: msg.contato }, 'Comando #atender — Júria ativada para este contato');
           // Se o lead já mandou mensagem e ficou sem resposta, responde agora.
           try {
@@ -93,7 +97,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           }
         }
         if (convManual && textoManual && !viaCrm) {
-          await addMessage(convManual.id, 'advogado', textoManual);
+          await addMessage(convManual.id, 'advogado', textoManual, 'celular');
           await touchConversa(convManual.id);
         }
 
@@ -102,6 +106,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         const ate = new Date(Date.now() + TAKEOVER_HORAS * 3600_000).toISOString();
         const pausada = await pauseConversationByContact(tenant.id, msg.contato, ate);
         if (pausada) {
+          if (convManual) await chipSistema(convManual.id, 'Você assumiu a conversa · Júria pausada por 24h');
           logger.info(
             { instance, contato: msg.contato, ate },
             'Advogado assumiu a conversa — Júria pausada (janela renovável)',

@@ -294,6 +294,7 @@ export async function getLastMessage(conversationId: string): Promise<Message | 
     .from('messages')
     .select('role, content')
     .eq('conversation_id', conversationId)
+    .neq('role', 'sistema') // chips de evento não contam como turno da conversa
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -369,11 +370,31 @@ export async function getTenantById(tenantId: string): Promise<Tenant | null> {
 
 export async function addMessage(
   conversationId: string,
-  role: 'user' | 'assistant' | 'advogado',
+  role: 'user' | 'assistant' | 'advogado' | 'sistema',
   content: string,
+  origem?: 'celular' | 'crm' | 'agendada' | null,
 ): Promise<void> {
+  if (origem) {
+    // Coluna nova (migração v1.9): se ainda não existir, grava sem a origem.
+    const { error } = await db
+      .from('messages')
+      .insert({ conversation_id: conversationId, role, content, origem });
+    if (!error) return;
+  }
   const { error } = await db.from('messages').insert({ conversation_id: conversationId, role, content });
   if (error) throw error;
+}
+
+/**
+ * Chip de evento na conversa ("Entrou pelo WhatsApp", "Você assumiu", ...).
+ * Nunca lança erro — é cosmético, não pode derrubar o atendimento.
+ */
+export async function chipSistema(conversationId: string, texto: string): Promise<void> {
+  try {
+    await addMessage(conversationId, 'sistema', texto);
+  } catch {
+    // segue o jogo
+  }
 }
 
 export async function getRecentMessages(conversationId: string, limit = 30): Promise<Message[]> {

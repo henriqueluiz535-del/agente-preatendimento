@@ -14,6 +14,7 @@ import {
   marcarEtapaQualificado,
   registrarAtribuicao,
   touchConversa,
+  chipSistema,
 } from '../db/repositories.js';
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
@@ -31,7 +32,7 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
   // - o caminho do anexo ("[arquivo:...]") sai do texto
   // - mensagem enviada pelo ADVOGADO via CRM vira 'assistant' com marcador,
   //   para a IA saber que não foi ela quem escreveu
-  const historyIA = history.map((m) => ({
+  const historyIA = history.filter((m) => m.role !== 'sistema').map((m) => ({
     role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
     content:
       (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
@@ -64,6 +65,7 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
   // vezes marca só um dos dois, e um lead qualificado nunca pode se perder.
   const deveEncaminhar = prontoParaEncaminhar || lead.qualificado === true;
   if (deveEncaminhar && conversa.status !== 'encaminhado') {
+    await chipSistema(conversa.id, 'Triagem concluída — Júria encaminhou pro escritório');
     await notificarAdvogado(tenant, contato, lead);
     await markLeadEncaminhado(conversa.id);
     await setConversationStatus(conversa.id, 'encaminhado');
@@ -123,6 +125,7 @@ export async function handleLeadMessage(
 
   // Contato novo: a Júria acabou de iniciar a triagem — avisa o celular do escritório
   if (conversa.criadaAgora) {
+    await chipSistema(conversa.id, 'Entrou pelo WhatsApp');
     enviarPushTenant(
       tenant.id,
       'novolead',
@@ -148,6 +151,7 @@ export async function handleLeadMessage(
     }
     await setConversationStatus(conversa.id, 'ativo');
     conversa.status = 'ativo';
+    await chipSistema(conversa.id, 'Janela de 24h expirou — Júria reassumiu a conversa');
     logger.info({ conversa: conversa.id }, 'Janela de takeover expirou — Júria reassumiu');
   }
 

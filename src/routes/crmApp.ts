@@ -337,6 +337,22 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .wagbt{background:#2a3942;border:none;color:#8696a0;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
 .wagbt:hover{color:var(--dourado)}
 .wagpend{background:#182229;border-top:1px solid rgba(134,150,160,.18);padding:6px 14px;font-size:11.5px;color:#8696a0;flex-shrink:0;display:flex;flex-direction:column;gap:3px}
+.wsys{align-self:center;background:rgba(212,175,55,.13);color:#d4af37;font-size:10.5px;font-weight:600;border-radius:7px;padding:4px 11px;margin:6px 0;text-align:center;max-width:88%;box-shadow:0 1px 1px rgba(0,0,0,.2)}
+.wavis{background:rgba(212,175,55,.12);color:#d4af37;font-size:11.5px;font-weight:600;border-radius:8px;padding:7px 10px;line-height:1.35}
+.wrpanel{background:#182229;border-top:1px solid rgba(134,150,160,.18);padding:8px 14px;flex-shrink:0;max-height:220px;overflow:auto}
+.wrhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.wrhd b{font-size:12px;color:#e9edef}
+.wrrow{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer}
+.wrrow:hover{background:#202c33}
+.wrtx{flex:1;min-width:0}
+.wrrow b{display:block;font-size:12px;color:var(--dourado)}
+.wrrow small{display:block;font-size:11px;color:#8696a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.claro .wsys{background:rgba(168,125,28,.12);color:#8f6a15}
+body.claro .wavis{background:rgba(168,125,28,.12);color:#8f6a15}
+body.claro .wrpanel{background:#f0f2f5;border-top-color:#e0dcd4}
+body.claro .wrhd b{color:#111b21}
+body.claro .wrrow:hover{background:#e6e8eb}
+body.claro .wrrow small{color:#54656f}
 .wagrow{display:flex;align-items:center;gap:6px}
 .wagrow b{color:#e9edef;font-weight:700}
 .wagx{background:none;border:none;color:var(--erro);cursor:pointer;font-weight:800;font-size:12px;margin-left:auto;padding:2px 4px}
@@ -455,8 +471,15 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='1.9.0';
+var VERSAO='1.9.1';
 var NOVIDADES=[
+ {v:'1.9.1',data:'10/12/2026',titulo:'Conversas turbinadas',itens:[
+  '⚡ Mensagens rápidas: cadastre os textos que a equipe mais repete (valores, endereço, documentos) e mande com 2 cliques — botão ⚡ ao lado do campo de digitar',
+  'Eventos da conversa no meio do chat: "Entrou pelo WhatsApp", "Você assumiu · Júria pausada", "Triagem concluída — encaminhada pro escritório" e outros',
+  'Cada mensagem sua agora mostra a origem: pelo celular, pelo CRM ou agendada 🕐',
+  '📅 Agendar reunião direto do cabeçalho da conversa, sem sair do chat',
+  'Aviso em destaque quando o WhatsApp do escritório cair: "mensagens não entram nem saem"'
+ ]},
  {v:'1.9.0',data:'10/12/2026',titulo:'Caixa completa: aba Outros + grupo do caso',itens:[
   'Novo filtro "Outros" na aba Conversas: as conversas do WhatsApp que a Júria não atende (clientes antigos, contatos do dia a dia) agora aparecem no CRM — dá pra ler e responder por aqui',
   'Botão ⭐ Promover a lead: qualquer conversa de "Outros" pode virar lead no funil com um clique',
@@ -1040,16 +1063,31 @@ function renderConversas(){
         [['todas','Tudo'],['triagem','Em triagem'],['encaminhadas','Encaminhadas'],['outros','Outros']].map(function(f){
           return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('')+
       '</div>'+
+      '<div class="wavis hidden" id="wavis">⚠️ WhatsApp do escritório desconectado — mensagens não entram nem saem. Avise o suporte HENRIQUECER.</div>'+
     '</div>'+
     '<div class="wlitens" id="wlitens"></div>'+
   '</div>'+
   '<div class="wachat"><div class="wahd" id="wahd"><div class="wava">?</div><div><b>Selecione uma conversa</b><small>na lista ao lado</small></div></div>'+
   '<div class="wabody" id="cchat"><div class="vazio" style="color:#8696a0">As mensagens aparecem aqui, como no WhatsApp.</div></div>'+
+  '<div class="wrpanel hidden" id="wrpanel"></div>'+
   '<div class="wagpend hidden" id="wagpend"></div>'+
   '<div class="wfoot" id="wfoot">🔒 Selecione uma conversa pra ver e responder.</div>'+
   '</div></div>';
   el.innerHTML=h;
   desenhaListaConv();
+  checarStatusWhats();
+}
+var WSTAT={t:0,v:null};
+function checarStatusWhats(){
+  var av=document.getElementById('wavis');if(!av)return;
+  if(WSTAT.v===false)av.classList.remove('hidden');
+  if(Date.now()-WSTAT.t<60000)return;
+  WSTAT.t=Date.now();
+  api('/api/crm/whats/status').then(function(d){
+    WSTAT.v=d?d.conectado:null;
+    var a2=document.getElementById('wavis');
+    if(a2)a2.classList.toggle('hidden',WSTAT.v!==false);
+  }).catch(function(){});
 }
 function desenhaListaConv(){
   var box=document.getElementById('wlitens');if(!box)return;
@@ -1116,6 +1154,7 @@ function abrirChatOutro(cid){
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
     (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">⭐ Promover a lead</button>');
   var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
+  var rpO=document.getElementById('wrpanel');if(rpO)rpO.classList.add('hidden');
   if(OUTROS_SOLISTA){
     var ftS=document.getElementById('wfoot');
     if(ftS)ftS.innerHTML='🔒 Conteúdo visível só pro escritório.';
@@ -1125,6 +1164,7 @@ function abrirChatOutro(cid){
   }
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarRespostaOutro()"/>'+
+    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/outros/'+cid+'/mensagens').then(function(d){
@@ -1178,9 +1218,12 @@ function rotuloDia(iso){
   return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'});
 }
 function renderMsgWA(m,ini){
+  if(m.role==='sistema')return '<div class="wsys">'+esc(m.content)+'</div>';
   var conteudo=renderMsg(m.content);
   var hora=new Date(m.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  var quem=m.role==='advogado'?' · Advogado':'';
+  var quem=m.role==='advogado'
+    ?(m.origem==='celular'?' · pelo celular':m.origem==='crm'?' · pelo CRM':m.origem==='agendada'?' · agendada 🕐':' · Advogado')
+    :'';
   var meta='<span class="wmeta">'+hora+quem+(m.role!=='user'?' <span class="wtick">✓✓</span>':'')+'</span>';
   return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+'">'+conteudo+meta+'</div>';
 }
@@ -1194,10 +1237,13 @@ function abrirChat(id){
   var nome=l.nome||c.nome_contato||'(sem nome)';
   var hd=document.getElementById('wahd');
   if(hd){hd.innerHTML='<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-    '<div><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>';
+    '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
+    '<button class="btn ghost sm" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">📅 Reunião</button>';
     pintarFotoLead(id,'wavaHd');}
+  var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarResposta()"/>'+
+    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">🕐</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">➤</button>';
   carregarAgendadas(id);
@@ -1237,6 +1283,57 @@ function enviarResposta(){
       if(inp)inp.focus();
     })
     .catch(function(e){if(bt)bt.disabled=false;alert('Não consegui enviar: '+e.message)});
+}
+// ---- mensagens rápidas (respostas prontas da equipe) ----
+var RAPIDAS=null;
+function abrirRapidas(){
+  var p=document.getElementById('wrpanel');if(!p)return;
+  if(!p.classList.contains('hidden')){p.classList.add('hidden');return}
+  p.classList.remove('hidden');
+  if(RAPIDAS===null){
+    p.innerHTML='<div class="mini" style="padding:6px 0">Carregando…</div>';
+    api('/api/crm/rapidas').then(function(d){RAPIDAS=(d&&d.rapidas)||[];desenhaRapidas()})
+      .catch(function(){RAPIDAS=[];desenhaRapidas()});
+  }else desenhaRapidas();
+}
+function desenhaRapidas(){
+  var p=document.getElementById('wrpanel');if(!p||p.classList.contains('hidden'))return;
+  var h='<div class="wrhd"><b>⚡ Mensagens rápidas</b><button class="btn ghost sm" onclick="modalRapida()">+ Nova</button></div>';
+  if(!(RAPIDAS||[]).length)h+='<div class="mini" style="padding:4px 0 8px">Nenhuma ainda. Crie atalhos pros textos que a equipe mais repete — valores, endereço, documentos…</div>';
+  else h+=RAPIDAS.map(function(r){
+    var t=String(r.texto||'');if(t.length>72)t=t.slice(0,72)+'…';
+    return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+esc(r.titulo)+'</b><small>'+esc(t)+'</small></div>'+
+      '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">✕</button></div>';
+  }).join('');
+  p.innerHTML=h;
+}
+function usarRapida(id){
+  var r=(RAPIDAS||[]).find(function(x){return x.id===id});if(!r)return;
+  var inp=document.getElementById('wmsg');if(inp){inp.value=r.texto;inp.focus()}
+  var p=document.getElementById('wrpanel');if(p)p.classList.add('hidden');
+}
+function modalRapida(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>⚡ Nova mensagem rápida</h3>'+
+   '<p class="mini">Atalhos pros textos que vocês mais mandam — toda a equipe do escritório vê e usa.</p>'+
+   '<label>Nome do atalho</label><input id="rpT" placeholder="Ex.: Valores da consulta" maxlength="60"/>'+
+   '<label>Mensagem</label><textarea id="rpX" rows="4" placeholder="O texto completo que vai pro campo de mensagem"></textarea>'+
+   '<div class="erroMsg" id="rpErr"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarRapida()">Salvar</button>');
+}
+function salvarRapida(){
+  var t=((document.getElementById('rpT')||{}).value||'').trim();
+  var x=((document.getElementById('rpX')||{}).value||'').trim();
+  var err=document.getElementById('rpErr');
+  if(!t||!x){if(err)err.textContent='Preencha o atalho e a mensagem.';return}
+  api('/api/crm/rapidas',{method:'POST',body:JSON.stringify({titulo:t,texto:x})})
+    .then(function(d){RAPIDAS=(RAPIDAS||[]).concat([d.rapida]);fecharModal();desenhaRapidas()})
+    .catch(function(e){if(err)err.textContent='Erro: '+e.message});
+}
+function excluirRapida(id){
+  if(!confirm('Excluir esta mensagem rápida?'))return;
+  api('/api/crm/rapidas/'+id,{method:'DELETE'})
+    .then(function(){RAPIDAS=(RAPIDAS||[]).filter(function(x){return x.id!==id});desenhaRapidas()})
+    .catch(function(e){alert(e.message)});
 }
 // ---- mensagens agendadas (saem sozinhas na hora marcada) ----
 function carregarAgendadas(id){

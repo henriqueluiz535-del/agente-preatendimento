@@ -86,7 +86,11 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         if (!convManual && textoManual) {
           // Advogado puxou papo com contato novo (ex.: cliente antigo do
           // CRM anterior) — nasce como conversa "Outros" (espelho).
-          convManual = await getOrCreateConversaEspelho(tenant.id, msg.contato, null);
+          try {
+            convManual = await getOrCreateConversaEspelho(tenant.id, msg.contato, null);
+          } catch (err) {
+            logger.warn({ err, instance }, 'Falha ao criar conversa "Outros" (migração pendente?)');
+          }
         }
         if (convManual && textoManual && !viaCrm) {
           await addMessage(convManual.id, 'advogado', textoManual);

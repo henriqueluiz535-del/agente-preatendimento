@@ -23,14 +23,44 @@ async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuari
   return usuario;
 }
 
+// ---------- Freio de força bruta no login (por e-mail, em memória) ----------
+const falhasLogin = new Map<string, { n: number; ate: number }>();
+const MAX_FALHAS = 8;
+const JANELA_MS = 15 * 60_000;
+export function loginBloqueado(chave: string): boolean {
+  const f = falhasLogin.get(chave);
+  if (!f) return false;
+  if (Date.now() > f.ate) {
+    falhasLogin.delete(chave);
+    return false;
+  }
+  return f.n >= MAX_FALHAS;
+}
+export function registrarFalhaLogin(chave: string): void {
+  const f = falhasLogin.get(chave);
+  if (!f || Date.now() > f.ate) falhasLogin.set(chave, { n: 1, ate: Date.now() + JANELA_MS });
+  else f.n++;
+}
+export function limparFalhasLogin(chave: string): void {
+  falhasLogin.delete(chave);
+}
+
 export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   // ---------- Login ----------
   app.post('/api/crm/login', async (req, reply) => {
     const { email, senha } = (req.body ?? {}) as { email?: string; senha?: string };
     if (!email || !senha) return reply.code(400).send({ error: 'informe e-mail e senha' });
+    const chaveRl = `crm|${email.trim().toLowerCase()}`;
+    if (loginBloqueado(chaveRl)) {
+      return reply.code(429).send({ error: 'muitas tentativas — aguarde 15 minutos e tente de novo' });
+    }
     try {
       const result = await login(email, senha);
-      if (!result) return reply.code(401).send({ error: 'e-mail ou senha inválidos' });
+      if (!result) {
+        registrarFalhaLogin(chaveRl);
+        return reply.code(401).send({ error: 'e-mail ou senha inválidos' });
+      }
+      limparFalhasLogin(chaveRl);
       const { data: tenant } = await db
         .from('tenants')
         .select('nome_escritorio, nome_advogado')
@@ -46,6 +76,26 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(500).send({ error: 'erro interno' });
     }
   });
+
+  // ---------- Sair (mata a sessão no servidor, não só no navegador) ----------
+  app.post('/api/crm/sair', async (req, reply) => {
+    const header = req.headers.authorization ?? '';
+    const token = header.replace(/^Bearer\s+/i, '');
+    if (token) await db.from('crm_sessoes').delete().eq('token', token);
+    return reply.send({ ok: true });
+  });
+
+  // Vínculos entre registros só valem dentro do próprio escritório
+  const leadDoTenant = async (u: CrmUsuario, leadId: unknown): Promise<boolean> => {
+    if (!leadId) return true; // sem vínculo é permitido
+    const { data } = await db.from('leads').select('id').eq('id', leadId).eq('tenant_id', u.tenant_id).maybeSingle();
+    return !!data;
+  };
+  const demandaDoTenant = async (u: CrmUsuario, demandaId: unknown): Promise<boolean> => {
+    if (!demandaId) return true;
+    const { data } = await db.from('crm_demandas').select('id').eq('id', demandaId).eq('tenant_id', u.tenant_id).maybeSingle();
+    return !!data;
+  };
 
   // ---------- Acesso direto (link mágico, sem senha) ----------
   app.post('/api/crm/acesso', async (req, reply) => {
@@ -1034,6 +1084,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const venc = String(b.vencimento ?? '');
     if (!valor || valor <= 0) return reply.code(400).send({ error: 'informe o valor' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) return reply.code(400).send({ error: 'informe o vencimento' });
+    if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'cliente inválido' });
     // repetir: gera N parcelas mensais a partir do vencimento (ex.: 12x)
     const repetir = Math.min(Math.max(Number(b.repetir ?? 1) || 1, 1), 48);
     const linhas = [];
@@ -1103,6 +1154,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const b = (req.body ?? {}) as any;
     if (!b.titulo || !b.inicio) return reply.code(400).send({ error: 'título e início são obrigatórios' });
+    if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
     const { data, error } = await db
       .from('crm_eventos')
       .insert({
@@ -1212,6 +1264,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const b = (req.body ?? {}) as any;
     if (!b.texto?.trim()) return reply.code(400).send({ error: 'escreva o comentário' });
     if (!b.demanda_id && !b.lead_id) return reply.code(400).send({ error: 'informe demanda_id ou lead_id' });
+    if (!(await leadDoTenant(u, b.lead_id)) || !(await demandaDoTenant(u, b.demanda_id))) {
+      return reply.code(400).send({ error: 'vínculo inválido' });
+    }
     const { data, error } = await db
       .from('crm_comentarios')
       .insert({
@@ -1258,6 +1313,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const b = (req.body ?? {}) as any;
     if (!b.titulo?.trim()) return reply.code(400).send({ error: 'título é obrigatório' });
+    if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
     const { data, error } = await db
       .from('crm_demandas')
       .insert({
@@ -1295,6 +1351,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       patch.status = b.status;
       patch.concluida_em = b.status === 'concluida' ? new Date().toISOString() : null;
     }
+    if (b.lead_id && !(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
     for (const c of ['titulo', 'descricao', 'responsavel', 'lead_id'] as const) {
       if (b[c] !== undefined) patch[c] = b[c] || null;
     }
@@ -1350,6 +1407,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const b = (req.body ?? {}) as any;
     if (!b.lead_id) return reply.code(400).send({ error: 'lead_id é obrigatório' });
+    if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
     const { data, error } = await db
       .from('crm_fechamentos')
       .insert({

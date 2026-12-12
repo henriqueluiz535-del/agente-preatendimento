@@ -712,7 +712,14 @@ function fazerLogin(){
     .then(function(d){localStorage.setItem(TK,d.token);localStorage.setItem('crm_nome',d.nome||'');localStorage.setItem('crm_esc',d.escritorio||'');iniciar()})
     .catch(function(e){document.getElementById('lErro').textContent=e.message});
 }
-function sair(){localStorage.removeItem(TK);document.getElementById('telaApp').classList.add('hidden');document.getElementById('telaLogin').classList.remove('hidden');var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden')}
+function sair(){
+  // invalida a sessão também no servidor (não só neste navegador)
+  try{if(tk())api('/api/crm/sair',{method:'POST'}).catch(function(){})}catch(e){}
+  localStorage.removeItem(TK);
+  document.getElementById('telaApp').classList.add('hidden');
+  document.getElementById('telaLogin').classList.remove('hidden');
+  var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden');
+}
 function verSenha(){
   var i=document.getElementById('lSenha');var b=document.getElementById('olhoBt');
   if(!i)return;

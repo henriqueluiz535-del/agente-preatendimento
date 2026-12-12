@@ -608,8 +608,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.3';
+var VERSAO='2.6.4';
 var NOVIDADES=[
+ {v:'2.6.4',data:'12/12/2026',titulo:'📆 Google Agenda integrado ao agendamento',itens:[
+  'Ao agendar, marque "Mandar pro Google Agenda": abre o Google com o compromisso pronto — título no padrão Escritório <> Cliente — Assunto, data, local e notas preenchidos',
+  'Compromissos já criados também: botão 📆 Google dentro de qualquer evento da Agenda',
+  'Funciona com a conta Google que você quiser, sem dar senha pra ninguém — e a escolha fica lembrada pros próximos agendamentos'
+ ]},
  {v:'2.6.3',data:'12/12/2026',titulo:'⚖️ Audiências na Agenda + atalhos na ficha do lead',itens:[
   'Novo tipo de compromisso: Audiência — com cor própria (roxo) no calendário e aviso "⚖️ Audiência marcada" no celular',
   'Se houver audiência no dia, o resumo do Painel destaca com ⚖️',
@@ -2747,6 +2752,25 @@ function desenharAgenda(){
   h+='<p class="mini" style="margin-top:12px"><span class="dotleg" style="background:var(--dourado)"></span>pendente · <span class="dotleg" style="background:var(--ok)"></span>realizada · <span class="dotleg" style="background:var(--erro)"></span>não compareceu · <span class="dotleg" style="background:var(--azul)"></span>follow-up · <span class="dotleg" style="background:var(--roxo)"></span>audiência · clique num evento para atualizar o status</p>';
   el.innerHTML=h;
 }
+// ---- Google Agenda: evento pré-preenchido (sem login, sem custo) ----
+function gcalData(iso,mais){return new Date(new Date(iso).getTime()+(mais||0)).toISOString().replace(/[-:]/g,'').replace(/\\.\\d{3}/,'')}
+function gcalUrl(titulo,inicio,local,notas,leadNome){
+  var escr=(localStorage.getItem('crm_esc')||'').trim();
+  var partes=[];
+  if(escr)partes.push(escr);
+  if(leadNome)partes.push(leadNome);
+  var texto=(partes.length?partes.join(' <> ')+' — ':'')+titulo;
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE'+
+    '&text='+encodeURIComponent(texto)+
+    '&dates='+gcalData(inicio,0)+'/'+gcalData(inicio,3600000)+
+    (local?'&location='+encodeURIComponent(local):'')+
+    '&details='+encodeURIComponent((notas?notas+'\\n\\n':'')+'Agendado pelo CRM HENRIQUECER');
+}
+function abrirNoGoogle(id){
+  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var leadNome=(e.leads&&e.leads.nome)||'';
+  window.open(gcalUrl(e.titulo,e.inicio,e.local,e.notas,leadNome),'_blank');
+}
 function modalAgendar(leadId){
   var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
     return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
@@ -2757,6 +2781,7 @@ function modalAgendar(leadId){
   '<div class="duo"><div><label>Data *</label><input id="a_data" type="date"/></div><div><label>Hora *</label><input id="a_hora" type="time"/></div></div>'+
   '<label>Local</label><select id="a_loc"><option>Meet</option><option>presencial</option><option>telefone</option></select>'+
   '<label>Notas (cole o link do Meet aqui)</label><textarea id="a_notas" rows="2"></textarea>'+
+  '<label class="pushl" style="margin-top:10px"><input type="checkbox" id="a_gcal"'+(localStorage.getItem('crm_gcal')==='1'?' checked':'')+'/> <span><b>📆 Mandar pro Google Agenda</b><small>Abre o Google Agenda com o compromisso pronto — é só clicar em Salvar lá</small></span></label>'+
   '<div class="erroMsg" id="a_erro"></div><button class="btn" style="width:100%;margin-top:12px" onclick="salvarEvento()">Salvar</button>';
   abrirModal(h);
 }
@@ -2766,8 +2791,15 @@ function salvarEvento(){
   if(!tit||!data||!hora){document.getElementById('a_erro').textContent='Preencha título, data e hora.';return}
   var body={tipo:document.getElementById('a_tipo').value,titulo:tit,lead_id:document.getElementById('a_lead').value||null,
     inicio:new Date(data+'T'+hora).toISOString(),local:document.getElementById('a_loc').value,notas:document.getElementById('a_notas').value};
+  var gc=document.getElementById('a_gcal');
+  var mandarGcal=!!(gc&&gc.checked);
+  localStorage.setItem('crm_gcal',mandarGcal?'1':'0');
   api('/api/crm/eventos',{method:'POST',body:JSON.stringify(body)})
     .then(function(){fecharModal();toast('Compromisso salvo');
+      if(mandarGcal){
+        var ld=LEADS.find(function(x){return x.id===body.lead_id});
+        window.open(gcalUrl(tit,body.inicio,body.local,body.notas,(ld&&ld.nome)||''),'_blank');
+      }
       if(CASO)abrirCaso(CASO.lead.id);else renderAgenda()})
     .catch(function(e){document.getElementById('a_erro').textContent='Erro: '+e.message});
 }
@@ -2780,6 +2812,7 @@ function abrirEvento(id){
   (e.notas?'<p class="mini">'+esc(e.notas)+'</p>':'')+
   '<div class="duo">'+
   '<button class="btn ghost sm" onclick="modalEditarEvento(\\''+e.id+'\\')">Editar</button>'+
+  '<button class="btn ghost sm" title="Abre o Google Agenda com este compromisso pronto" onclick="abrirNoGoogle(\\''+e.id+'\\')">📆 Google</button>'+
   (s==='pendente'?'<button class="btn ghost sm" title="Empurra o compromisso em 24 horas" onclick="adiarEvento(\\''+e.id+'\\')">+1 dia</button>':'')+
   (s!=='realizada'?'<button class="btn sm" onclick="marcarEvento(\\''+e.id+'\\',\\'realizada\\')">Realizada</button>':'')+
   (e.tipo!=='followup'&&s!=='nao_compareceu'?'<button class="btn ghost sm" onclick="marcarEvento(\\''+e.id+'\\',\\'nao_compareceu\\')">Não compareceu</button>':'')+

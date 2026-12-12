@@ -1297,7 +1297,7 @@ function semanaHtml(d14){
   return '<div class="card" style="margin-bottom:12px"><h3>Sua semana <small>· últimos 7 dias vs os 7 anteriores</small></h3>'+
     '<div class="hono">'+
     '<div class="h"><div class="v">'+lAtual+' '+deltaTag(lAtual,lAnt)+'</div><div class="t">Leads novos</div></div>'+
-    '<div class="h"><div class="v">'+rAtual+' '+deltaTag(rAtual,rAnt)+'</div><div class="t">Reuniões realizadas</div></div>'+
+    '<div class="h"><div class="v">'+rAtual+' '+deltaTag(rAtual,rAnt)+'</div><div class="t">Compromissos realizados</div></div>'+
     '<div class="h gold"><div class="v">'+dinheiro(vAtual)+' '+deltaTag(vAtual,vAnt)+'</div><div class="t">Honorários fechados</div></div>'+
     '</div></div>';
 }
@@ -1405,8 +1405,8 @@ function renderPainel(dias){
     var conv=k.leads_novos>0?Math.round(k.fechadas/k.leads_novos*100)+'%':'—';
     [[k.leads_novos,'Leads novos',"irPara('leads')"],
      [k.em_triagem,'Em triagem','verTriagem()'],
-     [k.reunioes_agendadas,'Reuniões agendadas',"irPara('agenda')"],
-     [k.reunioes_realizadas,'Reuniões realizadas',"irPara('agenda')"],
+     [k.reunioes_agendadas,'Compromissos agendados',"irPara('agenda')"],
+     [k.reunioes_realizadas,'Compromissos realizados',"irPara('agenda')"],
      [k.fechadas,'Vendas fechadas',"irPara('casos')"],
      [conv,'Conversão em venda',"irPara('funil')"],
      [k.tempo_medio_min+'min','Tempo médio triagem','']].forEach(function(x){
@@ -1867,7 +1867,10 @@ function salvarDetalhesCaso(){
     protocolo:((document.getElementById('cs_protoc')||{}).value||'').trim(),
     notas:((document.getElementById('cs_notas')||{}).value||'')
   })})
-    .then(function(){toast('Detalhes do caso salvos')})
+    .then(function(d){
+      if(d&&d.pendenteMigracao)toast('Salvei o básico — responsável/valor/protocolo precisam de uma atualização do sistema. Avise a HENRIQUECER.','erro');
+      else toast('Detalhes do caso salvos');
+    })
     .catch(function(e){toast(e.message,'erro')});
 }
 function verificarRadar(){
@@ -2794,14 +2797,20 @@ function salvarEvento(){
   var gc=document.getElementById('a_gcal');
   var mandarGcal=!!(gc&&gc.checked);
   localStorage.setItem('crm_gcal',mandarGcal?'1':'0');
+  // a aba do Google precisa abrir AINDA no clique (senão o bloqueador de
+  // pop-up derruba) — abrimos vazia agora e apontamos a URL depois de salvar
+  var abaGoogle=null;
+  if(mandarGcal){try{abaGoogle=window.open('','_blank')}catch(e){abaGoogle=null}}
   api('/api/crm/eventos',{method:'POST',body:JSON.stringify(body)})
     .then(function(){fecharModal();toast('Compromisso salvo');
       if(mandarGcal){
         var ld=LEADS.find(function(x){return x.id===body.lead_id});
-        window.open(gcalUrl(tit,body.inicio,body.local,body.notas,(ld&&ld.nome)||''),'_blank');
+        var url=gcalUrl(tit,body.inicio,body.local,body.notas,(ld&&ld.nome)||'');
+        if(abaGoogle)abaGoogle.location=url;else window.open(url,'_blank');
       }
       if(CASO)abrirCaso(CASO.lead.id);else renderAgenda()})
-    .catch(function(e){document.getElementById('a_erro').textContent='Erro: '+e.message});
+    .catch(function(e){if(abaGoogle)try{abaGoogle.close()}catch(e2){}
+      document.getElementById('a_erro').textContent='Erro: '+e.message});
 }
 function abrirEvento(id){
   var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;

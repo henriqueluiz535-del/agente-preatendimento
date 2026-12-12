@@ -139,13 +139,19 @@ export async function verificarCaso(caso: {
     return { status: 'nao_encontrado', novas: 0 };
   }
 
-  const { count } = await db
+  const { count, error: eCount } = await db
     .from('crm_processo_movs')
     .select('*', { count: 'exact', head: true })
     .eq('lead_id', caso.lead_id);
+  if (eCount) {
+    // tabela do radar ainda não existe — sem onde guardar, não é 'ok'
+    await marcar(caso.lead_id, 'erro', resultado.detalhe);
+    return { status: 'erro', novas: 0 };
+  }
   const primeiraSync = (count ?? 0) === 0;
 
   let novas = 0;
+  let novasLista: { data: string; nome: string }[] = [];
   if (resultado.movimentos.length) {
     const linhas = resultado.movimentos.map((m) => ({
       tenant_id: caso.tenant_id,
@@ -155,22 +161,29 @@ export async function verificarCaso(caso: {
       nome: m.nome.slice(0, 300),
       complemento: m.complemento ? m.complemento.slice(0, 300) : null,
     }));
-    const { data: inseridas } = await db
+    const { data: inseridas, error: eIns } = await db
       .from('crm_processo_movs')
       .upsert(linhas, { onConflict: 'lead_id,data,nome', ignoreDuplicates: true })
-      .select('id');
-    novas = inseridas?.length ?? 0;
+      .select('id, data, nome');
+    if (eIns) {
+      await marcar(caso.lead_id, 'erro', resultado.detalhe);
+      return { status: 'erro', novas: 0 };
+    }
+    novasLista = (inseridas ?? []) as any[];
+    novas = novasLista.length;
   }
   await marcar(caso.lead_id, 'ok', resultado.detalhe);
 
   if (!primeiraSync && novas > 0) {
     const { data: lead } = await db.from('leads').select('nome').eq('id', caso.lead_id).maybeSingle();
-    const ultima = resultado.movimentos[0];
+    // anuncia a mais recente DENTRE AS NOVAS (não a mais recente do processo,
+    // que pode ser uma antiga que o advogado já conhecia)
+    const ultimaNova = novasLista.slice().sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
     enviarPushTenant(
       caso.tenant_id,
       'radar',
       '⚖️ Movimentação no processo',
-      `${lead?.nome ?? 'Caso'}: ${ultima?.nome ?? 'andamento novo'} — veja na pasta do caso`,
+      `${lead?.nome ?? 'Caso'}: ${ultimaNova?.nome ?? 'andamento novo'} — veja na pasta do caso`,
     ).catch(() => {});
     logger.info({ lead: caso.lead_id, novas }, 'Radar: movimentação nova detectada');
   }

@@ -522,6 +522,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
     if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
     if (texto.length > 2000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data: tOk } = await db.from('tenants').select('id').eq('id', tenantId).maybeSingle();
+    if (!tOk) return reply.code(404).send({ error: 'escritório não encontrado' });
     const { data, error } = await db
       .from('crm_suporte_mensagens')
       .insert({ tenant_id: tenantId, autor: 'henriquecer', autor_nome: 'Suporte HENRIQUECER', texto, lida_suporte: true })

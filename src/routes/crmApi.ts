@@ -1344,7 +1344,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     for (const membro of equipe) {
       if (membro.id === u.id) continue; // mencionar a si mesmo não gera aviso
       const primeiro = norm(String(membro.nome ?? '').trim().split(/\s+/)[0] ?? '');
-      if (primeiro.length >= 3 && alvo.includes('@' + primeiro)) {
+      // fronteira de palavra: "@ana" não pode casar com "@anabela"
+      const escapado = primeiro.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const reMencao = new RegExp('@' + escapado + '(?![a-z0-9])');
+      if (primeiro.length >= 3 && reMencao.test(alvo)) {
         linhas.push({
           tenant_id: u.tenant_id,
           user_id: membro.id,
@@ -1846,17 +1849,20 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (b.valor_causa !== undefined) registro.valor_causa = Number(b.valor_causa) || null;
     if (b.protocolo !== undefined) registro.protocolo = String(b.protocolo).trim().slice(0, 60) || null;
     let { error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' });
+    let camposDescartados = false;
     if (error) {
       // alguma migração mais nova pode não ter rodado — tenta sem os campos opcionais
       const opcionais = ['radar_status', 'radar_checado_em', 'radar_detalhe', 'responsavel', 'valor_causa', 'protocolo'];
       const tinha = opcionais.some((c) => c in registro);
       if (tinha) {
+        camposDescartados = ['responsavel', 'valor_causa', 'protocolo'].some((c) => c in registro);
         for (const c of opcionais) delete registro[c];
         ({ error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' }));
       }
     }
     if (error) return reply.code(400).send({ error: 'rode a migração v2.5 (casos) no Supabase pra ativar a pasta do caso' });
-    return reply.send({ ok: true });
+    // avisa o CRM que parte dos campos não foi salva (migração v2.6.1 pendente)
+    return reply.send({ ok: true, pendenteMigracao: camposDescartados || undefined });
   });
 
   // ---------- Resumo do dia (o Painel recebe o advogado com o que importa hoje) ----------
@@ -1956,7 +1962,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (custom) {
       de = new Date(`${deQ}T00:00:00-03:00`);
       fim = new Date(`${ateQ}T23:59:59-03:00`);
-      nDias = Math.min(Math.round((fim.getTime() - de.getTime()) / 86400_000) + 1, 366);
+      nDias = Math.min(Math.floor((fim.getTime() - de.getTime()) / 86400_000) + 1, 366);
     } else {
       nDias = Math.min(Math.max(Number(dias) || 7, 1), 90);
       de = new Date(Date.now() - nDias * 86400_000);

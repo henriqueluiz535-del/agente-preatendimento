@@ -604,8 +604,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.5.0';
+var VERSAO='2.5.1';
 var NOVIDADES=[
+ {v:'2.5.1',data:'12/12/2026',titulo:'Demandas com visão "Por dia"',itens:[
+  'Novo quadro nas Demandas: Atrasadas · Hoje · Próximos dias · Sem prazo · Concluídas hoje — a visão de quem pergunta "o que eu faço agora?"',
+  'Arraste a demanda pra Hoje ou Próximos dias e o prazo se ajusta sozinho; soltar em Concluídas conclui na hora',
+  'O card "demandas pra hoje" do Painel agora abre direto essa visão'
+ ]},
  {v:'2.5.0',data:'12/12/2026',titulo:'Aba Casos — a pasta viva do cliente',itens:[
   'Todo cliente fechado agora tem uma pasta: contrato e parcelas (com cobrança por WhatsApp), compromissos, demandas, documentos da conversa e anotações da equipe — tudo num lugar só',
   'Status do caso (Ativo, Concluído, Arquivado) pra enxergar a carteira de clientes de uma vez',
@@ -845,8 +850,10 @@ function iniciar(){
   api('/api/crm/origens').then(function(d){ORIGENS=d.origens}).catch(function(){});
   atualizarNovDot();
   irPara('painel');
-  // tour das novidades: abre sozinho uma única vez por versão
-  if(localStorage.getItem('crm_tour_visto')!==VERSAO)setTimeout(iniciarTour,900);
+  // tour das novidades: abre sozinho só quando muda versão GRANDE (x.y) —
+  // ajuste pequeno (x.y.Z) não interrompe ninguém
+  var vMM=function(v){return String(v||'').split('.').slice(0,2).join('.')};
+  if(vMM(localStorage.getItem('crm_tour_visto'))!==vMM(VERSAO))setTimeout(iniciarTour,900);
 }
 function atualizarNovDot(){
   var d=document.getElementById('novDot');
@@ -1237,7 +1244,7 @@ function nomeCurto(){
 function verAgendaHoje(){AG.modo='dia';AG.ref=new Date();irPara('agenda')}
 function verPrecisam(){WCV.filtro='precisam';irPara('conversas')}
 function verFinanceiro(){irPara('financeiro')}
-function verDemandas(){irPara('demandas')}
+function verDemandas(){DM.modo='dia';irPara('demandas')}
 var ULINKS=[
  ['PJe','https://www.pje.jus.br/navegador/'],
  ['Comunicações (DJEN)','https://comunica.pje.jus.br/'],
@@ -2638,6 +2645,32 @@ function ordDemanda(a,b){
   var pb=b.prazo?String(b.prazo).slice(0,10):'9999-12-31';
   return pa<pb?-1:(pa>pb?1:0);
 }
+// ---- visão "Por dia" (o que eu faço AGORA?) ----
+function dataISOdias(n){var d=new Date(Date.now()+n*86400000);var p=function(x){return(x<10?'0':'')+x};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function colDia(d){
+  if(d.status==='concluida')return String(d.concluida_em||'').slice(0,10)===hojeISOf()?'feitohoje':null;
+  if(!d.prazo)return 'semprazo';
+  var p=String(d.prazo).slice(0,10),hj=hojeISOf();
+  if(p<hj)return 'atrasadas';
+  if(p===hj)return 'hoje';
+  return 'proximos';
+}
+function soltarDemandaDia(ev,colEl){
+  ev.preventDefault();colEl.classList.remove('drag');
+  var id=ev.dataTransfer.getData('text');var alvo=colEl.dataset.dia;
+  var d=DEMANDAS.find(function(x){return x.id===id});
+  if(!d||colDia(d)===alvo)return;
+  var body=null;
+  if(alvo==='hoje')body={prazo:hojeISOf()};
+  else if(alvo==='proximos')body={prazo:dataISOdias(1)};
+  else if(alvo==='semprazo')body={prazo:''};
+  else if(alvo==='feitohoje')body={status:'concluida'};
+  else {toast('Ninguém quer ir pra Atrasadas 😅 — arraste pra Hoje ou Próximos dias.','erro');return}
+  if(alvo!=='feitohoje'&&d.status==='concluida')body.status='a_fazer';
+  api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify(body)})
+    .then(function(){carregarDemandas()})
+    .catch(function(e){toast(e.message,'erro')});
+}
 function cardDemanda(d){
   var pi=przInfo(d);
   var atras=pi&&pi.cls===' atr';
@@ -2659,6 +2692,7 @@ function renderDemandas(){
   var resps={};DEMANDAS.forEach(function(d){if(d.responsavel)resps[d.responsavel]=1});
   h+='<div class="row"><h2>Demandas</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
      '<div class="vsw"><button class="'+(DM.modo==='quadro'?'on':'')+'" onclick="DM.modo=\\'quadro\\';renderDemandas()">Quadro</button>'+
+     '<button class="'+(DM.modo==='dia'?'on':'')+'" onclick="DM.modo=\\'dia\\';renderDemandas()">Por dia</button>'+
      '<button class="'+(DM.modo==='lista'?'on':'')+'" onclick="DM.modo=\\'lista\\';renderDemandas()">Lista</button></div>'+
      (Object.keys(resps).length?'<select style="max-width:160px" onchange="DM.resp=this.value;renderDemandas()"><option value="">Toda a equipe</option>'+
        Object.keys(resps).map(function(r){return '<option'+(DM.resp===r?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select>':'')+
@@ -2676,6 +2710,17 @@ function renderDemandas(){
       lista.forEach(function(d){h+=cardDemanda(d)});
       h+='</div>'});
     h+='</div><p class="mini">Arraste as demandas entre as colunas. Vencidas ficam em vermelho e no topo. Clique numa demanda para editar.</p>';
+  }else if(DM.modo==='dia'){
+    var COLS_DIA=[['atrasadas','🔥 Atrasadas'],['hoje','Hoje'],['proximos','Próximos dias'],['semprazo','Sem prazo'],['feitohoje','✓ Concluídas hoje']];
+    h+='<div class="kb">';
+    COLS_DIA.forEach(function(cd){
+      var lista=DEMANDAS.filter(function(d){if(DM.resp&&d.responsavel!==DM.resp)return false;return colDia(d)===cd[0]}).sort(ordDemanda);
+      h+='<div class="col" data-dia="'+cd[0]+'" ondragover="event.preventDefault();this.classList.add(\\'drag\\')" ondragleave="this.classList.remove(\\'drag\\')" ondrop="soltarDemandaDia(event,this)">';
+      h+='<h4><b'+(cd[0]==='atrasadas'&&lista.length?' style="color:var(--erro)"':(cd[0]==='feitohoje'&&lista.length?' style="color:var(--ok)"':''))+'>'+cd[1]+'</b><span class="ct">'+lista.length+'</span></h4>';
+      if(!lista.length)h+='<div class="mini" style="padding:4px 4px 8px;opacity:.6">Nada por aqui 🍃</div>';
+      lista.forEach(function(d){h+=cardDemanda(d)});
+      h+='</div>'});
+    h+='</div><p class="mini">A visão de quem pergunta "o que eu faço agora?". Arraste pra <b>Hoje</b>, <b>Próximos dias</b> ou <b>Concluídas</b> — o prazo se ajusta sozinho.</p>';
   }else{
     var lista=DEMANDAS.filter(function(d){return !DM.resp||d.responsavel===DM.resp}).sort(function(a,b){
       var ca=a.status==='concluida'?1:0, cb=b.status==='concluida'?1:0;

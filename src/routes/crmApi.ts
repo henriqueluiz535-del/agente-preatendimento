@@ -410,7 +410,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     let { data, error } = (await db
       .from('crm_respostas_rapidas')
-      .select('id, titulo, texto, tipo, arquivo_nome')
+      .select('id, titulo, texto, tipo, arquivo_nome, arquivo_path')
       .eq('tenant_id', u.tenant_id)
       .order('titulo')) as { data: any[] | null; error: any };
     if (error) {

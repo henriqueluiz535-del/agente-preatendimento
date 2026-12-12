@@ -618,6 +618,7 @@ var NOVIDADES=[
  {v:'2.6.5',data:'12/12/2026',titulo:'💬 Chat melhor de digitar — pedidos de um escritório parceiro',itens:[
   'Shift+Enter quebra linha na caixa de mensagem — Enter continua enviando',
   '✏️ Mensagens rápidas agora têm botão de editar — chega de excluir e refazer pra corrigir uma vírgula',
+  '▶ Rápidas de áudio têm botão de ouvir: escute antes de mandar pro cliente',
   '✍️ Botão de assinatura no chat: ative e cada mensagem sai com o seu nome em negrito antes do texto — e o nome é o que você quiser, cada pessoa define o seu no próprio aparelho (mesmo dividindo a conta)',
   'Negrito (*assim*) e quebras de linha agora aparecem direitinho nas bolhas da conversa',
   'Lembrete: mensagem que o contato apaga no WhatsApp continua guardada aqui no CRM — o registro fica 😉'
@@ -2324,7 +2325,7 @@ function enviarResposta(){
 var RAPIDAS=null;
 function abrirRapidas(){
   var p=document.getElementById('wrpanel');if(!p)return;
-  if(!p.classList.contains('hidden')){p.classList.add('hidden');return}
+  if(!p.classList.contains('hidden')){pararAudioRap();p.classList.add('hidden');return}
   p.classList.remove('hidden');
   if(RAPIDAS===null){
     p.innerHTML='<div class="mini" style="padding:6px 0">Carregando…</div>';
@@ -2341,12 +2342,42 @@ function desenhaRapidas(){
     var ico={imagem:'🖼️',video:'🎬',audio:'🎧',documento:'📄'}[r.tipo]||'';
     var sub=t||(r.arquivo_nome?esc(r.arquivo_nome):'');
     return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+(ico?ico+' ':'')+esc(r.titulo)+'</b><small>'+sub+'</small></div>'+
+      (r.tipo==='audio'&&r.arquivo_path?'<button class="wagx" onclick="event.stopPropagation();ouvirRapida(\\''+r.id+'\\')" title="Ouvir antes de enviar"><span id="rapplay-'+r.id+'">▶</span></button>':'')+
       '<button class="wagx" onclick="event.stopPropagation();modalRapida(\\''+r.id+'\\')" title="Editar">✏️</button>'+
       '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">✕</button></div>';
   }).join('');
   p.innerHTML=h;
 }
+// ▶ ouvir a rápida de áudio antes de enviar (pedido dos escritórios)
+var AUDIO_RAP=null;
+function pintarPlayRap(){
+  (RAPIDAS||[]).forEach(function(r){
+    var s=document.getElementById('rapplay-'+r.id);
+    if(s)s.textContent=(AUDIO_RAP&&AUDIO_RAP.id===r.id)?'⏸':'▶';
+  });
+}
+function pararAudioRap(){
+  if(AUDIO_RAP){try{AUDIO_RAP.el.pause()}catch(e){}AUDIO_RAP=null;pintarPlayRap()}
+}
+function ouvirRapida(id){
+  if(AUDIO_RAP&&AUDIO_RAP.id===id){pararAudioRap();return}
+  pararAudioRap();
+  var r=(RAPIDAS||[]).find(function(x){return x.id===id});
+  if(!r||!r.arquivo_path)return;
+  var s=document.getElementById('rapplay-'+id);if(s)s.textContent='…';
+  fetch('/api/crm/anexo?path='+encodeURIComponent(r.arquivo_path),{headers:{'Authorization':'Bearer '+tk()}})
+    .then(function(resp){if(!resp.ok)throw new Error('erro '+resp.status);return resp.blob()})
+    .then(function(b){
+      var el=new Audio(URL.createObjectURL(b));
+      AUDIO_RAP={id:id,el:el};
+      el.onended=function(){if(AUDIO_RAP&&AUDIO_RAP.id===id)AUDIO_RAP=null;pintarPlayRap()};
+      el.play();
+      pintarPlayRap();
+    })
+    .catch(function(e){pintarPlayRap();toast('Não consegui tocar o áudio: '+e.message,'erro')});
+}
 function usarRapida(id){
+  pararAudioRap();
   var r=(RAPIDAS||[]).find(function(x){return x.id===id});if(!r)return;
   var tipo=r.tipo||'texto';
   var p=document.getElementById('wrpanel');

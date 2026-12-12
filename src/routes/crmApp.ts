@@ -606,8 +606,11 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.1';
+var VERSAO='2.6.2';
 var NOVIDADES=[
+ {v:'2.6.2',data:'12/12/2026',titulo:'Gráfico que responde',itens:[
+  'Clique em qualquer barra do gráfico "Leads por dia" e veja QUEM são os leads daquele dia — com hora, origem, etapa e atalho pra ficha'
+ ]},
  {v:'2.6.1',data:'12/12/2026',titulo:'Pasta do caso mais completa',itens:[
   'Novos campos na pasta e no cadastro de caso: responsável, valor da causa e nº do protocolo/requerimento (perfeito pra caso administrativo no INSS que ainda não virou processo)',
   'Anotações do caso: um espaço pra estratégia e combinados, separado dos comentários da equipe'
@@ -1323,6 +1326,35 @@ function aplicarPeriodo(){
   PR.de=de;PR.ate=ate;
   renderPainel('pers');
 }
+function verLeadsDoDia(dia){
+  var mostrar=function(){
+    var lista=LEADS.filter(function(l){return String(l.created_at||'').slice(0,10)===dia});
+    var rot=dia.slice(8,10)+'/'+dia.slice(5,7);
+    var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Leads de '+rot+'</h3>';
+    if(!lista.length){
+      h+='<p class="mini" style="margin-top:10px">Nenhum lead registrado nesse dia (ou ele já saiu da lista dos 500 mais recentes).</p>';
+    }else{
+      h+='<p class="mini" style="margin:4px 0 6px">'+lista.length+' lead(s) — clique pra abrir a ficha.</p>';
+      h+='<div style="max-height:56vh;overflow:auto">';
+      lista.sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))});
+      lista.forEach(function(l){
+        var c=l.conversations||{};
+        var hora=new Date(l.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+        h+='<div class="cmt" style="cursor:pointer" onclick="abrirLead(\\''+l.id+'\\')">'+
+          '<b>'+esc(l.nome||c.nome_contato||'(sem nome)')+'</b><small>'+hora+' · '+esc(l.origem||'anúncio')+'</small>'+
+          '<p style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:4px">'+
+          '<span class="st '+esc(l.etapa||'novo')+'">'+esc(etLabel(l.etapa))+'</span>'+
+          (l.area_juridica?'<span class="mini">'+esc(l.area_juridica)+'</span>':'')+
+          (l.resumo_caso?'<span class="mini" style="opacity:.8">· '+esc(String(l.resumo_caso).slice(0,70))+'</span>':'')+
+          '</p></div>';
+      });
+      h+='</div>';
+    }
+    abrirModal(h);
+  };
+  if(LEADS.length)mostrar();
+  else carregarLeads().then(mostrar).catch(function(){toast('Não consegui carregar os leads.','erro')});
+}
 function renderPainel(dias){
   var el=document.getElementById('vw-painel');
   el.innerHTML=skl();
@@ -1374,7 +1406,7 @@ function renderPainel(dias){
     d.serie.forEach(function(s,i){
       var alt=Math.round(s.total/max*100);
       var lbl=(i%passo===0)?s.dia.slice(8,10)+'/'+s.dia.slice(5,7):'';
-      h+='<div class="bar" title="'+s.dia.slice(8,10)+'/'+s.dia.slice(5,7)+' — '+s.total+' lead(s)" style="height:'+Math.max(alt,3)+'%"><span>'+(s.total||'')+'</span><i>'+lbl+'</i></div>'});
+      h+='<div class="bar" title="'+s.dia.slice(8,10)+'/'+s.dia.slice(5,7)+' — '+s.total+' lead(s) · clique pra ver quem são" onclick="verLeadsDoDia(\\''+s.dia+'\\')" style="height:'+Math.max(alt,3)+'%;cursor:pointer"><span>'+(s.total||'')+'</span><i>'+lbl+'</i></div>'});
     h+='</div></div>';
     h+='<div class="card"><h3>Próximas reuniões <small>· 7 dias</small></h3>';
     var reunioes=(d.reunioes_semana||[]).filter(function(e){return e.tipo!=='followup'});

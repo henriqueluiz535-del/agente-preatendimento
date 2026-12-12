@@ -501,6 +501,56 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, registro });
   });
 
+  // ---------- Áudio gravado no CRM (microfone) ----------
+  app.post('/api/crm/audio', { bodyLimit: 24 * 1024 * 1024 }, async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const cid = String(b.cid ?? '');
+    const audio = String(b.audio ?? '');
+    if (!cid || !audio) return reply.code(400).send({ error: 'áudio vazio' });
+    if (audio.length * 0.75 > 16 * 1024 * 1024) return reply.code(400).send({ error: 'áudio grande demais (máx. 16MB)' });
+    const { data: conv } = await db
+      .from('conversations')
+      .select('id, contato, espelho')
+      .eq('id', cid)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    if (conv.espelho && ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    try {
+      await sendAudio(tenant.evolution_instance, conv.contato, audio);
+    } catch (err) {
+      logger.error({ err, cid }, 'Falha ao enviar áudio gravado no CRM');
+      return reply.code(502).send({ error: 'não consegui enviar o áudio — o WhatsApp está conectado?' });
+    }
+    await addMessage(cid, 'advogado', '[áudio]', 'crm');
+    await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Contratos fechados (fechamentos registrados no funil) ----------
+  app.get('/api/crm/fechamentos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_fechamentos')
+      .select('*, leads(nome)')
+      .eq('tenant_id', u.tenant_id)
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) return reply.send({ fechamentos: [] });
+    return reply.send({ fechamentos: data ?? [] });
+  });
+
   // ---------- Conversas fixadas no topo (máx. 3, por usuário) ----------
   app.get('/api/crm/fixadas', async (req, reply) => {
     const u = await auth(req, reply);

@@ -764,6 +764,45 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // Edita o nome e o texto/legenda de uma mensagem rápida.
+  // O arquivo de mídia não troca por aqui: pra substituir, exclui e recria.
+  app.patch('/api/crm/rapidas/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const titulo = String(b.titulo ?? '').trim().slice(0, 60);
+    const texto = String(b.texto ?? '').trim();
+    if (!titulo) return reply.code(400).send({ error: 'dê um nome pro atalho' });
+    if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data: atual } = await db
+      .from('crm_respostas_rapidas')
+      .select('*')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!atual) return reply.code(404).send({ error: 'mensagem rápida não encontrada' });
+    if ((atual.tipo ?? 'texto') === 'texto' && !texto)
+      return reply.code(400).send({ error: 'escreva a mensagem' });
+    const { data, error } = await db
+      .from('crm_respostas_rapidas')
+      .update({ titulo, texto })
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .select('*')
+      .single();
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({
+      rapida: {
+        id: data.id,
+        titulo: data.titulo,
+        texto: data.texto,
+        tipo: data.tipo ?? 'texto',
+        arquivo_nome: data.arquivo_nome ?? null,
+      },
+    });
+  });
+
   // ---------- Caixa completa: conversas "Outros" (fora do funil da Júria) ----------
   // Privacidade (LGPD + sigilo profissional): a conta interna de suporte da
   // agência vê a LISTA de contatos (necessário pra operar/diagnosticar), mas

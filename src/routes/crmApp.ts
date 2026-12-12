@@ -615,6 +615,7 @@ var VERSAO='2.6.5';
 var NOVIDADES=[
  {v:'2.6.5',data:'12/12/2026',titulo:'💬 Chat melhor de digitar — pedidos de um escritório parceiro',itens:[
   'Shift+Enter quebra linha na caixa de mensagem — Enter continua enviando',
+  '✏️ Mensagens rápidas agora têm botão de editar — chega de excluir e refazer pra corrigir uma vírgula',
   '✍️ Botão de assinatura no chat: ative e cada mensagem sai com o seu nome em negrito antes do texto — perfeito quando mais de uma pessoa atende pelo mesmo WhatsApp',
   'Negrito (*assim*) e quebras de linha agora aparecem direitinho nas bolhas da conversa',
   'Lembrete: mensagem que o contato apaga no WhatsApp continua guardada aqui no CRM — o registro fica 😉'
@@ -2288,6 +2289,7 @@ function desenhaRapidas(){
     var ico={imagem:'🖼️',video:'🎬',audio:'🎧',documento:'📄'}[r.tipo]||'';
     var sub=t||(r.arquivo_nome?esc(r.arquivo_nome):'');
     return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+(ico?ico+' ':'')+esc(r.titulo)+'</b><small>'+sub+'</small></div>'+
+      '<button class="wagx" onclick="event.stopPropagation();modalRapida(\\''+r.id+'\\')" title="Editar">✏️</button>'+
       '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">✕</button></div>';
   }).join('');
   p.innerHTML=h;
@@ -2316,17 +2318,28 @@ function usarRapida(id){
     })
     .catch(function(e){toast('Não consegui enviar: '+e.message,'erro')});
 }
-function modalRapida(){
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>⚡ Nova mensagem rápida</h3>'+
-   '<p class="mini">Atalhos pro que vocês mais mandam — texto, imagem, vídeo, áudio ou PDF. Toda a equipe do escritório vê e usa.</p>'+
-   '<label>Tipo</label><select id="rpTipo" onchange="trocaTipoRapida()">'+
-     '<option value="texto">Texto</option><option value="imagem">Imagem</option><option value="video">Vídeo</option>'+
-     '<option value="audio">Áudio</option><option value="documento">Documento (PDF)</option></select>'+
+function modalRapida(id){
+  var r=id?(RAPIDAS||[]).find(function(x){return x.id===id}):null;
+  var tipoR=r?(r.tipo||'texto'):'texto';
+  var TLBL={texto:'Texto',imagem:'🖼️ Imagem',video:'🎬 Vídeo',audio:'🎧 Áudio',documento:'📄 Documento (PDF)'};
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+(r?'✏️ Editar mensagem rápida':'⚡ Nova mensagem rápida')+'</h3>'+
+   '<p class="mini">'+(r
+     ?(tipoR!=='texto'?'O arquivo não troca por aqui — pra substituir, exclua e crie de novo. Nome e legenda editam à vontade.':'A mudança vale pra equipe toda do escritório.')
+     :'Atalhos pro que vocês mais mandam — texto, imagem, vídeo, áudio ou PDF. Toda a equipe do escritório vê e usa.')+'</p>'+
+   (r
+     ?'<label>Tipo</label><input value="'+TLBL[tipoR]+(r.arquivo_nome?' · '+esc(r.arquivo_nome):'')+'" disabled/>'
+     :'<label>Tipo</label><select id="rpTipo" onchange="trocaTipoRapida()">'+
+       '<option value="texto">Texto</option><option value="imagem">Imagem</option><option value="video">Vídeo</option>'+
+       '<option value="audio">Áudio</option><option value="documento">Documento (PDF)</option></select>')+
    '<label>Nome do atalho</label><input id="rpT" placeholder="Ex.: Valores da consulta" maxlength="60"/>'+
    '<div id="rpArqBox" class="hidden"><label>Arquivo</label><input id="rpArq" type="file"/></div>'+
-   '<label id="rpXl">Mensagem</label><textarea id="rpX" rows="4" placeholder="O texto completo que vai pro campo de mensagem"></textarea>'+
+   '<label id="rpXl">'+(tipoR==='texto'?'Mensagem':tipoR==='audio'?'Anotação (só a equipe vê)':'Legenda (opcional)')+'</label><textarea id="rpX" rows="4" placeholder="O texto completo que vai pro campo de mensagem"></textarea>'+
    '<div class="erroMsg" id="rpErr"></div>'+
-   '<button class="btn" style="width:100%;margin-top:10px" id="rpBt" onclick="salvarRapida()">Salvar</button>');
+   '<button class="btn" style="width:100%;margin-top:10px" id="rpBt" onclick="salvarRapida('+(r?'\\''+r.id+'\\'':'')+')">Salvar</button>');
+  if(r){
+    var iT=document.getElementById('rpT');if(iT)iT.value=r.titulo||'';
+    var iX=document.getElementById('rpX');if(iX)iX.value=r.texto||'';
+  }
 }
 function trocaTipoRapida(){
   var t=((document.getElementById('rpTipo')||{}).value)||'texto';
@@ -2336,12 +2349,22 @@ function trocaTipoRapida(){
   var xl=document.getElementById('rpXl');
   if(xl)xl.textContent=t==='texto'?'Mensagem':t==='audio'?'Anotação (só a equipe vê)':'Legenda (opcional)';
 }
-function salvarRapida(){
+function salvarRapida(id){
   var t=((document.getElementById('rpT')||{}).value||'').trim();
   var x=((document.getElementById('rpX')||{}).value||'').trim();
   var tipo=((document.getElementById('rpTipo')||{}).value)||'texto';
   var err=document.getElementById('rpErr');var bt=document.getElementById('rpBt');
   if(!t){if(err)err.textContent='Dê um nome pro atalho.';return}
+  if(id){
+    if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+    api('/api/crm/rapidas/'+id,{method:'PATCH',body:JSON.stringify({titulo:t,texto:x})})
+      .then(function(d){
+        RAPIDAS=(RAPIDAS||[]).map(function(r){return r.id===id?d.rapida:r});
+        fecharModal();desenhaRapidas();toast('Mensagem rápida atualizada ✓');
+      })
+      .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}if(err)err.textContent='Erro: '+e.message});
+    return;
+  }
   if(tipo==='texto'&&!x){if(err)err.textContent='Escreva a mensagem.';return}
   var enviar=function(body){
     if(bt){bt.disabled=true;bt.textContent='Salvando…'}

@@ -310,6 +310,21 @@ body.claro .stp{background:#e8e3d5}
 .tourcard .trdots i{width:6px;height:6px;border-radius:50%;background:var(--linha2)}
 .tourcard .trdots i.on{background:var(--dourado)}
 body.claro .tourcard{box-shadow:0 20px 50px rgba(50,38,12,.3)}
+/* resumo do dia (o painel que te recebe) */
+.diares{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.dia-i{display:flex;gap:11px;align-items:center;background:var(--sup2);border:1px solid var(--linha);border-radius:var(--r3);padding:12px 14px;cursor:pointer;transition:border-color .15s ease,transform .15s cubic-bezier(.23,1,.32,1)}
+.dia-i:hover{border-color:var(--linha2);transform:translateY(-1px)}
+.dia-i .ic{font-size:19px;flex-shrink:0}
+.dia-i b{font-size:13.5px;display:block;line-height:1.3}
+.dia-i small{color:var(--muted);font-size:11px;display:block;margin-top:1px;line-height:1.35}
+.dia-i.alerta{border-color:rgba(255,107,94,.4)}
+.dia-i.alerta b{color:var(--erro)}
+.dia-ok{display:flex;gap:9px;align-items:center;color:var(--ok);font-weight:700;font-size:12.5px;background:rgba(62,207,142,.07);border:1px solid rgba(62,207,142,.28);border-radius:var(--r2);padding:10px 14px;margin-bottom:12px}
+.ulinks{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 16px;align-items:center}
+.ulinks .ult{font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--t4);font-weight:800;margin-right:3px}
+.ulinks .ul{font-size:11.5px;font-weight:700;color:var(--t2);background:var(--sup1);border:1px solid var(--linha);border-radius:999px;padding:5px 12px;text-decoration:none;transition:color .12s ease,border-color .12s ease}
+.ulinks .ul:hover{color:var(--dourado);border-color:rgba(232,184,75,.5)}
+body.claro .dia-ok{background:rgba(30,158,99,.08)}
 /* gravação de áudio */
 .wagbt.rec{background:var(--erro);color:#fff;animation:recPulsa 1.2s ease infinite;width:auto;min-width:34px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums}
 @keyframes recPulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,107,94,.45)}50%{box-shadow:0 0 0 7px rgba(255,107,94,0)}}
@@ -577,8 +592,15 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.2.0';
+var VERSAO='2.3.0';
 var NOVIDADES=[
+ {v:'2.3.0',data:'12/12/2026',titulo:'O Painel agora te recebe',itens:[
+  'Resumo do dia no Painel: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — tudo clicável, direto pra tela certa',
+  'Links úteis jurídicos no Painel: PJe, Comunicações processuais (DJEN), consulta CNPJ, busca de advogados (CNA), CNJ e OAB a um clique',
+  '💬 Cobrar pelo WhatsApp: no Financeiro, o botão Cobrar monta uma mensagem educada (e editável) e envia na hora pro cliente da parcela',
+  '⬇ Exportar leads: baixe a lista de leads em planilha (CSV, abre no Excel) respeitando os filtros da tela — pedido de escritório parceiro ✔',
+  'Agenda: botão "+1 dia" pra adiar um compromisso pendente com um clique'
+ ]},
  {v:'2.2.0',data:'12/12/2026',titulo:'Caixa de sugestões',itens:[
   'Nova aba Sugerir (aqui em Novidades): conte o que ajudaria no dia a dia do escritório — a equipe HENRIQUECER lê todas',
   'Acompanhe o status de cada sugestão: Recebida → Em análise → Feita, com resposta da equipe quando houver',
@@ -1021,11 +1043,12 @@ function animarKpis(el){
 // =============== TOUR GUIADO (1x por versão) ===============
 var TOUR_I=0;
 var TOUR_PASSOS=[
- {t:'Bem-vindo ao CRM 2.0 ✨',p:'Seu CRM ganhou visual novo e várias funções. Este tour de 30 segundos mostra onde está cada coisa — pode pular quando quiser.'},
+ {t:'Bem-vindo ✨',p:'Seu CRM ganhou funções novas. Este tour de 30 segundos mostra onde está cada coisa — pode pular quando quiser.'},
+ {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
- {el:'aside .mi[data-v="agenda"]',t:'Agenda',p:'Reuniões e follow-ups com cores: dourado é pendente, verde realizada, vermelho não compareceu. Dá pra agendar direto do cabeçalho de qualquer conversa.'},
- {el:'aside .mi[data-v="financeiro"]',t:'Financeiro',p:'Parcelas dos honorários com status pago, pendente e atrasado — atrasos avisam no seu celular de manhã. Os contratos fechados ficam listados aqui também.'},
+ {el:'aside .mi[data-v="agenda"]',t:'Agenda',p:'Reuniões e follow-ups com cores: dourado é pendente, verde realizada, vermelho não compareceu. Dá pra adiar com o botão "+1 dia" e agendar direto do cabeçalho de qualquer conversa.'},
+ {el:'aside .mi[data-v="financeiro"]',t:'Financeiro',p:'Parcelas dos honorários com status pago, pendente e atrasado — e o botão 💬 Cobrar envia a cobrança educada pelo WhatsApp com um clique. Os contratos fechados ficam listados aqui também.'},
  {t:'É isso! 💛',p:'Tudo o que mudou fica registrado na aba Novidades — e este tour pode ser revisto por lá quando quiser.'}
 ];
 function iniciarTour(){
@@ -1087,15 +1110,60 @@ function fecharModal(){document.getElementById('modal').innerHTML=''}
 function abrirModal(html){document.getElementById('modal').innerHTML='<div class="overlay" onclick="if(event.target===this)fecharModal()"><div class="modal">'+html+'</div></div>'}
 
 // =============== PAINEL ===============
+function saudacao(){var h=new Date().getHours();return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'}
+function nomeCurto(){
+  var n=(localStorage.getItem('crm_nome')||'').trim();
+  if(!n)return (localStorage.getItem('crm_esc')||'').trim();
+  var ps=n.split(/\\s+/);var s=ps[0]||'';
+  if(/^dra?\\.?$/i.test(s)&&ps[1])s+=' '+ps[1];
+  return s;
+}
+function verAgendaHoje(){AG.modo='dia';AG.ref=new Date();irPara('agenda')}
+function verPrecisam(){WCV.filtro='precisam';irPara('conversas')}
+function verFinanceiro(){irPara('financeiro')}
+function verDemandas(){irPara('demandas')}
+var ULINKS=[
+ ['PJe','https://www.pje.jus.br/navegador/'],
+ ['Comunicações (DJEN)','https://comunica.pje.jus.br/'],
+ ['Consulta CNPJ','https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp'],
+ ['Busca de advogados (CNA)','https://cna.oab.org.br/'],
+ ['CNJ','https://www.cnj.jus.br/'],
+ ['OAB','https://www.oab.org.br/']
+];
+function resumoDiaHtml(R){
+  var evs=(R.eventos||[]).filter(function(e){return (e.status||(e.concluido?'realizada':'pendente'))==='pendente'});
+  var p=R.parcelas||{};var dm=R.demandas||{};
+  var itens=[];
+  if(evs.length){
+    var pr=new Date(evs[0].inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    itens.push(['📅',evs.length+(evs.length>1?' compromissos hoje':' compromisso hoje'),pr+' · '+esc(evs[0].titulo),'verAgendaHoje()','']);
+  }
+  if(R.precisam)itens.push(['💬',R.precisam+(R.precisam>1?' conversas precisam':' conversa precisa')+' de você','encaminhadas pela Júria ou com ela pausada','verPrecisam()','']);
+  if(p.atrasadas)itens.push(['⚠️',p.atrasadas+(p.atrasadas>1?' parcelas atrasadas':' parcela atrasada'),brl(p.atrasado_valor||0)+' em atraso — dá pra cobrar pelo WhatsApp','verFinanceiro()',' alerta']);
+  else if(p.hoje)itens.push(['💰',p.hoje+(p.hoje>1?' parcelas vencem hoje':' parcela vence hoje'),brl(p.hoje_valor||0)+' previstos pra hoje','verFinanceiro()','']);
+  if(dm.vencidas)itens.push(['⏰',dm.vencidas+(dm.vencidas>1?' demandas vencidas':' demanda vencida'),(dm.hoje?'+ '+dm.hoje+' vencendo hoje · ':'')+'abra o quadro e resolva','verDemandas()',' alerta']);
+  else if(dm.hoje)itens.push(['✅',dm.hoje+(dm.hoje>1?' demandas pra hoje':' demanda pra hoje'),'no prazo — bora riscar da lista','verDemandas()','']);
+  if(!itens.length)return '<div class="dia-ok">✓ Tudo em dia — nenhum compromisso pendente, parcela atrasada ou demanda vencida pra hoje.</div>';
+  var h='<div class="diares">';
+  itens.forEach(function(i){h+='<div class="dia-i'+i[4]+'" onclick="'+i[3]+'"><span class="ic">'+i[0]+'</span><span style="min-width:0"><b>'+i[1]+'</b><small>'+i[2]+'</small></span></div>'});
+  return h+'</div>';
+}
 function renderPainel(dias){
   var el=document.getElementById('vw-painel');
   el.innerHTML=skl();
-  api('/api/crm/dashboard?dias='+dias).then(function(d){
+  Promise.all([api('/api/crm/dashboard?dias='+dias),api('/api/crm/resumo-dia').catch(function(){return null})]).then(function(rs){
+    var d=rs[0];var R=rs[1];
     var k=d.kpis,h='';
-    h+='<div class="row"><h2>Painel de controle</h2><select style="max-width:170px" onchange="renderPainel(this.value)">';
+    var nm=nomeCurto();
+    var dataLonga=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+    dataLonga=dataLonga.charAt(0).toUpperCase()+dataLonga.slice(1);
+    h+='<div class="row"><div><h2>'+saudacao()+(nm?', '+esc(nm):'')+' 👋</h2><div class="mini" style="margin-top:3px">'+dataLonga+'</div></div><select style="max-width:170px" onchange="renderPainel(this.value)">';
     [[7,'Últimos 7 dias'],[30,'Últimos 30 dias'],[90,'Últimos 90 dias']].forEach(function(o){
       h+='<option value="'+o[0]+'"'+(Number(dias)===o[0]?' selected':'')+'>'+o[1]+'</option>'});
     h+='</select></div>';
+    if(R)h+=resumoDiaHtml(R);
+    h+='<div class="ulinks"><span class="ult">Links úteis</span>'+ULINKS.map(function(l){
+      return '<a class="ul" href="'+l[1]+'" target="_blank" rel="noopener">'+l[0]+'</a>'}).join('')+'</div>';
     // lembretes de follow-up de hoje
     var hoje=new Date().toISOString().slice(0,10);
     var fups=(d.reunioes_semana||[]).filter(function(e){return e.tipo==='followup'&&String(e.inicio).slice(0,10)===hoje});
@@ -1317,18 +1385,49 @@ function renderLeads(){
        ETAPAS.map(function(e2){return '<option value="'+e2[0]+'"'+(LF.etapa===e2[0]?' selected':'')+'>'+e2[1]+'</option>'}).join('')+'</select>'+
      '<select style="max-width:150px" onchange="LF.origem=this.value;desenhaLeads()"><option value="">Toda origem</option>'+
        Object.keys(origens).map(function(o){return '<option'+(LF.origem===o?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>'+
+     '<button class="btn ghost sm" onclick="exportarLeads()" title="Baixa os leads (com os filtros atuais) em planilha CSV — abre no Excel">⬇ Exportar</button>'+
      '<button class="btn" onclick="modalNovoLead()">+ Novo</button></div></div>';
   h+='<div class="twrap"><table><thead><tr><th>Nome</th><th>Contato</th><th>Chegada</th><th>Origem</th><th>Área</th><th>Status</th><th>Atualizado</th></tr></thead><tbody id="leadsTb"></tbody></table></div>';
   el.innerHTML=h;
   desenhaLeads();
 }
-function desenhaLeads(){
-  var tb=document.getElementById('leadsTb');if(!tb)return;
+function filtrarLeads(){
   var q=(LF.q||'').toLowerCase();
-  var lista=LEADS.filter(function(l){var c=l.conversations||{};
+  return LEADS.filter(function(l){var c=l.conversations||{};
     if(LF.etapa&&(l.etapa||'novo')!==LF.etapa)return false;
     if(LF.origem&&(l.origem||'anúncio')!==LF.origem)return false;
     return !q||String(l.nome||'').toLowerCase().includes(q)||String(l.area_juridica||'').toLowerCase().includes(q)||String(c.contato||'').includes(q)});
+}
+function exportarLeads(){
+  var lista=filtrarLeads();
+  if(!lista.length){toast('Nada pra exportar com esses filtros.','erro');return}
+  var sep=';';
+  var cell=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""').replace(/\\r?\\n/g,' ')+'"'};
+  var linhas=[['Nome','Contato','Etapa','Origem','Área','Chegada','Última atualização','Resumo do caso','Observações'].map(cell).join(sep)];
+  lista.forEach(function(l){var c=l.conversations||{};
+    linhas.push([
+      l.nome||c.nome_contato||'',
+      c.contato||(l.dados&&l.dados.contato_manual)||'',
+      etLabel(l.etapa),
+      l.origem||'anúncio',
+      l.area_juridica||'',
+      l.created_at?new Date(l.created_at).toLocaleDateString('pt-BR'):'',
+      l.updated_at?new Date(l.updated_at).toLocaleDateString('pt-BR'):'',
+      l.resumo_caso||'',
+      l.notas||''
+    ].map(cell).join(sep));
+  });
+  var blob=new Blob(['\\uFEFF'+linhas.join('\\r\\n')],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='leads-'+hojeISOf()+'.csv';
+  document.body.appendChild(a);a.click();a.remove();
+  toast(lista.length+' lead(s) exportado(s) — abra no Excel ou Google Planilhas');
+}
+function desenhaLeads(){
+  var tb=document.getElementById('leadsTb');if(!tb)return;
+  var q=(LF.q||'').toLowerCase();
+  var lista=filtrarLeads();
   if(!lista.length){tb.innerHTML='<tr><td colspan="7">'+vz('Nenhum lead por aqui',q||LF.etapa||LF.origem?'Nada bate com esses filtros — limpe a busca ou troque a etapa.':'Os leads da Júria entram sozinhos; pra registrar um contato de indicação, use o botão + Novo.')+'</td></tr>';return}
   var h='';
   lista.forEach(function(l){var c=l.conversations||{};
@@ -1987,6 +2086,7 @@ function renderFinanceiro(){
     h+='<tr><td>'+rot+'</td><td style="font-weight:700">'+brl(p.valor)+'</td><td>'+venc+'</td>'+
       '<td><span class="stp '+st+'">'+(st==='pago'?'Pago':(st==='atrasado'?'Atrasado':'Pendente'))+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
+      (st!=='pago'&&p.lead_id?'<button class="btn ghost sm" title="Envia a cobrança pelo WhatsApp do escritório (mensagem editável)" onclick="modalCobrar(\\''+p.id+'\\')">💬 Cobrar</button> ':'')+
       (st==='pago'
         ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">↩ Reabrir</button>'
         :'<button class="btn sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">✓ Pago</button>')+
@@ -2016,6 +2116,31 @@ function carregarContratos(){
     });
     bx.innerHTML=h+'</tbody></table></div>';
   }).catch(function(){});
+}
+function modalCobrar(id){
+  var p=PARC.find(function(x){return x.id===id});if(!p)return;
+  var nome=String((p.leads&&p.leads.nome)||'').trim().split(/\\s+/)[0]||'';
+  var vc=String(p.vencimento).split('-');var venc=vc.length===3?vc[2]+'/'+vc[1]:p.vencimento;
+  var st=stParc(p);
+  var txt='Olá'+(nome?', '+nome:'')+'! Tudo bem? 😊\\n\\n'+
+    (st==='atrasado'
+      ?'Passando pra lembrar da parcela de '+brl(p.valor)+' que venceu em '+venc+'. Se o pagamento já foi feito, pode desconsiderar!'
+      :'Passando pra lembrar da parcela de '+brl(p.valor)+' que vence em '+venc+'.')+
+    '\\n\\nQualquer dúvida, ou pra combinar o pagamento, é só responder por aqui. 💛';
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>💬 Cobrar pelo WhatsApp</h3>'+
+   '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua — a Júria pausa 24h nessa conversa pra resposta ficar com vocês. Edite à vontade antes de enviar.</p>'+
+   '<label>Mensagem</label><textarea id="cb_tx" rows="7">'+esc(txt)+'</textarea>'+
+   '<div class="erroMsg" id="cb_err"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" id="cb_bt" onclick="enviarCobranca(\\''+p.id+'\\')">Enviar cobrança</button>');
+}
+function enviarCobranca(id){
+  var tx=((document.getElementById('cb_tx')||{}).value||'').trim();
+  var er=document.getElementById('cb_err');var bt=document.getElementById('cb_bt');
+  if(!tx){if(er)er.textContent='Escreva a mensagem.';return}
+  if(bt){bt.disabled=true;bt.textContent='Enviando…'}
+  api('/api/crm/parcelas/'+id+'/cobrar',{method:'POST',body:JSON.stringify({texto:tx})})
+    .then(function(){fecharModal();toast('Cobrança enviada no WhatsApp ✓')})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar cobrança'}if(er)er.textContent=e.message});
 }
 function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
 function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
@@ -2168,6 +2293,7 @@ function abrirEvento(id){
   (e.notas?'<p class="mini">'+esc(e.notas)+'</p>':'')+
   '<div class="duo">'+
   '<button class="btn ghost sm" onclick="modalEditarEvento(\\''+e.id+'\\')">Editar</button>'+
+  (s==='pendente'?'<button class="btn ghost sm" title="Empurra o compromisso em 24 horas" onclick="adiarEvento(\\''+e.id+'\\')">+1 dia</button>':'')+
   (s!=='realizada'?'<button class="btn sm" onclick="marcarEvento(\\''+e.id+'\\',\\'realizada\\')">Realizada</button>':'')+
   (e.tipo!=='followup'&&s!=='nao_compareceu'?'<button class="btn ghost sm" onclick="marcarEvento(\\''+e.id+'\\',\\'nao_compareceu\\')">Não compareceu</button>':'')+
   (s!=='pendente'?'<button class="btn ghost sm" onclick="marcarEvento(\\''+e.id+'\\',\\'pendente\\')">Reabrir</button>':'')+
@@ -2202,6 +2328,13 @@ function salvarEdicaoEvento(id){
 }
 function marcarEvento(id,s){
   api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({status:s,concluido:s==='realizada'})}).then(function(){fecharModal();renderAgenda()}).catch(function(e){toast(e.message,'erro')});
+}
+function adiarEvento(id){
+  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var novo=new Date(new Date(e.inicio).getTime()+86400000);
+  api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({inicio:novo.toISOString()})})
+    .then(function(){fecharModal();renderAgenda();toast('Adiado pra '+novo.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}))})
+    .catch(function(e2){toast(e2.message,'erro')});
 }
 function excluirEvento(id){
   if(!confirm('Excluir este compromisso?'))return;

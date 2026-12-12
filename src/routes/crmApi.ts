@@ -1136,6 +1136,55 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Cobrança pelo WhatsApp (parcela pendente/atrasada) ----------
+  // A mensagem (editável no CRM) sai pelo WhatsApp do escritório como envio
+  // MANUAL — a Júria pausa 24h na conversa pra resposta ficar com o escritório.
+  app.post('/api/crm/parcelas/:id/cobrar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    if (!texto) return reply.code(400).send({ error: 'escreva a mensagem de cobrança' });
+    if (texto.length > 2000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data: parc } = await db
+      .from('crm_parcelas')
+      .select('id, status, lead_id')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!parc) return reply.code(404).send({ error: 'parcela não encontrada' });
+    if (parc.status === 'pago') return reply.code(400).send({ error: 'esta parcela já está paga' });
+    if (!parc.lead_id) return reply.code(400).send({ error: 'parcela sem cliente vinculado' });
+    const { data: lead } = await db
+      .from('leads')
+      .select('conversation_id, conversations(contato)')
+      .eq('id', parc.lead_id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    const contato = (lead as any)?.conversations?.contato;
+    if (!lead?.conversation_id || !contato) {
+      return reply.code(400).send({ error: 'este cliente não tem conversa no WhatsApp' });
+    }
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+    }
+    try {
+      await sendText(tenant.evolution_instance, contato, texto, { manual: true });
+    } catch (err) {
+      logger.error({ err, parcela: id }, 'Falha ao enviar cobrança pelo CRM');
+      return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
+    }
+    await addMessage(lead.conversation_id, 'advogado', texto, 'crm');
+    await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', lead.conversation_id);
+    logger.info({ tenant: u.tenant_id, parcela: id }, 'Cobrança de parcela enviada pelo CRM');
+    return reply.send({ ok: true });
+  });
+
   // ---------- Eventos (agenda) ----------
   app.get('/api/crm/eventos', async (req, reply) => {
     const u = await auth(req, reply);
@@ -1462,6 +1511,89 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .upsert({ tenant_id: u.tenant_id, nome: nome.trim().toLowerCase() }, { onConflict: 'tenant_id,nome' });
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
+  });
+
+  // ---------- Resumo do dia (o Painel recebe o advogado com o que importa hoje) ----------
+  app.get('/api/crm/resumo-dia', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    try {
+      // Dia "de hoje" no fuso do escritório (Brasil/Nordeste), não no UTC do servidor
+      const hojeStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
+      const ini = new Date(`${hojeStr}T00:00:00-03:00`);
+      const fim = new Date(ini.getTime() + 86_400_000);
+      const em7 = new Date(ini.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+
+      const [eventosQ, parcelasQ, demandasQ] = await Promise.all([
+        db
+          .from('crm_eventos')
+          .select('id, titulo, inicio, tipo, local, status, concluido')
+          .eq('tenant_id', u.tenant_id)
+          .gte('inicio', ini.toISOString())
+          .lt('inicio', fim.toISOString())
+          .order('inicio')
+          .limit(30),
+        db
+          .from('crm_parcelas')
+          .select('valor, vencimento')
+          .eq('tenant_id', u.tenant_id)
+          .neq('status', 'pago')
+          .lte('vencimento', em7)
+          .limit(500),
+        db
+          .from('crm_demandas')
+          .select('prazo')
+          .eq('tenant_id', u.tenant_id)
+          .neq('status', 'concluida')
+          .not('prazo', 'is', null)
+          .lte('prazo', hojeStr)
+          .limit(500),
+      ]);
+
+      // Conversas que precisam do escritório (mesmo critério do filtro da aba Conversas)
+      let convQ = await db
+        .from('conversations')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', u.tenant_id)
+        .in('status', ['encaminhado', 'pausado'])
+        .not('espelho', 'is', true);
+      if (convQ.error) {
+        convQ = await db
+          .from('conversations')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', u.tenant_id)
+          .in('status', ['encaminhado', 'pausado']);
+      }
+
+      const parcelas = { atrasadas: 0, atrasado_valor: 0, hoje: 0, hoje_valor: 0, semana: 0 };
+      for (const p of parcelasQ.data ?? []) {
+        const venc = String((p as any).vencimento).slice(0, 10);
+        const v = Number((p as any).valor) || 0;
+        if (venc < hojeStr) {
+          parcelas.atrasadas++;
+          parcelas.atrasado_valor += v;
+        } else if (venc === hojeStr) {
+          parcelas.hoje++;
+          parcelas.hoje_valor += v;
+        } else parcelas.semana++;
+      }
+      const demandas = { vencidas: 0, hoje: 0 };
+      for (const d of demandasQ.data ?? []) {
+        const pr = String((d as any).prazo).slice(0, 10);
+        if (pr < hojeStr) demandas.vencidas++;
+        else demandas.hoje++;
+      }
+      return reply.send({
+        hoje: hojeStr,
+        eventos: eventosQ.data ?? [],
+        parcelas,
+        demandas,
+        precisam: convQ.count ?? 0,
+      });
+    } catch (err) {
+      logger.error({ err }, 'Erro no resumo do dia do CRM');
+      return reply.send({ eventos: [], parcelas: null, demandas: null, precisam: 0 });
+    }
   });
 
   // ---------- Dashboard ----------

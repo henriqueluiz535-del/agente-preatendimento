@@ -695,6 +695,8 @@ function dinheiro(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFr
 function api(path,opts){
   opts=opts||{};
   opts.headers=Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+tk()},opts.headers||{});
+  // POST/PATCH/DELETE sem corpo: manda {} — senão o servidor recusa (Bad Request)
+  if(opts.method&&opts.method!=='GET'&&!opts.body)opts.body='{}';
   return fetch(path,opts).then(function(r){
     if(r.status===401){sair();throw new Error('sessão expirada')}
     return r.text().then(function(t){var d;try{d=t?JSON.parse(t):{}}catch(e){d={}}

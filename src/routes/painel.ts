@@ -216,6 +216,8 @@ function papel(){return chave()?'dono':(localStorage.getItem(PAP)||'operador')}
 async function api(path,opts={}){
   const h={'Content-Type':'application/json',...(opts.headers||{})};
   if(chave())h['x-admin-key']=chave(); else if(tok())h['x-admin-token']=tok();
+  // POST/PATCH sem corpo: manda {} — senão o servidor recusa com Bad Request
+  if(opts.method&&opts.method!=='GET'&&!opts.body)opts.body='{}';
   const r=await fetch(path,{...opts,headers:h});
   if(r.status===401){sair();throw new Error('não autorizado')}
   const t=await r.text(); let d; try{d=t?JSON.parse(t):{}}catch{d=t}

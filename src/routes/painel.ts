@@ -867,14 +867,14 @@ function abrirEditar(inst){
 async function importarOutrosPainel(inst){
   if(!confirm('Importar as conversas antigas do WhatsApp deste escritório pra aba Outros do CRM?\\n\\nContatos que já são leads não são tocados. Pode rodar mais de uma vez sem duplicar.'))return;
   const b=document.getElementById('e_imp');
-  if(b){b.disabled=true;b.textContent='Importando… (pode levar 1-2 min)'}
+  if(b){b.disabled=true;b.textContent='Disparando importação…'}
   try{
-    const r=await api('/admin/tenants/'+inst+'/importar-outros',{method:'POST'});
+    await api('/admin/tenants/'+inst+'/importar-outros',{method:'POST'});
     if(b){b.disabled=false;b.textContent='📥 Importar conversas antigas (aba Outros do CRM)'}
-    alert('✅ Importação concluída!\\n\\nConversas novas na aba Outros: '+(r.conversasCriadas||0)+'\\nMensagens importadas: '+(r.mensagensImportadas||0)+'\\nJá existiam (não tocadas): '+(r.jaExistiam||0));
+    alert('✅ Importação começou!\\n\\nEla roda nos bastidores no servidor — em contas grandes leva alguns minutos.\\n\\nPra conferir: Ver CRM deste escritório → Conversas → aba "Do celular". Os contatos vão aparecendo lá.');
   }catch(e){
     if(b){b.disabled=false;b.textContent='📥 Importar conversas antigas (aba Outros do CRM)'}
-    alert('Não consegui importar: '+e.message);
+    alert('Não consegui disparar: '+e.message);
   }
 }
 async function salvarEdicao(inst){

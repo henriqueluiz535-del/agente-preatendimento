@@ -11,7 +11,7 @@ import {
   lancarVendaManual, lancarReuniaoManual, relatorioTenant, enviarPushAgencia,
 } from '../core/central.js';
 import { getVapid } from '../core/push.js';
-import { importarOutros } from '../core/importarOutros.js';
+import { importarOutros, importacaoEmAndamento } from '../core/importarOutros.js';
 import { db } from '../db/client.js';
 
 interface CriarTenantBody {
@@ -396,7 +396,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // Importação única dos chats antigos do WhatsApp pra aba "Outros" do CRM.
-  // Custo de IA zero — só Evolution + banco.
+  // Roda em SEGUNDO PLANO: contas grandes levam vários minutos e estouravam
+  // o timeout do proxy quando a resposta esperava tudo terminar (502).
   app.post('/admin/tenants/:instance/importar-outros', async (req, reply) => {
     const { instance } = req.params as { instance: string };
     const tenant = await getTenantByInstance(instance);
@@ -404,13 +405,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (tenant.modo_atendimento === 'somente_crm' || !tenant.evolution_instance) {
       return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
     }
-    try {
-      const r = await importarOutros(tenant);
-      return reply.send({ ok: true, ...r });
-    } catch (err: any) {
-      logger.error({ err, instance }, 'Falha na importação de conversas antigas');
-      return reply.code(502).send({ error: err?.message ?? 'falha na importação' });
+    if (importacaoEmAndamento(tenant.id)) {
+      return reply.code(409).send({ error: 'a importação deste escritório já está rodando — aguarde alguns minutos' });
     }
+    importarOutros(tenant)
+      .then((r) => logger.info({ instance, ...r }, 'Importação em segundo plano concluída'))
+      .catch((err) => logger.error({ err, instance }, 'Falha na importação de conversas antigas'));
+    return reply.send({ ok: true, background: true });
   });
 
   // ---------- Sugestões dos escritórios (caixa de feedback do CRM) ----------

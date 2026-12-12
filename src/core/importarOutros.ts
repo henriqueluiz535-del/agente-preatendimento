@@ -60,6 +60,12 @@ export interface ResultadoImportacao {
   chatsVistos: number;
 }
 
+// trava por tenant: nunca duas importações ao mesmo tempo (evita duplicatas)
+const rodandoAgora = new Set<string>();
+export function importacaoEmAndamento(tenantId: string): boolean {
+  return rodandoAgora.has(tenantId);
+}
+
 export async function importarOutros(tenant: Tenant): Promise<ResultadoImportacao> {
   const resultado: ResultadoImportacao = {
     conversasCriadas: 0,
@@ -68,6 +74,16 @@ export async function importarOutros(tenant: Tenant): Promise<ResultadoImportaca
     chatsVistos: 0,
   };
   if (!tenant.evolution_instance) return resultado;
+  if (rodandoAgora.has(tenant.id)) return resultado;
+  rodandoAgora.add(tenant.id);
+  try {
+    return await importarOutrosInterno(tenant, resultado);
+  } finally {
+    rodandoAgora.delete(tenant.id);
+  }
+}
+
+async function importarOutrosInterno(tenant: Tenant, resultado: ResultadoImportacao): Promise<ResultadoImportacao> {
 
   const chats = await findChats(tenant.evolution_instance);
   // A ordem da Evolution varia por versão — ordena pela última atividade
@@ -83,6 +99,7 @@ export async function importarOutros(tenant: Tenant): Promise<ResultadoImportaca
   const lista = chats.slice(0, MAX_CHATS * 2); // folga pra descartar grupos
   const numeroAdv = (tenant.whatsapp_advogado ?? '').replace(/\D/g, '');
 
+  logger.info({ tenant: tenant.id, chats: chats.length }, 'Importação: chats recebidos da Evolution');
   let processados = 0;
   for (const c of lista) {
     if (processados >= MAX_CHATS) break;
@@ -92,9 +109,18 @@ export async function importarOutros(tenant: Tenant): Promise<ResultadoImportaca
     if (numeroAdv && numero === numeroAdv) continue; // conversa consigo mesmo
     processados++;
     resultado.chatsVistos++;
+    if (processados % 25 === 0) {
+      logger.info({ tenant: tenant.id, processados, criadas: resultado.conversasCriadas }, 'Importação: progresso');
+    }
 
     // Já existe conversa (lead da Júria ou espelho)? Não mexe.
-    const existente = await getConversation(tenant.id, numero);
+    let existente;
+    try {
+      existente = await getConversation(tenant.id, numero);
+    } catch (err) {
+      logger.warn({ err, numero }, 'Importação: falha ao checar conversa — pulando este chat');
+      continue;
+    }
     if (existente) {
       resultado.jaExistiam++;
       continue;

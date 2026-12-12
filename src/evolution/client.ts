@@ -201,7 +201,7 @@ export async function connectionState(instanceName: string): Promise<any> {
 
 /** Lista os chats que a Evolution tem guardados pra instância (formato varia por versão). */
 export async function findChats(instanceName: string): Promise<any[]> {
-  const r = await evoFetch(`/chat/findChats/${instanceName}`, { method: 'POST', body: JSON.stringify({}) });
+  const r = await evoFetch(`/chat/findChats/${instanceName}`, { method: 'POST', body: JSON.stringify({}), signal: AbortSignal.timeout(60_000) });
   if (Array.isArray(r)) return r;
   if (Array.isArray(r?.records)) return r.records;
   if (Array.isArray(r?.chats)) return r.chats;
@@ -213,6 +213,7 @@ export async function findMessages(instanceName: string, remoteJid: string, limi
   const r = await evoFetch(`/chat/findMessages/${instanceName}`, {
     method: 'POST',
     body: JSON.stringify({ where: { key: { remoteJid } }, limit }),
+    signal: AbortSignal.timeout(30_000),
   });
   if (Array.isArray(r)) return r;
   if (Array.isArray(r?.messages?.records)) return r.messages.records;

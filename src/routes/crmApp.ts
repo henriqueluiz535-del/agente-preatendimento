@@ -326,6 +326,16 @@ body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 .witem .whora.nv{color:#00a884;font-weight:800}
 .wmeta2{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;align-self:flex-start;padding-top:3px}
 .wbadge{background:#00a884;color:#0b141a;border-radius:999px;min-width:19px;height:19px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.wpinbt{background:none;border:none;font-size:13px;cursor:pointer;padding:1px 2px;opacity:0;filter:grayscale(1) brightness(1.4);transition:opacity .12s ease}
+.witem:hover .wpinbt{opacity:.65}
+.wpinbt.on{opacity:1!important;filter:none}
+.wpinbt:hover{opacity:1}
+@media(hover:none){.wpinbt{opacity:.5}}
+.wpinico{font-size:11px;filter:grayscale(1) brightness(1.5)}
+.witem.fx{background:rgba(32,44,51,.55)}
+body.claro .witem.fx{background:#f7f5f0}
+body.claro .wpinico,body.claro .wpinbt{filter:grayscale(1) brightness(.8)}
+body.claro .wpinbt.on{filter:none}
 .wdia{align-self:center;background:#1f2c34;color:#8696a0;font-size:10.5px;font-weight:600;border-radius:7px;padding:4px 11px;margin:8px 0 4px;box-shadow:0 1px 1px rgba(0,0,0,.25)}
 .wam{position:relative}
 .wam.lead.ini{border-top-left-radius:0}
@@ -479,8 +489,13 @@ button:focus-visible{outline:2px solid rgba(232,184,75,.7);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='1.9.2';
+var VERSAO='1.9.3';
 var NOVIDADES=[
+ {v:'1.9.3',data:'12/12/2026',titulo:'Fixar conversas no topo',itens:[
+  '📌 Fixe até 3 conversas no topo da lista, igual ao WhatsApp — passe o mouse na conversa e clique no alfinete (no celular, ele fica sempre visível)',
+  'Vale também na aba Do celular, e cada pessoa da equipe fixa as suas',
+  'Pra desafixar, é só clicar no alfinete de novo'
+ ]},
  {v:'1.9.2',data:'10/12/2026',titulo:'Mídia nas mensagens rápidas + lista repaginada',itens:[
   '⚡ Mensagens rápidas agora aceitam imagem, vídeo, áudio e PDF — cadastre uma vez, envie com 2 cliques',
   'Lista de conversas no padrão WhatsApp: prévia da última mensagem ("Você: ✓✓ …"), hora em verde e bolinha com a contagem quando o lead está sem resposta',
@@ -1089,7 +1104,36 @@ function renderConversas(){
   el.innerHTML=h;
   desenhaListaConv();
   carregarPrevias();
+  carregarFixadas();
   checarStatusWhats();
+}
+var FIXADAS=[];
+function carregarFixadas(){
+  api('/api/crm/fixadas').then(function(d){
+    FIXADAS=(d&&d.fixadas)||[];
+    desenhaListaConv();
+  }).catch(function(){});
+}
+function ordenaFixadas(lista,cidDe){
+  var fixos=[],resto=[];
+  lista.forEach(function(x){(FIXADAS.indexOf(cidDe(x))>-1?fixos:resto).push(x)});
+  fixos.sort(function(a,b){return FIXADAS.indexOf(cidDe(a))-FIXADAS.indexOf(cidDe(b))});
+  return fixos.concat(resto);
+}
+function pinBt(cid){
+  var fix=FIXADAS.indexOf(cid)>-1;
+  return '<button class="wpinbt'+(fix?' on':'')+'" title="'+(fix?'Desafixar':'Fixar no topo (máx. 3)')+'" onclick="event.stopPropagation();togglePin(\\''+cid+'\\')">📌</button>';
+}
+function togglePin(cid){
+  if(FIXADAS.indexOf(cid)>-1){
+    api('/api/crm/fixadas/'+cid,{method:'DELETE'})
+      .then(function(){FIXADAS=FIXADAS.filter(function(x){return x!==cid});desenhaListaConv()})
+      .catch(function(e){alert(e.message)});
+  }else{
+    api('/api/crm/fixadas/'+cid,{method:'POST'})
+      .then(function(){FIXADAS.push(cid);desenhaListaConv()})
+      .catch(function(e){alert(e.message)});
+  }
 }
 var WSTAT={t:0,v:null};
 function checarStatusWhats(){
@@ -1116,18 +1160,21 @@ function desenhaListaConv(){
     return true;
   });
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nenhuma conversa aqui.</div>';return}
+  lista=ordenaFixadas(lista,function(l){return l.conversation_id});
   box.innerHTML=lista.map(function(l){
     var c=l.conversations||{};
     var nome=l.nome||c.nome_contato||'(sem nome)';
     var p=PREVIAS[l.conversation_id];
+    var fix=FIXADAS.indexOf(l.conversation_id)>-1;
     var previa=p?previaTexto(p):(l.resumo_caso||l.area_juridica||c.contato||'');
     var hora=p?horaCurta(p.em):horaCurta(l.updated_at);
     var novas=p?(p.novas||0):0;
-    return '<div class="witem" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
+    return '<div class="witem'+(fix?' fx':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
       '<div class="wava" id="wav-'+l.id+'">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+previa+'</small></div>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
       '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+hora+'</span>'+
-      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+'</div>'+
+      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+
+      pinBt(l.conversation_id)+'</div>'+
     '</div>'}).join('');
   lista.forEach(function(l){pintarFotoLead(l.id,'wav-'+l.id)});
 }
@@ -1164,16 +1211,19 @@ function desenhaListaOutros(){
     return !q||String(c.nome_contato||'').toLowerCase().includes(q)||String(c.contato||'').includes(q);
   });
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nada por aqui ainda. Conversas do dia a dia do WhatsApp (que a Júria não atende) vão aparecendo nesta aba.</div>';return}
+  lista=ordenaFixadas(lista,function(c){return c.id});
   box.innerHTML=lista.map(function(c){
     var nome=c.nome_contato||c.contato||'(sem nome)';
     var p=PREVIAS[c.id];
+    var fix=FIXADAS.indexOf(c.id)>-1;
     var previa=p?previaTexto(p):esc(c.contato||'');
     var novas=p?(p.novas||0):0;
-    return '<div class="witem" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
+    return '<div class="witem'+(fix?' fx':'')+'" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
       '<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+previa+'</small></div>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
       '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+horaCurta(p?p.em:c.updated_at)+'</span>'+
-      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+'</div>'+
+      (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+
+      pinBt(c.id)+'</div>'+
     '</div>'}).join('');
 }
 var OUTRO_ATUAL=null;

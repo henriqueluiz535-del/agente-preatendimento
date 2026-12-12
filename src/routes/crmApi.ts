@@ -501,6 +501,50 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, registro });
   });
 
+  // ---------- Conversas fixadas no topo (máx. 3, por usuário) ----------
+  app.get('/api/crm/fixadas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_fixadas')
+      .select('conversation_id, created_at')
+      .eq('user_id', u.id)
+      .order('created_at');
+    if (error) return reply.send({ fixadas: [], pendenteMigracao: true });
+    return reply.send({ fixadas: (data ?? []).map((f: any) => f.conversation_id) });
+  });
+
+  app.post('/api/crm/fixadas/:cid', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { cid } = req.params as { cid: string };
+    const { data: conv } = await db
+      .from('conversations')
+      .select('id')
+      .eq('id', cid)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    const { count } = await db
+      .from('crm_fixadas')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', u.id);
+    if ((count ?? 0) >= 3) {
+      return reply.code(400).send({ error: 'máximo de 3 conversas fixadas — desafixe uma primeiro' });
+    }
+    const { error } = await db.from('crm_fixadas').upsert({ user_id: u.id, conversation_id: cid });
+    if (error) return reply.code(400).send({ error: 'rode a migração v1.9.3 no Supabase pra ativar o fixar' });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/fixadas/:cid', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { cid } = req.params as { cid: string };
+    await db.from('crm_fixadas').delete().eq('user_id', u.id).eq('conversation_id', cid);
+    return reply.send({ ok: true });
+  });
+
   // ---------- Prévia da lista de conversas (última mensagem + não lidas) ----------
   app.get('/api/crm/conversas-previa', async (req, reply) => {
     const u = await auth(req, reply);

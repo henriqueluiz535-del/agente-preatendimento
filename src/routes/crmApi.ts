@@ -1629,6 +1629,117 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Casos: a pasta viva do cliente fechado ----------
+  // Lista: leads fechados + contrato + saúde das parcelas + meta do caso.
+  app.get('/api/crm/casos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    try {
+      const [leadsQ, fechQ, parcQ, casosQ] = await Promise.all([
+        db
+          .from('leads')
+          .select('id, nome, area_juridica, origem, created_at, updated_at, conversation_id, conversations(contato, nome_contato)')
+          .eq('tenant_id', u.tenant_id)
+          .eq('etapa', 'fechado')
+          .order('updated_at', { ascending: false })
+          .limit(300),
+        db.from('crm_fechamentos').select('lead_id, honorario_inicial, inicial_recebido, honorario_final_estimado, parcelas, origem, created_at').eq('tenant_id', u.tenant_id).order('created_at', { ascending: false }),
+        db.from('crm_parcelas').select('lead_id, valor, vencimento, status').eq('tenant_id', u.tenant_id).limit(2000),
+        db.from('crm_casos').select('lead_id, status, numero_processo').eq('tenant_id', u.tenant_id),
+      ]);
+      const hojeStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
+      const fechPorLead = new Map<string, any>();
+      for (const f of fechQ.data ?? []) if (!fechPorLead.has((f as any).lead_id)) fechPorLead.set((f as any).lead_id, f);
+      const parcPorLead = new Map<string, { pagas: number; pendentes: number; atrasadas: number }>();
+      for (const p of parcQ.data ?? []) {
+        const k = (p as any).lead_id;
+        if (!k) continue;
+        if (!parcPorLead.has(k)) parcPorLead.set(k, { pagas: 0, pendentes: 0, atrasadas: 0 });
+        const resumo = parcPorLead.get(k)!;
+        if ((p as any).status === 'pago') resumo.pagas++;
+        else if (String((p as any).vencimento).slice(0, 10) < hojeStr) resumo.atrasadas++;
+        else resumo.pendentes++;
+      }
+      const casoPorLead = new Map<string, any>();
+      for (const c of casosQ.data ?? []) casoPorLead.set((c as any).lead_id, c);
+      const casos = (leadsQ.data ?? []).map((l: any) => ({
+        lead: l,
+        fechamento: fechPorLead.get(l.id) ?? null,
+        parcelas: parcPorLead.get(l.id) ?? { pagas: 0, pendentes: 0, atrasadas: 0 },
+        caso: casoPorLead.get(l.id) ?? null,
+      }));
+      return reply.send({ casos, metaDisponivel: !casosQ.error });
+    } catch (err) {
+      logger.error({ err }, 'Erro ao listar casos');
+      return reply.code(500).send({ error: 'erro interno' });
+    }
+  });
+
+  // Dossiê completo de um caso (a pasta aberta)
+  app.get('/api/crm/casos/:leadId', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { leadId } = req.params as { leadId: string };
+    const { data: lead } = await db
+      .from('leads')
+      .select('id, nome, area_juridica, origem, resumo_caso, notas, etapa, created_at, conversation_id, conversations(contato, nome_contato)')
+      .eq('id', leadId)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!lead) return reply.code(404).send({ error: 'caso não encontrado' });
+    const [fechQ, parcQ, evQ, demQ, casoQ] = await Promise.all([
+      db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(5),
+      db.from('crm_parcelas').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('vencimento').limit(100),
+      db.from('crm_eventos').select('id, titulo, inicio, tipo, local, status, concluido, notas').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('inicio', { ascending: false }).limit(50),
+      db.from('crm_demandas').select('id, titulo, status, prazo, responsavel').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(50),
+      db.from('crm_casos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).maybeSingle(),
+    ]);
+    // Documentos do caso: anexos que circularam na conversa do WhatsApp
+    const documentos: { path: string; em: string; de: string }[] = [];
+    if ((lead as any).conversation_id) {
+      const { data: msgs } = await db
+        .from('messages')
+        .select('content, created_at, role')
+        .eq('conversation_id', (lead as any).conversation_id)
+        .like('content', '%[arquivo:%')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      for (const m of msgs ?? []) {
+        const match = String((m as any).content ?? '').match(/\[arquivo:([^\]]+)\]/);
+        if (match) documentos.push({ path: match[1], em: (m as any).created_at, de: (m as any).role });
+      }
+    }
+    return reply.send({
+      lead,
+      fechamentos: fechQ.data ?? [],
+      parcelas: parcQ.data ?? [],
+      eventos: evQ.data ?? [],
+      demandas: demQ.data ?? [],
+      caso: casoQ.data ?? null,
+      metaDisponivel: !casoQ.error,
+      documentos,
+    });
+  });
+
+  // Meta do caso: status, número do processo e notas (upsert por lead)
+  app.patch('/api/crm/casos/:leadId', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { leadId } = req.params as { leadId: string };
+    if (!(await leadDoTenant(u, leadId))) return reply.code(404).send({ error: 'caso não encontrado' });
+    const b = (req.body ?? {}) as any;
+    const registro: Record<string, unknown> = { tenant_id: u.tenant_id, lead_id: leadId, updated_at: new Date().toISOString() };
+    if (b.status !== undefined) {
+      if (!['ativo', 'concluido', 'arquivado'].includes(b.status)) return reply.code(400).send({ error: 'status inválido' });
+      registro.status = b.status;
+    }
+    if (b.numero_processo !== undefined) registro.numero_processo = String(b.numero_processo).trim().slice(0, 40) || null;
+    if (b.notas !== undefined) registro.notas = String(b.notas).slice(0, 4000) || null;
+    const { error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' });
+    if (error) return reply.code(400).send({ error: 'rode a migração v2.5 (casos) no Supabase pra ativar a pasta do caso' });
+    return reply.send({ ok: true });
+  });
+
   // ---------- Resumo do dia (o Painel recebe o advogado com o que importa hoje) ----------
   app.get('/api/crm/resumo-dia', async (req, reply) => {
     const u = await auth(req, reply);

@@ -138,6 +138,7 @@ h2{font-weight:700;font-size:21px;margin:0;letter-spacing:-.3px}
 .kpi .l{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.9px}
 .kpi .n.din{font-size:20px;letter-spacing:-.2px}
 .g2{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin-top:12px}
+.g2>*{min-width:0}
 @media(max-width:900px){.g2{grid-template-columns:1fr}}
 .card{background:var(--sup2);border:1px solid var(--linha);border-radius:var(--r3);padding:16px 18px}
 .card h3{margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:.1px}
@@ -573,6 +574,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <button class="mi on" data-v="painel" onclick="irPara('painel')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Painel de controle</button>
     <button class="mi" data-v="funil" onclick="irPara('funil')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg>Funil</button>
     <button class="mi" data-v="leads" onclick="irPara('leads')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Leads</button>
+    <button class="mi" data-v="casos" onclick="irPara('casos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>Casos</button>
     <button class="mi" data-v="conversas" onclick="irPara('conversas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>Conversas</button>
     <button class="mi" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Agenda</button>
     <button class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Demandas</button>
@@ -585,6 +587,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div id="vw-painel"></div>
     <div id="vw-funil" class="hidden"></div>
     <div id="vw-leads" class="hidden"></div>
+    <div id="vw-casos" class="hidden"></div>
     <div id="vw-conversas" class="hidden"></div>
     <div id="vw-agenda" class="hidden"></div>
     <div id="vw-demandas" class="hidden"></div>
@@ -601,8 +604,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.4.0';
+var VERSAO='2.5.0';
 var NOVIDADES=[
+ {v:'2.5.0',data:'12/12/2026',titulo:'Aba Casos — a pasta viva do cliente',itens:[
+  'Todo cliente fechado agora tem uma pasta: contrato e parcelas (com cobrança por WhatsApp), compromissos, demandas, documentos da conversa e anotações da equipe — tudo num lugar só',
+  'Status do caso (Ativo, Concluído, Arquivado) pra enxergar a carteira de clientes de uma vez',
+  'Campo pro número do processo (CNJ) na pasta — em breve o sistema vai avisar sozinho quando o processo se movimentar',
+  'Atalhos na pasta: abrir a conversa do WhatsApp, criar grupo do caso, agendar e criar demanda já vinculada'
+ ]},
  {v:'2.4.0',data:'12/12/2026',titulo:'Equipe conectada: menções @ e aba Suporte',itens:[
   'Mencione um colega nos comentários com @nome (ex.: "@ana olha esse caso") — ele recebe o aviso no sininho novo, no topo da tela, e vai direto pro lead ou demanda',
   'Nova aba Suporte: canal direto com a equipe HENRIQUECER dentro do CRM — dúvidas, ajustes e pedidos sem sair do sistema',
@@ -943,10 +952,12 @@ function enviarComentario(alvo,id){
 }
 function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
-  ['painel','funil','leads','conversas','agenda','demandas','financeiro','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  ['painel','funil','leads','casos','conversas','agenda','demandas','financeiro','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  if(v!=='casos')CASO=null;
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
   if(v==='leads')carregarLeads().then(renderLeads);
+  if(v==='casos')carregarLeads().then(renderCasos);
   if(v==='conversas')carregarLeads().then(renderConversas);
   if(v==='agenda')renderAgenda();
   if(v==='demandas')carregarDemandas();
@@ -1150,6 +1161,7 @@ var TOUR_PASSOS=[
  {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
+ {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Dá até pra guardar o número do processo — em breve com aviso automático de movimentação.'},
  {el:'aside .mi[data-v="agenda"]',t:'Agenda',p:'Reuniões e follow-ups com cores: dourado é pendente, verde realizada, vermelho não compareceu. Dá pra adiar com o botão "+1 dia" e agendar direto do cabeçalho de qualquer conversa.'},
  {el:'aside .mi[data-v="financeiro"]',t:'Financeiro',p:'Parcelas dos honorários com status pago, pendente e atrasado — e o botão 💬 Cobrar envia a cobrança educada pelo WhatsApp com um clique. Os contratos fechados ficam listados aqui também.'},
  {el:'aside .mi[data-v="suporte"]',t:'Suporte HENRIQUECER',p:'Canal direto com a equipe que cuida do seu sistema, sem sair do CRM. E nos comentários, mencione um colega com @nome — o sininho no topo avisa quem foi citado.'},
@@ -1544,6 +1556,155 @@ function desenhaLeads(){
   tb.innerHTML=h;
 }
 
+// =============== CASOS (a pasta viva do cliente fechado) ===============
+var CASOS=[];var CASO=null;var CASO_META=true;
+var ST_CASO={ativo:['Ativo','reuniao'],concluido:['Concluído','fechado'],arquivado:['Arquivado','']};
+function renderCasos(){
+  CASO=null;
+  var el=document.getElementById('vw-casos');
+  el.innerHTML='<div class="row"><h2>Casos</h2></div>'+skl();
+  api('/api/crm/casos').then(function(d){
+    CASOS=(d&&d.casos)||[];CASO_META=!!(d&&d.metaDisponivel);
+    desenhaCasos();
+  }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function desenhaCasos(){
+  var el=document.getElementById('vw-casos');if(!el)return;
+  var h='<div class="row"><h2>Casos</h2><span class="chip">'+CASOS.length+' caso(s)</span></div>';
+  h+='<p class="mini" style="margin:0 0 14px">A pasta viva de cada cliente fechado: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Fechou no funil, a pasta nasce sozinha aqui.</p>';
+  if(!CASOS.length){h+=vz('Nenhum caso ainda','Quando um lead virar Venda fechada no funil, a pasta dele aparece aqui automaticamente.');el.innerHTML=h;return}
+  h+='<div class="twrap"><table><thead><tr><th>Cliente</th><th>Área</th><th>Contrato</th><th>Parcelas</th><th>Status do caso</th><th>Fechado em</th></tr></thead><tbody>';
+  CASOS.forEach(function(x){
+    var l=x.lead;var f=x.fechamento;var p=x.parcelas||{};
+    var st=(x.caso&&x.caso.status)||'ativo';var r=ST_CASO[st]||ST_CASO.ativo;
+    var chips='';
+    if(p.atrasadas)chips+='<span class="stp atrasado">'+p.atrasadas+' atrasada(s)</span> ';
+    if(p.pendentes)chips+='<span class="stp pendente">'+p.pendentes+' a vencer</span> ';
+    if(p.pagas)chips+='<span class="stp pago">'+p.pagas+' paga(s)</span>';
+    h+='<tr onclick="abrirCaso(\\''+l.id+'\\')"><td><b>'+esc(l.nome||'(sem nome)')+'</b>'+((x.caso&&x.caso.numero_processo)?'<div class="mini">⚖️ '+esc(x.caso.numero_processo)+'</div>':'')+'</td>'+
+      '<td>'+esc(l.area_juridica||'—')+'</td>'+
+      '<td style="font-weight:700">'+(f?dinheiro(f.honorario_inicial):'—')+'</td>'+
+      '<td>'+(chips||'<span class="mini">—</span>')+'</td>'+
+      '<td><span class="st '+r[1]+'">'+r[0]+'</span></td>'+
+      '<td class="mini">'+(f&&f.created_at?new Date(f.created_at).toLocaleDateString('pt-BR'):new Date(l.updated_at).toLocaleDateString('pt-BR'))+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div>';
+}
+function abrirCaso(id){
+  var el=document.getElementById('vw-casos');
+  el.innerHTML='<div class="row"><h2>Abrindo a pasta…</h2></div>'+skl();
+  api('/api/crm/casos/'+id).then(function(d){CASO=d;CASO_META=!!d.metaDisponivel;desenhaCaso()})
+    .catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function desenhaCaso(){
+  var el=document.getElementById('vw-casos');if(!el||!CASO)return;
+  var d=CASO;var l=d.lead;var c=l.conversations||{};
+  var meta=d.caso||{};var st=meta.status||'ativo';
+  // pro Cobrar/Pago funcionarem dentro da pasta
+  PARC=(d.parcelas||[]).map(function(p){return Object.assign({},p,{leads:{nome:l.nome}})});
+  var h='<div class="row"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+
+    '<button class="btn ghost sm" onclick="renderCasos()">← Casos</button>'+
+    '<div><h2 style="font-size:19px">'+esc(l.nome||'(sem nome)')+'</h2>'+
+    '<div class="mini">'+esc(l.area_juridica||'área não informada')+(c.contato?' · '+esc(c.contato):'')+' · origem: '+esc(l.origem||'—')+'</div></div></div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+    (CASO_META?'<select style="max-width:150px" onchange="mudarStatusCaso(this.value)">'+
+      Object.keys(ST_CASO).map(function(k){return '<option value="'+k+'"'+(st===k?' selected':'')+'>'+ST_CASO[k][0]+'</option>'}).join('')+'</select>':'')+
+    (l.conversation_id?'<button class="btn ghost sm" onclick="verConversaDoCaso(\\''+l.id+'\\')">💬 Conversa</button>':'')+
+    (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
+    '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">📅 Agendar</button>'+
+    '<button class="btn sm" onclick="modalNovaDemanda(\\''+l.id+'\\')">+ Demanda</button></div></div>';
+  if(l.resumo_caso)h+='<div class="pop" style="margin-top:0">'+esc(l.resumo_caso)+'</div>';
+  h+='<div class="g2" style="margin-top:10px">';
+  // ---- coluna 1: financeiro do caso ----
+  h+='<div><div class="card"><h3>💰 Financeiro do caso</h3>';
+  var f=(d.fechamentos||[])[0];
+  if(f){
+    h+='<div class="hono" style="margin-bottom:10px">'+
+      '<div class="h gold"><div class="v">'+dinheiro(f.honorario_inicial)+'</div><div class="t">Honorário inicial</div></div>'+
+      '<div class="h green"><div class="v">'+dinheiro(f.inicial_recebido)+'</div><div class="t">Já recebido</div></div>'+
+      '<div class="h"><div class="v">'+(f.honorario_final_estimado?dinheiro(f.honorario_final_estimado):'—')+'</div><div class="t">Final (estimativa)</div></div></div>';
+    if(f.parcelas)h+='<div class="mini" style="margin:-4px 0 8px">Combinado: '+esc(f.parcelas)+'</div>';
+  }else h+='<div class="mini" style="margin-bottom:8px">Sem contrato registrado — mova o lead pra Venda fechada no funil pra registrar.</div>';
+  if((d.parcelas||[]).length){
+    h+='<div style="overflow-x:auto;margin:0 -6px"><table style="min-width:340px"><thead><tr><th>Parcela</th><th>Venc.</th><th>Status</th><th></th></tr></thead><tbody>';
+    d.parcelas.forEach(function(p){
+      var stp=stParc(p);
+      var vc=String(p.vencimento).split('-');var venc=vc.length===3?vc[2]+'/'+vc[1]:p.vencimento;
+      h+='<tr style="cursor:default"><td>'+brl(p.valor)+(p.descricao?'<div class="mini">'+esc(p.descricao)+'</div>':'')+'</td><td class="mini">'+venc+'</td>'+
+        '<td><span class="stp '+stp+'">'+(stp==='pago'?'Paga':stp==='atrasado'?'Atrasada':'Pendente')+'</span></td>'+
+        '<td style="white-space:nowrap;text-align:right">'+
+        (stp!=='pago'?'<button class="btn ghost sm" onclick="modalCobrar(\\''+p.id+'\\')">💬</button> <button class="btn sm" onclick="mudarParcelaCaso(\\''+p.id+'\\',\\'pago\\')">✓</button>':'')+
+        '</td></tr>';
+    });
+    h+='</tbody></table></div>';
+  }else h+='<div class="mini">Nenhuma parcela cadastrada ainda.</div>';
+  h+='<button class="btn ghost sm" style="margin-top:10px" onclick="modalParcela(\\''+l.id+'\\')">+ Nova parcela</button></div>';
+  // documentos
+  h+='<div class="card" style="margin-top:12px"><h3>📎 Documentos do caso <small>· arquivos da conversa no WhatsApp</small></h3>';
+  if((d.documentos||[]).length){
+    d.documentos.forEach(function(doc){
+      var nome=String(doc.path).split('/').pop();
+      h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha);font-size:12.5px">'+
+        '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(nome)+'</span>'+
+        '<span class="mini" style="white-space:nowrap">'+new Date(doc.em).toLocaleDateString('pt-BR')+'</span>'+
+        '<button class="btn ghost sm" onclick="baixarAnexo(\\''+esc(doc.path)+'\\')">⬇ Baixar</button></div>';
+    });
+  }else h+='<div class="mini">Nenhum arquivo ainda — tudo que o cliente mandar na conversa (PDF, foto de documento…) aparece aqui.</div>';
+  h+='</div></div>';
+  // ---- coluna 2: processo + agenda + demandas ----
+  h+='<div><div class="card"><h3>⚖️ Processo</h3>';
+  if(CASO_META){
+    h+='<label>Número do processo (CNJ)</label><div class="duo"><input id="cs_proc" placeholder="0000000-00.0000.0.00.0000" value="'+esc(meta.numero_processo||'')+'"/>'+
+      '<button class="btn sm" onclick="salvarProcessoCaso()">Salvar</button></div>'+
+      '<div class="mini" style="margin-top:8px">🔭 Em breve: com o número salvo, o sistema avisa sozinho quando o processo se movimentar (consulta pública do CNJ, sem custo).</div>';
+  }else h+='<div class="mini">Peça pra HENRIQUECER ativar a pasta completa (migração v2.5) pra guardar o número do processo e o status do caso.</div>';
+  h+='</div>';
+  h+='<div class="card" style="margin-top:12px"><h3>📅 Compromissos</h3>';
+  if((d.eventos||[]).length){
+    d.eventos.slice(0,8).forEach(function(e){
+      var dt=new Date(e.inicio);var s=e.status||(e.concluido?'realizada':'pendente');
+      h+='<div class="meet"><div class="dt"><b>'+dt.getDate()+'</b><small>'+dt.toLocaleDateString('pt-BR',{month:'short'})+'</small></div>'+
+        '<div style="min-width:0"><b>'+esc(e.titulo)+'</b><div class="mini">'+dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+esc(e.local||'')+' · '+(s==='realizada'?'✓ realizada':s==='nao_compareceu'?'não compareceu':'pendente')+'</div></div></div>';
+    });
+  }else h+='<div class="mini">Nenhum compromisso com este cliente ainda.</div>';
+  h+='</div>';
+  h+='<div class="card" style="margin-top:12px"><h3>✅ Demandas do caso</h3>';
+  if((d.demandas||[]).length){
+    d.demandas.forEach(function(dm){
+      var pi=przInfo(dm);
+      h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha);font-size:12.5px;cursor:pointer" onclick="DEM_ABRIR=\\''+dm.id+'\\';irPara(\\'demandas\\')">'+
+        '<span style="flex:1;min-width:0">'+(dm.status==='concluida'?'<s style="opacity:.6">':'')+esc(dm.titulo)+(dm.status==='concluida'?'</s>':'')+
+        (dm.responsavel?' <span class="resp" style="margin:0">'+esc(dm.responsavel)+'</span>':'')+'</span>'+
+        (pi?'<span class="prz'+pi.cls+'" style="margin:0">'+esc(pi.txt)+'</span>':'')+'</div>';
+    });
+  }else h+='<div class="mini">Nenhuma demanda vinculada — crie com o botão + Demanda aí em cima.</div>';
+  h+='</div></div></div>';
+  // ---- anotações ----
+  h+='<div class="card" style="margin-top:12px">'+cmtHtml('lead',l.id)+'</div>';
+  el.innerHTML=h;
+  carregarComentarios('lead',l.id);
+}
+function mudarStatusCaso(st){
+  if(!CASO)return;
+  api('/api/crm/casos/'+CASO.lead.id,{method:'PATCH',body:JSON.stringify({status:st})})
+    .then(function(){toast('Caso marcado como '+(ST_CASO[st]||['?'])[0].toLowerCase())})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function salvarProcessoCaso(){
+  if(!CASO)return;
+  var n=((document.getElementById('cs_proc')||{}).value||'').trim();
+  api('/api/crm/casos/'+CASO.lead.id,{method:'PATCH',body:JSON.stringify({numero_processo:n})})
+    .then(function(){toast(n?'Número do processo salvo':'Número removido')})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function mudarParcelaCaso(id,st){
+  api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
+    .then(function(){if(CASO)abrirCaso(CASO.lead.id)})
+    .catch(function(e){toast(e.message,'erro')});
+}
+var CHAT_ABRIR=null;
+function verConversaDoCaso(id){CHAT_ABRIR=id;WCV.filtro='todas';irPara('conversas')}
+
 // =============== CONVERSAS (estilo WhatsApp Web) ===============
 var WCV={filtro:'todas',busca:''};
 var FOTOS={};
@@ -1579,6 +1740,8 @@ function renderConversas(){
   carregarPrevias();
   carregarFixadas();
   checarStatusWhats();
+  // veio da pasta do caso? abre direto a conversa do cliente
+  if(CHAT_ABRIR){var caAbrir=CHAT_ABRIR;CHAT_ABRIR=null;abrirChat(caAbrir)}
 }
 var FIXADAS=[];
 function carregarFixadas(){
@@ -2248,10 +2411,10 @@ function enviarCobranca(id){
 }
 function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
 function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
-function modalParcela(){
+function modalParcela(leadId){
   var ops='<option value="">(sem vínculo com cliente)</option>';
   LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
-    if(l.nome)ops+='<option value="'+l.id+'">'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
+    if(l.nome)ops+='<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
   });
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Nova parcela</h3>'+
    '<label>Cliente</label><select id="pc_lead">'+ops+'</select>'+
@@ -2271,7 +2434,8 @@ function salvarParcela(){
     repetir:parseInt(document.getElementById('pc_rep').value||'1',10)};
   if(!b.valor||b.valor<=0){er.textContent='Informe o valor.';return}
   if(!b.vencimento){er.textContent='Informe o vencimento.';return}
-  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(){fecharModal();carregarFinanceiro();toast('Parcelas criadas')})
+  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(){fecharModal();toast('Parcelas criadas');
+    if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
    .catch(function(e){er.textContent=e.message});
 }
 
@@ -2385,7 +2549,8 @@ function salvarEvento(){
   var body={tipo:document.getElementById('a_tipo').value,titulo:tit,lead_id:document.getElementById('a_lead').value||null,
     inicio:new Date(data+'T'+hora).toISOString(),local:document.getElementById('a_loc').value,notas:document.getElementById('a_notas').value};
   api('/api/crm/eventos',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){fecharModal();renderAgenda();toast('Compromisso salvo')})
+    .then(function(){fecharModal();toast('Compromisso salvo');
+      if(CASO)abrirCaso(CASO.lead.id);else renderAgenda()})
     .catch(function(e){document.getElementById('a_erro').textContent='Erro: '+e.message});
 }
 function abrirEvento(id){
@@ -2539,9 +2704,9 @@ function soltarDemanda(ev,colEl){
     .then(function(){d.status=st;renderDemandas()})
     .catch(function(e){toast(e.message,'erro')});
 }
-function modalNovaDemanda(){
+function modalNovaDemanda(leadId){
   var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
-    return '<option value="'+l.id+'">'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
+    return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Nova demanda</h3>'+
   '<label>O que precisa ser feito? *</label><input id="d_tit" placeholder="Ex: protocolar petição do João"/>'+
   '<label>Detalhes (opcional)</label><textarea id="d_desc" rows="2"></textarea>'+
@@ -2560,7 +2725,8 @@ function salvarNovaDemanda(){
     lead_id:document.getElementById('d_lead').value||null};
   if(!body.titulo){document.getElementById('d_erro').textContent='Descreva a demanda.';return}
   api('/api/crm/demandas',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){fecharModal();carregarDemandas();toast('Demanda criada')})
+    .then(function(){fecharModal();toast('Demanda criada');
+      if(CASO)abrirCaso(CASO.lead.id);else carregarDemandas()})
     .catch(function(e){document.getElementById('d_erro').textContent='Erro: '+e.message});
 }
 function abrirDemanda(id){

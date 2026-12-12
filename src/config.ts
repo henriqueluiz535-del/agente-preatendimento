@@ -47,4 +47,14 @@ export const config = {
   },
 
   publicUrl: sanitize(process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+
+  // Radar de processos (API pública do DataJud/CNJ). A chave é PÚBLICA,
+  // publicada pelo CNJ na wiki oficial (datajud-wiki.cnj.jus.br) e pode ser
+  // trocada por eles — por isso dá pra sobrescrever por env sem redeploy.
+  datajud: {
+    apiKey: optional(
+      'DATAJUD_API_KEY',
+      'TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw==',
+    ),
+  },
 };

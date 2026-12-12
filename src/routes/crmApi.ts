@@ -7,6 +7,7 @@ import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } 
 import { ensureLead, addMessage } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
+import { verificarCaso } from '../core/radarProcessos.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
 
 // Etapas válidas do funil
@@ -1687,12 +1688,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('tenant_id', u.tenant_id)
       .maybeSingle();
     if (!lead) return reply.code(404).send({ error: 'caso não encontrado' });
-    const [fechQ, parcQ, evQ, demQ, casoQ] = await Promise.all([
+    const [fechQ, parcQ, evQ, demQ, casoQ, movsQ] = await Promise.all([
       db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(5),
       db.from('crm_parcelas').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('vencimento').limit(100),
       db.from('crm_eventos').select('id, titulo, inicio, tipo, local, status, concluido, notas').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('inicio', { ascending: false }).limit(50),
       db.from('crm_demandas').select('id, titulo, status, prazo, responsavel').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(50),
       db.from('crm_casos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).maybeSingle(),
+      db.from('crm_processo_movs').select('data, nome, complemento').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('data', { ascending: false }).limit(15),
     ]);
     // Documentos do caso: anexos que circularam na conversa do WhatsApp
     const documentos: { path: string; em: string; de: string }[] = [];
@@ -1717,8 +1719,76 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       demandas: demQ.data ?? [],
       caso: casoQ.data ?? null,
       metaDisponivel: !casoQ.error,
+      movimentos: movsQ.data ?? [],
       documentos,
     });
+  });
+
+  // ---------- Novo caso manual (cliente antigo entra direto como caso) ----------
+  app.post('/api/crm/casos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const nome = String(b.nome ?? '').trim();
+    if (!nome) return reply.code(400).send({ error: 'informe o nome do cliente' });
+    const { data: lead, error: eLead } = await db
+      .from('leads')
+      .insert({
+        tenant_id: u.tenant_id,
+        nome,
+        area_juridica: String(b.area_juridica ?? '').trim() || null,
+        origem: String(b.origem ?? '').trim() || 'indicação',
+        etapa: 'fechado',
+        qualificado: true,
+        dados: b.contato ? { contato_manual: String(b.contato).trim() } : {},
+      })
+      .select('id')
+      .single();
+    if (eLead) return reply.code(500).send({ error: eLead.message });
+    const honorario = Number(b.honorario_inicial ?? 0) || 0;
+    const recebido = Number(b.inicial_recebido ?? 0) || 0;
+    if (honorario > 0 || recebido > 0) {
+      await db.from('crm_fechamentos').insert({
+        tenant_id: u.tenant_id,
+        lead_id: lead.id,
+        honorario_inicial: honorario,
+        inicial_recebido: recebido,
+        parcelas: String(b.parcelas ?? '').slice(0, 200),
+        honorario_final_estimado: Number(b.honorario_final_estimado ?? 0) || 0,
+        origem: String(b.origem ?? '').trim() || 'indicação',
+      });
+    }
+    const numero = String(b.numero_processo ?? '').trim().slice(0, 40);
+    if (numero) {
+      await db
+        .from('crm_casos')
+        .upsert({ tenant_id: u.tenant_id, lead_id: lead.id, numero_processo: numero }, { onConflict: 'lead_id' });
+    }
+    logger.info({ tenant: u.tenant_id, lead: lead.id }, 'Caso manual cadastrado pelo CRM');
+    return reply.send({ ok: true, lead_id: lead.id });
+  });
+
+  // ---------- Radar DataJud: verificar um caso agora (clique do advogado) ----------
+  app.post('/api/crm/casos/:leadId/radar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { leadId } = req.params as { leadId: string };
+    if (!(await leadDoTenant(u, leadId))) return reply.code(404).send({ error: 'caso não encontrado' });
+    const { data: caso } = await db
+      .from('crm_casos')
+      .select('tenant_id, lead_id, numero_processo')
+      .eq('lead_id', leadId)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!caso?.numero_processo) return reply.code(400).send({ error: 'salve o número do processo primeiro' });
+    const r = await verificarCaso(caso as any);
+    const msgs: Record<string, string> = {
+      ok: 'consulta feita',
+      nao_encontrado: 'processo não encontrado na base pública do CNJ (pode levar um tempo até aparecer, ou estar em segredo de justiça)',
+      numero_invalido: 'número inválido ou tribunal ainda não suportado — confira o número CNJ',
+      erro: 'a base do CNJ não respondeu agora — tenta de novo em instantes',
+    };
+    return reply.send({ ok: r.status === 'ok', status: r.status, novas: r.novas, msg: msgs[r.status] ?? r.status });
   });
 
   // Meta do caso: status, número do processo e notas (upsert por lead)
@@ -1733,9 +1803,32 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       if (!['ativo', 'concluido', 'arquivado'].includes(b.status)) return reply.code(400).send({ error: 'status inválido' });
       registro.status = b.status;
     }
-    if (b.numero_processo !== undefined) registro.numero_processo = String(b.numero_processo).trim().slice(0, 40) || null;
+    if (b.numero_processo !== undefined) {
+      const novo = String(b.numero_processo).trim().slice(0, 40) || null;
+      registro.numero_processo = novo;
+      // número trocou? zera o radar — as movimentações antigas eram de outro processo
+      const { data: atual } = await db
+        .from('crm_casos')
+        .select('numero_processo')
+        .eq('lead_id', leadId)
+        .eq('tenant_id', u.tenant_id)
+        .maybeSingle();
+      if ((atual?.numero_processo ?? null) !== novo) {
+        await db.from('crm_processo_movs').delete().eq('lead_id', leadId).eq('tenant_id', u.tenant_id);
+        registro.radar_status = null;
+        registro.radar_checado_em = null;
+        registro.radar_detalhe = null;
+      }
+    }
     if (b.notas !== undefined) registro.notas = String(b.notas).slice(0, 4000) || null;
-    const { error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' });
+    let { error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' });
+    if (error && 'radar_status' in registro) {
+      // migração do radar (v2.6) ainda não rodou — salva sem os campos do radar
+      delete registro.radar_status;
+      delete registro.radar_checado_em;
+      delete registro.radar_detalhe;
+      ({ error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' }));
+    }
     if (error) return reply.code(400).send({ error: 'rode a migração v2.5 (casos) no Supabase pra ativar a pasta do caso' });
     return reply.send({ ok: true });
   });
@@ -1827,22 +1920,43 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/dashboard', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const { dias } = req.query as { dias?: string };
-    const nDias = Math.min(Math.max(Number(dias) || 7, 1), 90);
-    const de = new Date(Date.now() - nDias * 86400_000);
-    const deISO = de.toISOString();
+    const { dias, de: deQ, ate: ateQ } = req.query as { dias?: string; de?: string; ate?: string };
+    const reData = /^\d{4}-\d{2}-\d{2}$/;
+    const custom = !!(deQ && ateQ && reData.test(deQ) && reData.test(ateQ) && deQ <= ateQ);
+    let nDias: number;
+    let de: Date;
+    let fim: Date;
     const agora = new Date();
+    if (custom) {
+      de = new Date(`${deQ}T00:00:00-03:00`);
+      fim = new Date(`${ateQ}T23:59:59-03:00`);
+      nDias = Math.min(Math.round((fim.getTime() - de.getTime()) / 86400_000) + 1, 366);
+    } else {
+      nDias = Math.min(Math.max(Number(dias) || 7, 1), 90);
+      de = new Date(Date.now() - nDias * 86400_000);
+      fim = agora;
+    }
+    const deISO = de.toISOString();
+    const fimISO = fim.toISOString();
+    // chaves (YYYY-MM-DD) dos dias da série
+    const chaves: string[] = [];
+    if (custom) {
+      for (let k = 0; k < nDias; k++) chaves.push(new Date(de.getTime() + k * 86400_000 + 12 * 3600_000).toISOString().slice(0, 10));
+    } else {
+      for (let i = nDias - 1; i >= 0; i--) chaves.push(new Date(agora.getTime() - i * 86400_000).toISOString().slice(0, 10));
+    }
 
     try {
       const [leadsQ, eventosQ, fechQ, conversasQ] = await Promise.all([
-        db.from('leads').select('id, etapa, created_at, origem').eq('tenant_id', u.tenant_id).gte('created_at', deISO),
+        db.from('leads').select('id, etapa, created_at, origem').eq('tenant_id', u.tenant_id).gte('created_at', deISO).lte('created_at', fimISO),
         db.from('crm_eventos').select('*, leads(nome)').eq('tenant_id', u.tenant_id),
-        db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).gte('created_at', deISO),
+        db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).gte('created_at', deISO).lte('created_at', fimISO),
         db
           .from('conversations')
           .select('created_at, ultimo_contato_lead')
           .eq('tenant_id', u.tenant_id)
-          .gte('created_at', deISO),
+          .gte('created_at', deISO)
+          .lte('created_at', fimISO),
       ]);
       const leads = leadsQ.data ?? [];
       const eventos = eventosQ.data ?? [];
@@ -1850,13 +1964,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const conversas = conversasQ.data ?? [];
 
       // Série de leads por dia
-      const serie: { dia: string; total: number }[] = [];
-      for (let i = nDias - 1; i >= 0; i--) {
-        const d = new Date(agora.getTime() - i * 86400_000);
-        const chave = d.toISOString().slice(0, 10);
-        const total = leads.filter((l: any) => (l.created_at ?? '').slice(0, 10) === chave).length;
-        serie.push({ dia: chave, total });
-      }
+      const serie: { dia: string; total: number }[] = chaves.map((chave) => ({
+        dia: chave,
+        total: leads.filter((l: any) => (l.created_at ?? '').slice(0, 10) === chave).length,
+      }));
 
       // Status efetivo de um evento (compatível com registros antigos sem coluna status)
       const statusEv = (e: any): string => e.status ?? (e.concluido ? 'realizada' : 'pendente');
@@ -1873,7 +1984,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       ).length;
       const reuniaoRealizada = (e: any): boolean =>
         statusEv(e) !== 'nao_compareceu' && (e.concluido || statusEv(e) === 'realizada' || new Date(e.inicio) < agora);
-      const reunioesRealizadas = soReunioes.filter((e: any) => reuniaoRealizada(e) && new Date(e.inicio) >= de).length;
+      const reunioesRealizadas = soReunioes.filter(
+        (e: any) => reuniaoRealizada(e) && new Date(e.inicio) >= de && new Date(e.inicio) <= fim,
+      ).length;
 
       // Tempo médio de triagem (1º ao último contato do lead)
       const duracoes = conversas
@@ -1884,22 +1997,16 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         : 0;
 
       // Séries diárias: vendas (R$ de honorários iniciais fechados) e reuniões realizadas
-      const serieVendas: { dia: string; total: number }[] = [];
-      const serieReunioes: { dia: string; total: number }[] = [];
-      for (let i = nDias - 1; i >= 0; i--) {
-        const d = new Date(agora.getTime() - i * 86400_000);
-        const chave = d.toISOString().slice(0, 10);
-        serieVendas.push({
-          dia: chave,
-          total: fech
-            .filter((f: any) => (f.created_at ?? '').slice(0, 10) === chave)
-            .reduce((acc: number, f: any) => acc + Number(f.honorario_inicial ?? 0), 0),
-        });
-        serieReunioes.push({
-          dia: chave,
-          total: soReunioes.filter((e: any) => reuniaoRealizada(e) && (e.inicio ?? '').slice(0, 10) === chave).length,
-        });
-      }
+      const serieVendas: { dia: string; total: number }[] = chaves.map((chave) => ({
+        dia: chave,
+        total: fech
+          .filter((f: any) => (f.created_at ?? '').slice(0, 10) === chave)
+          .reduce((acc: number, f: any) => acc + Number(f.honorario_inicial ?? 0), 0),
+      }));
+      const serieReunioes: { dia: string; total: number }[] = chaves.map((chave) => ({
+        dia: chave,
+        total: soReunioes.filter((e: any) => reuniaoRealizada(e) && (e.inicio ?? '').slice(0, 10) === chave).length,
+      }));
 
       // Honorários
       const soma = (campo: string) => fech.reduce((acc: number, f: any) => acc + Number(f[campo] ?? 0), 0);

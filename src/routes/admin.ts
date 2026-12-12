@@ -12,6 +12,7 @@ import {
 } from '../core/central.js';
 import { getVapid } from '../core/push.js';
 import { importarOutros, importacaoEmAndamento } from '../core/importarOutros.js';
+import { rodarRadar } from '../core/radarProcessos.js';
 import { db } from '../db/client.js';
 
 interface CriarTenantBody {
@@ -464,6 +465,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const { error } = await db.from('crm_sugestoes').update(patch).eq('id', id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
+  });
+
+  // ---------- Radar DataJud: disparo manual (teste/diagnóstico) ----------
+  app.post('/admin/radar/rodar', async (_req, reply) => {
+    rodarRadar()
+      .then((r) => logger.info(r, 'Radar manual concluído'))
+      .catch((err) => logger.error({ err }, 'Radar manual falhou'));
+    return reply.send({ ok: true, background: true });
   });
 
   // ---------- Suporte: canal direto com os escritórios (aba Suporte do CRM) ----------

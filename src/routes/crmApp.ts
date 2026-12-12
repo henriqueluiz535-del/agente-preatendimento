@@ -606,8 +606,16 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.5.2';
+var VERSAO='2.6.0';
 var NOVIDADES=[
+ {v:'2.6.0',data:'12/12/2026',titulo:'⚖️ Radar de processos — o CRM avisa quando o processo anda',itens:[
+  'Salve o número CNJ na pasta do caso e pronto: o sistema consulta a base pública do CNJ (DataJud) 2x por dia e manda notificação quando houver movimentação nova',
+  'As últimas movimentações ficam visíveis na própria pasta, com classe, órgão julgador e tribunal — e tem botão "Verificar agora" pra consultar na hora',
+  'Novo caso manual: cadastre um cliente antigo direto na aba Casos (nome, WhatsApp, área, nº do processo e honorários), sem passar pelo funil',
+  'Painel com período personalizado: além de 7/30/90 dias, escolha qualquer intervalo de datas',
+  'A caixa de Sugestões mudou pra dentro da aba Suporte — tudo que é conversa com a HENRIQUECER agora mora num lugar só',
+  'Transparência: o radar usa consulta pública (fonte: DataJud/CNJ), pode ter atraso de dias e não substitui a intimação oficial'
+ ]},
  {v:'2.5.2',data:'12/12/2026',titulo:'Painel com "Sua semana" e números clicáveis',itens:[
   'Novo bloco "Sua semana" no Painel: leads, reuniões realizadas e honorários fechados dos últimos 7 dias, comparados com a semana anterior (↑↓)',
   'Os números do Painel agora são clicáveis — cada indicador abre direto a tela certa (leads, agenda, casos, funil)',
@@ -1030,10 +1038,29 @@ function abrirAviso(tipo,id){
     DEM_ABRIR=id;irPara('demandas');
   }
 }
-// ---------- aba Suporte (canal direto com a HENRIQUECER) ----------
+// ---------- aba Suporte (canal direto com a HENRIQUECER + sugestões) ----------
+var SUP={aba:'chat'};
 function renderSuporte(){
   var el=document.getElementById('vw-suporte');
-  el.innerHTML='<div class="row"><h2>Suporte HENRIQUECER</h2></div>'+
+  var cab='<div class="row"><h2>Suporte HENRIQUECER</h2><div class="vsw">'+
+    '<button class="'+(SUP.aba==='chat'?'on':'')+'" onclick="SUP.aba=\\'chat\\';renderSuporte()">Chat</button>'+
+    '<button class="'+(SUP.aba==='sug'?'on':'')+'" onclick="SUP.aba=\\'sug\\';renderSuporte()">Sugestões</button></div></div>';
+  if(SUP.aba==='sug'){
+    var h=cab+'<div class="card" style="max-width:640px"><h3>Compartilhe sua sugestão</h3>'+
+      '<p class="mini" style="margin:0 0 4px">Conte o que ajudaria no dia a dia do escritório — a equipe HENRIQUECER lê todas e você acompanha o status aqui.</p>'+
+      '<label>Tipo</label><select id="sgTipo">'+
+        '<option value="crm">Melhoria no CRM</option><option value="juria">Júria / atendimento</option>'+
+        '<option value="nova_funcao">Função nova</option><option value="outro" selected>Outro</option></select>'+
+      '<label>Sua sugestão</label><textarea id="sgTexto" rows="4" placeholder="Ex.: seria ótimo poder marcar uma demanda como urgente…"></textarea>'+
+      '<div class="mini" style="margin-top:4px">Mínimo de 10 caracteres.</div>'+
+      '<div class="erroMsg" id="sgErr"></div>'+
+      '<button class="btn" id="sgBt" style="margin-top:10px" onclick="enviarSugestao()">Enviar sugestão</button></div>'+
+      '<div id="sgLista" style="margin-top:16px;max-width:640px"><div class="mini">Carregando suas sugestões…</div></div>';
+    el.innerHTML=h;
+    carregarSugestoes();
+    return;
+  }
+  el.innerHTML=cab+
    '<p class="mini" style="margin:0 0 12px">Canal direto com a equipe que cuida do seu sistema — dúvidas, ajustes e pedidos, sem sair do CRM. Quando responderem, a bolinha acende aqui na aba.</p>'+
    '<div class="card" style="max-width:680px;display:flex;flex-direction:column;height:58vh;min-height:360px;padding:0;overflow:hidden">'+
    '<div id="supMsgs" style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px"><div class="mini">Carregando…</div></div>'+
@@ -1070,25 +1097,8 @@ function renderNovidades(){
   atualizarNovDot();
   var el=document.getElementById('vw-novidades');
   var h='<div class="row"><h2>Novidades</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
-    '<div class="vsw"><button class="'+(NV.aba==='nov'?'on':'')+'" onclick="NV.aba=\\'nov\\';renderNovidades()">Novidades</button>'+
-    '<button class="'+(NV.aba==='sug'?'on':'')+'" onclick="NV.aba=\\'sug\\';renderNovidades()">Sugerir</button></div>'+
     '<button class="btn ghost sm" onclick="iniciarTour()">Rever o tour</button><span class="chip">v'+VERSAO+'</span></div></div>';
-  if(NV.aba==='sug'){
-    h+='<div class="card" style="max-width:640px"><h3>Compartilhe sua sugestão</h3>'+
-      '<p class="mini" style="margin:0 0 4px">Conte o que ajudaria no dia a dia do escritório — a equipe HENRIQUECER lê todas e você acompanha o status aqui.</p>'+
-      '<label>Tipo</label><select id="sgTipo">'+
-        '<option value="crm">Melhoria no CRM</option><option value="juria">Júria / atendimento</option>'+
-        '<option value="nova_funcao">Função nova</option><option value="outro" selected>Outro</option></select>'+
-      '<label>Sua sugestão</label><textarea id="sgTexto" rows="4" placeholder="Ex.: seria ótimo poder exportar os leads pra uma planilha…"></textarea>'+
-      '<div class="mini" style="margin-top:4px">Mínimo de 10 caracteres.</div>'+
-      '<div class="erroMsg" id="sgErr"></div>'+
-      '<button class="btn" id="sgBt" style="margin-top:10px" onclick="enviarSugestao()">Enviar sugestão</button></div>';
-    h+='<div id="sgLista" style="margin-top:16px;max-width:640px"><div class="mini">Carregando suas sugestões…</div></div>';
-    el.innerHTML=h;
-    carregarSugestoes();
-    return;
-  }
-  h+='<p class="mini" style="margin:0 0 14px">Tudo o que o seu CRM ganhou de novo, atualização por atualização.</p>';
+  h+='<p class="mini" style="margin:0 0 14px">Tudo o que o seu CRM ganhou de novo, atualização por atualização. Pra sugerir melhorias, use a aba Suporte → Sugestões.</p>';
   NOVIDADES.forEach(function(n){
     h+='<div class="card" style="margin-bottom:12px"><h3>v'+n.v+' — '+esc(n.titulo)+' <small>· '+n.data+'</small></h3><ul class="novlist">';
     n.itens.forEach(function(i){h+='<li>'+esc(i)+'</li>'});
@@ -1175,10 +1185,10 @@ var TOUR_PASSOS=[
  {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
- {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Dá até pra guardar o número do processo — em breve com aviso automático de movimentação.'},
+ {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. E com o número do processo salvo, o radar avisa quando ele se movimentar (consulta pública do CNJ). ⚖️'},
  {el:'aside .mi[data-v="agenda"]',t:'Agenda',p:'Reuniões e follow-ups com cores: dourado é pendente, verde realizada, vermelho não compareceu. Dá pra adiar com o botão "+1 dia" e agendar direto do cabeçalho de qualquer conversa.'},
  {el:'aside .mi[data-v="financeiro"]',t:'Financeiro',p:'Parcelas dos honorários com status pago, pendente e atrasado — e o botão 💬 Cobrar envia a cobrança educada pelo WhatsApp com um clique. Os contratos fechados ficam listados aqui também.'},
- {el:'aside .mi[data-v="suporte"]',t:'Suporte HENRIQUECER',p:'Canal direto com a equipe que cuida do seu sistema, sem sair do CRM. E nos comentários, mencione um colega com @nome — o sininho no topo avisa quem foi citado.'},
+ {el:'aside .mi[data-v="suporte"]',t:'Suporte HENRIQUECER',p:'Canal direto com a equipe que cuida do seu sistema — chat e caixa de sugestões num lugar só. E nos comentários, mencione um colega com @nome: o sininho no topo avisa quem foi citado.'},
  {t:'É isso! 💛',p:'Tudo o que mudou fica registrado na aba Novidades — e este tour pode ser revisto por lá quando quiser.'}
 ];
 function iniciarTour(){
@@ -1300,11 +1310,21 @@ function resumoDiaHtml(R){
   itens.forEach(function(i){h+='<div class="dia-i'+i[4]+'" onclick="'+i[3]+'"><span class="ic">'+i[0]+'</span><span style="min-width:0"><b>'+i[1]+'</b><small>'+i[2]+'</small></span></div>'});
   return h+'</div>';
 }
+var PR={de:'',ate:''};
+function aplicarPeriodo(){
+  var de=((document.getElementById('pDe')||{}).value)||'';
+  var ate=((document.getElementById('pAte')||{}).value)||'';
+  if(!de||!ate){toast('Escolha as duas datas.','erro');return}
+  if(de>ate){var t=de;de=ate;ate=t}
+  PR.de=de;PR.ate=ate;
+  renderPainel('pers');
+}
 function renderPainel(dias){
   var el=document.getElementById('vw-painel');
   el.innerHTML=skl();
+  var qs=(dias==='pers'&&PR.de&&PR.ate)?('de='+PR.de+'&ate='+PR.ate):('dias='+(dias==='pers'?30:dias));
   Promise.all([
-    api('/api/crm/dashboard?dias='+dias),
+    api('/api/crm/dashboard?'+qs),
     api('/api/crm/resumo-dia').catch(function(){return null}),
     api('/api/crm/dashboard?dias=14').catch(function(){return null})
   ]).then(function(rs){
@@ -1313,10 +1333,17 @@ function renderPainel(dias){
     var nm=nomeCurto();
     var dataLonga=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
     dataLonga=dataLonga.charAt(0).toUpperCase()+dataLonga.slice(1);
-    h+='<div class="row"><div><h2>'+saudacao()+(nm?', '+esc(nm):'')+' 👋</h2><div class="mini" style="margin-top:3px">'+dataLonga+'</div></div><select style="max-width:170px" onchange="renderPainel(this.value)">';
+    h+='<div class="row"><div><h2>'+saudacao()+(nm?', '+esc(nm):'')+' 👋</h2><div class="mini" style="margin-top:3px">'+dataLonga+'</div></div>'+
+       '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap"><select style="max-width:180px" onchange="renderPainel(this.value)">';
     [[7,'Últimos 7 dias'],[30,'Últimos 30 dias'],[90,'Últimos 90 dias']].forEach(function(o){
-      h+='<option value="'+o[0]+'"'+(Number(dias)===o[0]?' selected':'')+'>'+o[1]+'</option>'});
-    h+='</select></div>';
+      h+='<option value="'+o[0]+'"'+(String(dias)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'});
+    h+='<option value="pers"'+(dias==='pers'?' selected':'')+'>Período personalizado…</option></select>';
+    if(dias==='pers'){
+      h+='<input type="date" id="pDe" style="max-width:148px" value="'+PR.de+'"/><span class="mini">até</span>'+
+         '<input type="date" id="pAte" style="max-width:148px" value="'+PR.ate+'"/>'+
+         '<button class="btn sm" onclick="aplicarPeriodo()">Aplicar</button>';
+    }
+    h+='</div></div>';
     if(R)h+=resumoDiaHtml(R);
     h+='<div class="ulinks"><span class="ult">Links úteis</span>'+ULINKS.map(function(l){
       return '<a class="ul" href="'+l[1]+'" target="_blank" rel="noopener">'+l[0]+'</a>'}).join('')+'</div>';
@@ -1617,9 +1644,10 @@ function renderCasos(){
 }
 function desenhaCasos(){
   var el=document.getElementById('vw-casos');if(!el)return;
-  var h='<div class="row"><h2>Casos</h2><span class="chip">'+CASOS.length+' caso(s)</span></div>';
-  h+='<p class="mini" style="margin:0 0 14px">A pasta viva de cada cliente fechado: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Fechou no funil, a pasta nasce sozinha aqui.</p>';
-  if(!CASOS.length){h+=vz('Nenhum caso ainda','Quando um lead virar Venda fechada no funil, a pasta dele aparece aqui automaticamente.');el.innerHTML=h;return}
+  var h='<div class="row"><h2>Casos</h2><div style="display:flex;gap:8px;align-items:center"><span class="chip">'+CASOS.length+' caso(s)</span>'+
+    '<button class="btn" onclick="modalNovoCaso()">+ Novo caso</button></div></div>';
+  h+='<p class="mini" style="margin:0 0 14px">A pasta viva de cada cliente fechado: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Fechou no funil, a pasta nasce sozinha — e cliente antigo entra pelo + Novo caso.</p>';
+  if(!CASOS.length){h+=vz('Nenhum caso ainda','Quando um lead virar Venda fechada no funil, a pasta dele aparece aqui — ou cadastre um cliente antigo no + Novo caso.');el.innerHTML=h;return}
   h+='<div class="twrap"><table><thead><tr><th>Cliente</th><th>Área</th><th>Contrato</th><th>Parcelas</th><th>Status do caso</th><th>Fechado em</th></tr></thead><tbody>';
   CASOS.forEach(function(x){
     var l=x.lead;var f=x.fechamento;var p=x.parcelas||{};
@@ -1699,11 +1727,35 @@ function desenhaCaso(){
   }else h+='<div class="mini">Nenhum arquivo ainda — tudo que o cliente mandar na conversa (PDF, foto de documento…) aparece aqui.</div>';
   h+='</div></div>';
   // ---- coluna 2: processo + agenda + demandas ----
-  h+='<div><div class="card"><h3>⚖️ Processo</h3>';
+  h+='<div><div class="card"><h3>⚖️ Processo &amp; radar</h3>';
   if(CASO_META){
     h+='<label>Número do processo (CNJ)</label><div class="duo"><input id="cs_proc" placeholder="0000000-00.0000.0.00.0000" value="'+esc(meta.numero_processo||'')+'"/>'+
-      '<button class="btn sm" onclick="salvarProcessoCaso()">Salvar</button></div>'+
-      '<div class="mini" style="margin-top:8px">🔭 Em breve: com o número salvo, o sistema avisa sozinho quando o processo se movimentar (consulta pública do CNJ, sem custo).</div>';
+      '<button class="btn sm" onclick="salvarProcessoCaso()">Salvar</button></div>';
+    if(meta.numero_processo){
+      var RST={ok:['Radar ativo — processo encontrado','var(--ok)'],
+        nao_encontrado:['Ainda não encontrado na base pública','var(--dourado)'],
+        numero_invalido:['Número inválido ou tribunal não suportado','var(--erro)'],
+        erro:['Base do CNJ não respondeu na última tentativa','var(--erro)']};
+      var rs=meta.radar_status?RST[meta.radar_status]:null;
+      h+='<div style="display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap">'+
+        (rs?'<span class="mini"><b style="color:'+rs[1]+'">● '+rs[0]+'</b>'+(meta.radar_checado_em?' · verificado '+horaCurta(meta.radar_checado_em):'')+'</span>'
+           :'<span class="mini">O radar verifica 2x por dia, sozinho.</span>')+
+        '<button class="btn ghost sm" id="rdBt" onclick="verificarRadar()">🔄 Verificar agora</button></div>';
+      if(meta.radar_detalhe)h+='<div class="mini" style="margin-top:5px">'+esc(meta.radar_detalhe)+'</div>';
+      var movs=d.movimentos||[];
+      if(movs.length){
+        h+='<div style="margin-top:12px"><div class="mini" style="font-weight:800;letter-spacing:1.2px;text-transform:uppercase;font-size:9.5px;margin-bottom:3px">Últimas movimentações</div>';
+        movs.slice(0,6).forEach(function(m){
+          h+='<div style="display:flex;gap:9px;padding:6px 0;border-bottom:1px solid var(--linha);font-size:12px;align-items:baseline">'+
+            '<span class="mini" style="white-space:nowrap;font-variant-numeric:tabular-nums">'+new Date(m.data).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})+'</span>'+
+            '<span style="min-width:0">'+esc(m.nome)+(m.complemento?' <span class="mini">('+esc(m.complemento)+')</span>':'')+'</span></div>';
+        });
+        h+='</div>';
+      }
+      h+='<div class="mini" style="margin-top:9px;opacity:.75">Consulta pública · Fonte: DataJud/CNJ · pode haver atraso de dias em relação ao tribunal · não substitui a intimação oficial</div>';
+    }else{
+      h+='<div class="mini" style="margin-top:8px">Cole e salve o número: o radar passa a vigiar o processo e te avisa quando ele andar (notificação no celular). Consulta pública do CNJ, sem custo.</div>';
+    }
   }else h+='<div class="mini">Peça pra HENRIQUECER ativar a pasta completa (migração v2.5) pra guardar o número do processo e o status do caso.</div>';
   h+='</div>';
   h+='<div class="card" style="margin-top:12px"><h3>📅 Compromissos</h3>';
@@ -1741,8 +1793,19 @@ function salvarProcessoCaso(){
   if(!CASO)return;
   var n=((document.getElementById('cs_proc')||{}).value||'').trim();
   api('/api/crm/casos/'+CASO.lead.id,{method:'PATCH',body:JSON.stringify({numero_processo:n})})
-    .then(function(){toast(n?'Número do processo salvo':'Número removido')})
+    .then(function(){toast(n?'Número salvo — radar de olho no processo ⚖️':'Número removido');abrirCaso(CASO.lead.id)})
     .catch(function(e){toast(e.message,'erro')});
+}
+function verificarRadar(){
+  if(!CASO)return;
+  var bt=document.getElementById('rdBt');
+  if(bt){bt.disabled=true;bt.textContent='Consultando o CNJ…'}
+  api('/api/crm/casos/'+CASO.lead.id+'/radar',{method:'POST'})
+    .then(function(d){
+      toast(d.novas?('⚖️ '+d.novas+' movimentação(ões) nova(s)!'):('Consulta feita — '+(d.msg||'sem novidade')),d.ok?undefined:'erro');
+      abrirCaso(CASO.lead.id);
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='🔄 Verificar agora'}toast(e.message,'erro')});
 }
 function mudarParcelaCaso(id,st){
   api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
@@ -1751,6 +1814,37 @@ function mudarParcelaCaso(id,st){
 }
 var CHAT_ABRIR=null;
 function verConversaDoCaso(id){CHAT_ABRIR=id;WCV.filtro='todas';irPara('conversas')}
+function modalNovoCaso(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Novo caso</h3>'+
+   '<p class="mini">Pra cliente que fechou fora do funil (cliente antigo, indicação direta…). Ele entra direto na aba Casos, com pasta própria.</p>'+
+   '<label>Nome do cliente *</label><input id="nc_nome" placeholder="Maria da Silva"/>'+
+   '<div class="duo"><div><label>WhatsApp (opcional)</label><input id="nc_ctt" placeholder="82999998888"/></div>'+
+   '<div><label>Área</label><input id="nc_area" placeholder="previdenciário"/></div></div>'+
+   '<label>Número do processo (CNJ, opcional — liga o radar ⚖️)</label><input id="nc_proc" placeholder="0000000-00.0000.0.00.0000"/>'+
+   '<div class="duo"><div><label>Honorário contratado (R$)</label><input id="nc_hon" type="number" placeholder="3000"/></div>'+
+   '<div><label>Já recebido (R$)</label><input id="nc_rec" type="number" placeholder="1000"/></div></div>'+
+   '<label>Origem</label><select id="nc_orig">'+ORIGENS.map(function(o){return '<option>'+esc(o)+'</option>'}).join('')+'</select>'+
+   '<div class="erroMsg" id="nc_err"></div>'+
+   '<button class="btn" style="width:100%;margin-top:12px" id="nc_bt" onclick="salvarNovoCaso()">Criar caso</button>');
+  var s=document.getElementById('nc_orig');if(s)s.value='indicação';
+}
+function salvarNovoCaso(){
+  var nome=((document.getElementById('nc_nome')||{}).value||'').trim();
+  var err=document.getElementById('nc_err');var bt=document.getElementById('nc_bt');
+  if(!nome){if(err)err.textContent='Informe o nome do cliente.';return}
+  if(bt){bt.disabled=true;bt.textContent='Criando…'}
+  api('/api/crm/casos',{method:'POST',body:JSON.stringify({
+    nome:nome,
+    contato:((document.getElementById('nc_ctt')||{}).value||'').trim(),
+    area_juridica:((document.getElementById('nc_area')||{}).value||'').trim(),
+    numero_processo:((document.getElementById('nc_proc')||{}).value||'').trim(),
+    honorario_inicial:(document.getElementById('nc_hon')||{}).value,
+    inicial_recebido:(document.getElementById('nc_rec')||{}).value,
+    origem:((document.getElementById('nc_orig')||{}).value)||'indicação'
+  })})
+    .then(function(d){fecharModal();toast('Caso criado — pasta pronta 📁');carregarLeads().then(function(){abrirCaso(d.lead_id)})})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Criar caso'}if(err)err.textContent=e.message});
+}
 
 // =============== CONVERSAS (estilo WhatsApp Web) ===============
 var WCV={filtro:'todas',busca:''};
@@ -2273,7 +2367,8 @@ var PUSH_TIPOS=[
  ['reuniao','📅 Reunião agendada','Alguém marcou reunião no CRM'],
  ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião'],
  ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
- ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro']
+ ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro'],
+ ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)']
 ];
 function u8DaChave(b64){
   var pad='='.repeat((4-b64.length%4)%4);

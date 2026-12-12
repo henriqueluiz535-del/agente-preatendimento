@@ -443,9 +443,11 @@ body.claro .wpinbt.on{filter:none}
 .wam.ia.ini{border-top-right-radius:0}
 .wam.ia.ini::after{content:'';position:absolute;right:-7px;top:0;border:7px solid transparent;border-top-color:#005c4b;border-left:0;border-right:0}
 .wfoot{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#1f2c34;color:#8696a0;font-size:12px;flex-shrink:0}
-.wfoot input{flex:1;background:#2a3942;border:none;border-radius:999px;padding:10px 16px;color:#e9edef;font-size:14px}
-.wfoot input::placeholder{color:#8696a0}
-.wfoot input:focus-visible{outline:none}
+.wfoot input,.wfoot textarea{flex:1;background:#2a3942;border:none;border-radius:999px;padding:10px 16px;color:#e9edef;font-size:14px}
+.wfoot input::placeholder,.wfoot textarea::placeholder{color:#8696a0}
+.wfoot input:focus-visible,.wfoot textarea:focus-visible{outline:none}
+.wfoot textarea{resize:none;max-height:110px;line-height:1.45;font-family:inherit;border-radius:18px;overflow-y:auto}
+.wagbt.on{background:#00a884;color:#fff}
 .wsend{background:#00a884;border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
 .wsend:disabled{opacity:.5;cursor:default}
 .wagbt{background:#2a3942;border:none;color:#8696a0;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
@@ -486,7 +488,8 @@ body.claro .wdia{background:#fff;color:#54656f}
 body.claro .wam.lead.ini::before{border-top-color:#ffffff}
 body.claro .wam.ia.ini::after{border-top-color:#d9fdd3}
 body.claro .wfoot{background:#f0f2f5;color:#54656f}
-body.claro .wfoot input{background:#fff;color:#111b21;border:1px solid #e0dcd4}
+body.claro .wfoot input,body.claro .wfoot textarea{background:#fff;color:#111b21;border:1px solid #e0dcd4}
+body.claro .wagbt.on{background:#00a884;color:#fff}
 body.claro .wagbt{background:#e4e0d6;color:#54656f}
 body.claro .wagpend{background:#f0f2f5;border-top-color:#e0dcd4;color:#54656f}
 body.claro .wagrow b{color:#111b21}
@@ -608,8 +611,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.4';
+var VERSAO='2.6.5';
 var NOVIDADES=[
+ {v:'2.6.5',data:'12/12/2026',titulo:'💬 Chat melhor de digitar — pedidos de um escritório parceiro',itens:[
+  'Shift+Enter quebra linha na caixa de mensagem — Enter continua enviando',
+  '✍️ Botão de assinatura no chat: ative e cada mensagem sai com o seu nome em negrito antes do texto — perfeito quando mais de uma pessoa atende pelo mesmo WhatsApp',
+  'Negrito (*assim*) e quebras de linha agora aparecem direitinho nas bolhas da conversa',
+  'Lembrete: mensagem que o contato apaga no WhatsApp continua guardada aqui no CRM — o registro fica 😉'
+ ]},
  {v:'2.6.4',data:'12/12/2026',titulo:'📆 Google Agenda integrado ao agendamento',itens:[
   'Ao agendar, marque "Mandar pro Google Agenda": abre o Google com o compromisso pronto — título no padrão Escritório <> Cliente — Assunto, data, local e notas preenchidos',
   'Compromissos já criados também: botão 📆 Google dentro de qualquer evento da Agenda',
@@ -1165,6 +1174,8 @@ function renderMsg(content){
   var path=null;var m=String(content||'').match(/\\[arquivo:([^\\]]+)\\]/);
   if(m){path=m[1];content=String(content).replace(m[0],'').trim()}
   var h=esc(content);
+  // formatação leve estilo WhatsApp: *negrito* e quebras de linha
+  h=h.replace(/\\*([^*\\n]{1,120}?)\\*/g,'<b>$1</b>').replace(/\\n/g,'<br/>');
   if(path)h+=(content?'<br/>':'')+'<button class="btn ghost sm" style="margin-top:6px" onclick="baixarAnexo(\\''+esc(path)+'\\')">⬇ Baixar anexo</button>';
   return h;
 }
@@ -2106,10 +2117,12 @@ function abrirChatOutro(cid){
     return;
   }
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarRespostaOutro()"/>'+
+  if(ft)ft.innerHTML='<textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+  pintarAssBt();
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/outros/'+cid+'/mensagens').then(function(d){
     var h='';var diaAnt='';var roleAnt='';
@@ -2127,6 +2140,7 @@ function enviarRespostaOutro(){
   var inp=document.getElementById('wmsg');var bt=document.getElementById('wsendBt');
   var texto=(inp&&inp.value||'').trim();
   if(!texto||!OUTRO_ATUAL)return;
+  texto=comAssinatura(texto);
   var cid=OUTRO_ATUAL;
   if(bt)bt.disabled=true;
   api('/api/crm/outros/'+cid+'/responder',{method:'POST',body:JSON.stringify({texto:texto})})
@@ -2137,7 +2151,7 @@ function enviarRespostaOutro(){
         box.insertAdjacentHTML('beforeend',renderMsgWA({role:'advogado',content:texto,created_at:new Date().toISOString()},true));
         box.scrollTop=box.scrollHeight;
       }
-      if(inp)inp.value='';
+      limparCampoMsg(inp);
       if(bt)bt.disabled=false;
       if(inp)inp.focus();
     })
@@ -2188,11 +2202,13 @@ function abrirChat(id){
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<input id="wmsg" placeholder="Digite uma mensagem" onkeydown="if(event.key===\\'Enter\\')enviarResposta()"/>'+
+  if(ft)ft.innerHTML='<textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">🕐</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+  pintarAssBt();
   carregarAgendadas(id);
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/leads/'+id+'/mensagens').then(function(d){
@@ -2207,10 +2223,30 @@ function abrirChat(id){
     box.scrollTop=box.scrollHeight;
   }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
 }
+// Enter envia; Shift+Enter quebra linha (pedido dos escritórios)
+function teclaChat(ev,enviar){if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();enviar()}}
+function autoCresce(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,110)+'px'}
+// ✍️ assinatura: prefixa a mensagem com *Nome:* pro contato saber quem fala
+function assinando(){try{return localStorage.getItem('crm_assina')==='1'}catch(e){return false}}
+function pintarAssBt(){var b=document.getElementById('wassBt');if(b)b.classList.toggle('on',assinando())}
+function toggleAssinatura(){
+  try{localStorage.setItem('crm_assina',assinando()?'0':'1')}catch(e){}
+  pintarAssBt();
+  var nome='';try{nome=localStorage.getItem('crm_nome')||''}catch(e){}
+  toast(assinando()?'✍️ Assinatura ativada — mensagens saem como *'+(nome||'Seu nome')+':*':'Assinatura desativada');
+}
+function comAssinatura(texto){
+  if(!assinando())return texto;
+  var nome='';try{nome=localStorage.getItem('crm_nome')||''}catch(e){}
+  if(!nome)return texto;
+  return '*'+nome+':*\\n'+texto;
+}
+function limparCampoMsg(inp){if(inp){inp.value='';if(inp.tagName==='TEXTAREA')inp.style.height='auto'}}
 function enviarResposta(){
   var inp=document.getElementById('wmsg');var bt=document.getElementById('wsendBt');
   var texto=(inp&&inp.value||'').trim();
   if(!texto||!CHAT_ATUAL)return;
+  texto=comAssinatura(texto);
   var id=CHAT_ATUAL;
   if(bt)bt.disabled=true;
   api('/api/crm/leads/'+id+'/responder',{method:'POST',body:JSON.stringify({texto:texto})})
@@ -2225,7 +2261,7 @@ function enviarResposta(){
         }
         box.scrollTop=box.scrollHeight;
       }
-      if(inp)inp.value='';
+      limparCampoMsg(inp);
       if(bt)bt.disabled=false;
       if(inp)inp.focus();
     })
@@ -2261,7 +2297,7 @@ function usarRapida(id){
   var tipo=r.tipo||'texto';
   var p=document.getElementById('wrpanel');
   if(tipo==='texto'){
-    var inp=document.getElementById('wmsg');if(inp){inp.value=r.texto;inp.focus()}
+    var inp=document.getElementById('wmsg');if(inp){inp.value=r.texto;autoCresce(inp);inp.focus()}
     if(p)p.classList.add('hidden');
     return;
   }

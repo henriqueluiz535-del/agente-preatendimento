@@ -616,7 +616,7 @@ var NOVIDADES=[
  {v:'2.6.5',data:'12/12/2026',titulo:'💬 Chat melhor de digitar — pedidos de um escritório parceiro',itens:[
   'Shift+Enter quebra linha na caixa de mensagem — Enter continua enviando',
   '✏️ Mensagens rápidas agora têm botão de editar — chega de excluir e refazer pra corrigir uma vírgula',
-  '✍️ Botão de assinatura no chat: ative e cada mensagem sai com o seu nome em negrito antes do texto — perfeito quando mais de uma pessoa atende pelo mesmo WhatsApp',
+  '✍️ Botão de assinatura no chat: ative e cada mensagem sai com o seu nome em negrito antes do texto — e o nome é o que você quiser, cada pessoa define o seu no próprio aparelho (mesmo dividindo a conta)',
   'Negrito (*assim*) e quebras de linha agora aparecem direitinho nas bolhas da conversa',
   'Lembrete: mensagem que o contato apaga no WhatsApp continua guardada aqui no CRM — o registro fica 😉'
  ]},
@@ -2230,15 +2230,34 @@ function autoCresce(el){el.style.height='auto';el.style.height=Math.min(el.scrol
 // ✍️ assinatura: prefixa a mensagem com *Nome:* pro contato saber quem fala
 function assinando(){try{return localStorage.getItem('crm_assina')==='1'}catch(e){return false}}
 function pintarAssBt(){var b=document.getElementById('wassBt');if(b)b.classList.toggle('on',assinando())}
+function nomeAssinatura(){
+  var n='';try{n=localStorage.getItem('crm_assina_nome')||localStorage.getItem('crm_nome')||''}catch(e){}
+  return n;
+}
 function toggleAssinatura(){
-  try{localStorage.setItem('crm_assina',assinando()?'0':'1')}catch(e){}
-  pintarAssBt();
-  var nome='';try{nome=localStorage.getItem('crm_nome')||''}catch(e){}
-  toast(assinando()?'✍️ Assinatura ativada — mensagens saem como *'+(nome||'Seu nome')+':*':'Assinatura desativada');
+  var ligado=assinando();
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>✍️ Assinatura nas mensagens</h3>'+
+   '<p class="mini">Com a assinatura ativa, cada mensagem enviada por ESTE aparelho sai com o nome em negrito antes do texto — o contato vê quem está falando. Cada pessoa da equipe escolhe o próprio nome no aparelho dela, mesmo usando a mesma conta.</p>'+
+   '<label>Assinar como</label><input id="assNome" maxlength="40" placeholder="Ex.: Leonardo Barros" value="'+esc(nomeAssinatura())+'"/>'+
+   '<div class="erroMsg" id="assErr"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarAssinatura(true)">'+(ligado?'Salvar nome':'Ativar assinatura')+'</button>'+
+   (ligado?'<button class="btn ghost" style="width:100%;margin-top:8px" onclick="salvarAssinatura(false)">Desativar assinatura</button>':''));
+}
+function salvarAssinatura(ativar){
+  if(!ativar){
+    try{localStorage.setItem('crm_assina','0')}catch(e){}
+    pintarAssBt();fecharModal();toast('Assinatura desativada');
+    return;
+  }
+  var n=((document.getElementById('assNome')||{}).value||'').trim();
+  if(!n){var er=document.getElementById('assErr');if(er)er.textContent='Escreva o nome que vai assinar.';return}
+  try{localStorage.setItem('crm_assina_nome',n);localStorage.setItem('crm_assina','1')}catch(e){}
+  pintarAssBt();fecharModal();
+  toast('✍️ Mensagens deste aparelho saem como *'+n+':*');
 }
 function comAssinatura(texto){
   if(!assinando())return texto;
-  var nome='';try{nome=localStorage.getItem('crm_nome')||''}catch(e){}
+  var nome=nomeAssinatura();
   if(!nome)return texto;
   return '*'+nome+':*\\n'+texto;
 }

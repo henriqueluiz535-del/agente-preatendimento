@@ -1,67 +1,82 @@
 -- ============================================================
 -- Migração: BLINDAGEM do banco (auditoria de segurança v2.2)
--- Rode este SQL no editor do Supabase. Seguro rodar em produção:
--- a Júria usa a service_role key, que NÃO é afetada pelo RLS.
+-- Versão tolerante: cria o que faltar e só liga RLS no que existir.
+-- Seguro rodar em produção: a Júria usa a service_role key,
+-- que NÃO é afetada pelo RLS. Pode rodar mais de uma vez.
 -- ============================================================
 
 -- ------------------------------------------------------------
--- 1) RLS ligado em TODAS as tabelas (sem policies = nega tudo).
---    Hoje as tabelas estão SEM RLS: qualquer pessoa que obtenha a
---    anon key do projeto (que o Supabase trata como "publicável")
---    leria o banco inteiro pela API REST. Com RLS ligado e nenhuma
---    policy criada, a anon key não lê nem escreve NADA, e o backend
---    (service_role) continua funcionando exatamente igual.
+-- 0) Conserto: a migração v1.7 (mensagens agendadas) nunca rodou
+--    neste banco — o recurso "agendar mensagem 🕐" estava quebrado.
 -- ------------------------------------------------------------
-alter table tenants                enable row level security;
-alter table conversations         enable row level security;
-alter table messages              enable row level security;
-alter table leads                 enable row level security;
-alter table crm_usuarios          enable row level security;
-alter table crm_sessoes           enable row level security;
-alter table crm_origens           enable row level security;
-alter table crm_eventos           enable row level security;
-alter table crm_fechamentos       enable row level security;
-alter table admin_usuarios        enable row level security;
-alter table crm_demandas          enable row level security;
-alter table crm_comentarios       enable row level security;
-alter table crm_agendadas         enable row level security;
-alter table crm_push_keys         enable row level security;
-alter table crm_push_subs         enable row level security;
-alter table crm_parcelas          enable row level security;
-alter table bloqueados_anuncio    enable row level security;
-alter table agencia_push_subs     enable row level security;
-alter table central_config        enable row level security;
-alter table crm_respostas_rapidas enable row level security;
-alter table crm_fixadas           enable row level security;
-alter table crm_sugestoes         enable row level security;
-alter table criativo_apelidos     enable row level security;
-
--- As views da Central passam a rodar com os direitos de quem consulta
--- (a service_role), e não do dono da view — fecha furo equivalente nas views.
-alter view vw_pendencias        set (security_invoker = true);
-alter view vw_crm_ultimo_acesso set (security_invoker = true);
+create table if not exists crm_agendadas (
+  id              uuid primary key default gen_random_uuid(),
+  tenant_id       uuid not null references tenants(id) on delete cascade,
+  lead_id         uuid references leads(id) on delete cascade,
+  conversation_id uuid references conversations(id) on delete cascade,
+  contato         text not null,
+  texto           text not null,
+  enviar_em       timestamptz not null,
+  status          text not null default 'pendente', -- pendente | enviada | cancelada | erro
+  enviado_em      timestamptz,
+  criado_por      text default '',
+  created_at      timestamptz not null default now()
+);
+create index if not exists idx_crm_agendadas_pend on crm_agendadas(status, enviar_em);
+create index if not exists idx_crm_agendadas_lead on crm_agendadas(tenant_id, lead_id, status);
 
 -- ------------------------------------------------------------
--- 2) Integridade: um lead só pode ter UM fechamento (hoje dá pra
---    registrar dois e inflar o honorariômetro da Central).
---    Se este comando falhar, já existem duplicados — me avise que
---    eu te passo o SQL de limpeza antes.
+-- 1) RLS em TODAS as tabelas que existirem (sem policies = nega tudo
+--    pra chave pública; o backend com service_role segue normal).
+-- ------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'tenants','conversations','messages','leads',
+    'crm_usuarios','crm_sessoes','crm_origens','crm_eventos','crm_fechamentos',
+    'admin_usuarios','crm_demandas','crm_comentarios','crm_agendadas',
+    'crm_push_keys','crm_push_subs','crm_parcelas','bloqueados_anuncio',
+    'agencia_push_subs','central_config','crm_respostas_rapidas',
+    'crm_fixadas','crm_sugestoes','criativo_apelidos'
+  ] loop
+    if to_regclass('public.'||t) is not null then
+      execute format('alter table %I enable row level security', t);
+    end if;
+  end loop;
+end $$;
+
+-- Views da Central rodam com os direitos de quem consulta (se existirem)
+do $$
+begin
+  if to_regclass('public.vw_pendencias') is not null then
+    execute 'alter view vw_pendencias set (security_invoker = true)';
+  end if;
+  if to_regclass('public.vw_crm_ultimo_acesso') is not null then
+    execute 'alter view vw_crm_ultimo_acesso set (security_invoker = true)';
+  end if;
+end $$;
+
+-- ------------------------------------------------------------
+-- 2) Integridade: um lead só pode ter UM fechamento
 -- ------------------------------------------------------------
 create unique index if not exists uq_fechamento_lead on crm_fechamentos(lead_id);
 
 -- ------------------------------------------------------------
--- 3) Desempenho: índices que faltavam pros caminhos mais quentes
+-- 3) Desempenho: índices dos caminhos mais quentes
 -- ------------------------------------------------------------
--- prévias da lista de conversas (ordena por atividade por tenant)
 create index if not exists idx_conv_tenant_upd on conversations(tenant_id, updated_at desc);
--- mensagens mais recentes por conversa (lista de prévias busca desc)
 create index if not exists idx_messages_conv_desc on messages(conversation_id, created_at desc);
--- sessões: lookup por usuário (hoje só tem a PK do token)
 create index if not exists idx_sessoes_usuario on crm_sessoes(usuario_id);
--- funil/lista do CRM ordena por updated_at
 create index if not exists idx_leads_tenant_upd on leads(tenant_id, updated_at desc);
 
 -- ------------------------------------------------------------
--- 4) Higiene: sessões expiradas não servem pra nada
+-- 4) Higiene: sessões expiradas fora
 -- ------------------------------------------------------------
 delete from crm_sessoes where expira_em < now();
+
+-- ------------------------------------------------------------
+-- 5) Relatório: o que ficou com RLS ligado (confira a lista)
+-- ------------------------------------------------------------
+select tablename, rowsecurity as rls_ligado
+from pg_tables where schemaname = 'public' order by tablename;

@@ -577,8 +577,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.1.0';
+var VERSAO='2.2.0';
 var NOVIDADES=[
+ {v:'2.2.0',data:'12/12/2026',titulo:'Caixa de sugestões',itens:[
+  'Nova aba Sugerir (aqui em Novidades): conte o que ajudaria no dia a dia do escritório — a equipe HENRIQUECER lê todas',
+  'Acompanhe o status de cada sugestão: Recebida → Em análise → Feita, com resposta da equipe quando houver',
+  'O CRM evolui puxado por quem usa: várias funções recentes nasceram de pedidos de escritórios parceiros'
+ ]},
  {v:'2.1.0',data:'12/12/2026',titulo:'Tour guiado, áudio pelo microfone e operação mais rápida',itens:[
   'Tour guiado: na primeira entrada da versão nova, o CRM se apresenta em 30 segundos (e dá pra rever aqui em Novidades)',
   '🎤 Grave áudio direto no chat do CRM — sai como áudio de voz no WhatsApp do escritório (teto de 2 minutos)',
@@ -900,17 +905,71 @@ function irPara(v){
   if(v==='financeiro')carregarLeads().then(carregarFinanceiro);
   if(v==='novidades')renderNovidades();
 }
+var NV={aba:'nov'};
 function renderNovidades(){
   localStorage.setItem('crm_nov_visto',VERSAO);
   atualizarNovDot();
   var el=document.getElementById('vw-novidades');
-  var h='<div class="row"><h2>Novidades</h2><div style="display:flex;gap:8px;align-items:center"><button class="btn ghost sm" onclick="iniciarTour()">Rever o tour</button><span class="chip">Versão atual: v'+VERSAO+'</span></div></div>';
+  var h='<div class="row"><h2>Novidades</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+    '<div class="vsw"><button class="'+(NV.aba==='nov'?'on':'')+'" onclick="NV.aba=\\'nov\\';renderNovidades()">Novidades</button>'+
+    '<button class="'+(NV.aba==='sug'?'on':'')+'" onclick="NV.aba=\\'sug\\';renderNovidades()">Sugerir</button></div>'+
+    '<button class="btn ghost sm" onclick="iniciarTour()">Rever o tour</button><span class="chip">v'+VERSAO+'</span></div></div>';
+  if(NV.aba==='sug'){
+    h+='<div class="card" style="max-width:640px"><h3>Compartilhe sua sugestão</h3>'+
+      '<p class="mini" style="margin:0 0 4px">Conte o que ajudaria no dia a dia do escritório — a equipe HENRIQUECER lê todas e você acompanha o status aqui.</p>'+
+      '<label>Tipo</label><select id="sgTipo">'+
+        '<option value="crm">Melhoria no CRM</option><option value="juria">Júria / atendimento</option>'+
+        '<option value="nova_funcao">Função nova</option><option value="outro" selected>Outro</option></select>'+
+      '<label>Sua sugestão</label><textarea id="sgTexto" rows="4" placeholder="Ex.: seria ótimo poder exportar os leads pra uma planilha…"></textarea>'+
+      '<div class="mini" style="margin-top:4px">Mínimo de 10 caracteres.</div>'+
+      '<div class="erroMsg" id="sgErr"></div>'+
+      '<button class="btn" id="sgBt" style="margin-top:10px" onclick="enviarSugestao()">Enviar sugestão</button></div>';
+    h+='<div id="sgLista" style="margin-top:16px;max-width:640px"><div class="mini">Carregando suas sugestões…</div></div>';
+    el.innerHTML=h;
+    carregarSugestoes();
+    return;
+  }
   h+='<p class="mini" style="margin:0 0 14px">Tudo o que o seu CRM ganhou de novo, atualização por atualização.</p>';
   NOVIDADES.forEach(function(n){
     h+='<div class="card" style="margin-bottom:12px"><h3>v'+n.v+' — '+esc(n.titulo)+' <small>· '+n.data+'</small></h3><ul class="novlist">';
     n.itens.forEach(function(i){h+='<li>'+esc(i)+'</li>'});
     h+='</ul></div>'});
   el.innerHTML=h;
+}
+var SG_ROTULOS={recebida:['Recebida','pendente'],em_analise:['Em análise','pendente'],feita:['Feita ✓','pago'],descartada:['Arquivada','']};
+function carregarSugestoes(){
+  api('/api/crm/sugestoes').then(function(d){
+    var bx=document.getElementById('sgLista');if(!bx)return;
+    var lista=(d&&d.sugestoes)||[];
+    if(!lista.length){bx.innerHTML=vz('Você ainda não enviou sugestões','A primeira ideia que mudar o CRM pode ser a sua. 😉');return}
+    var h='<h3 style="font-size:13px;margin:0 0 10px">Minhas sugestões</h3>';
+    lista.forEach(function(s){
+      var r=SG_ROTULOS[s.status]||SG_ROTULOS.recebida;
+      h+='<div class="card" style="margin-bottom:10px;padding:13px 15px">'+
+        '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">'+
+        '<span class="stp '+r[1]+'">'+r[0]+'</span>'+
+        '<span class="mini">'+new Date(s.created_at).toLocaleDateString('pt-BR')+'</span></div>'+
+        '<p style="margin:8px 0 0;font-size:13px;white-space:pre-wrap">'+esc(s.texto)+'</p>'+
+        (s.resposta?'<div class="pop" style="margin:10px 0 0"><b>Resposta da HENRIQUECER:</b> '+esc(s.resposta)+'</div>':'')+
+        '</div>';
+    });
+    bx.innerHTML=h;
+  }).catch(function(){var bx=document.getElementById('sgLista');if(bx)bx.innerHTML='<div class="mini">Não consegui carregar suas sugestões.</div>'});
+}
+function enviarSugestao(){
+  var t=((document.getElementById('sgTexto')||{}).value||'').trim();
+  var tipo=((document.getElementById('sgTipo')||{}).value)||'outro';
+  var err=document.getElementById('sgErr');var bt=document.getElementById('sgBt');
+  if(t.length<10){if(err)err.textContent='Conte um pouco mais — mínimo de 10 caracteres.';return}
+  if(bt){bt.disabled=true;bt.textContent='Enviando…'}
+  api('/api/crm/sugestoes',{method:'POST',body:JSON.stringify({tipo:tipo,texto:t})})
+    .then(function(){
+      if(bt){bt.disabled=false;bt.textContent='Enviar sugestão'}
+      var tx=document.getElementById('sgTexto');if(tx)tx.value='';
+      toast('Sugestão enviada — obrigado! 💛');
+      carregarSugestoes();
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar sugestão'}if(err)err.textContent=e.message});
 }
 function carregarLeads(){return api('/api/crm/leads').then(function(d){LEADS=d.leads;return LEADS})}
 // Mensagem com anexo salvo: extrai o [arquivo:...] e vira botão de download

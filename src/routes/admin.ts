@@ -413,6 +413,28 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // ---------- Sugestões dos escritórios (caixa de feedback do CRM) ----------
+  app.get('/admin/sugestoes', async (_req, reply) => {
+    const { data, error } = await db
+      .from('crm_sugestoes')
+      .select('*, tenants(nome_escritorio)')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) return reply.send({ sugestoes: [], pendenteMigracao: true });
+    return reply.send({ sugestoes: data ?? [] });
+  });
+
+  app.patch('/admin/sugestoes/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (['recebida', 'em_analise', 'feita', 'descartada'].includes(b.status)) patch.status = b.status;
+    if (b.resposta !== undefined) patch.resposta = String(b.resposta).slice(0, 1000) || null;
+    const { error } = await db.from('crm_sugestoes').update(patch).eq('id', id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
   // Resumo do CRM do escritório (acompanhamento da entrega pela agência)
   app.get('/admin/tenants/:instance/crm-resumo', async (req, reply) => {
     const { instance } = req.params as { instance: string };

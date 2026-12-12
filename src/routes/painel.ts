@@ -172,9 +172,15 @@ const HTML = /* html */ `<!doctype html>
       <button id="tabCentral" onclick="mostrar('central')">🎯 Central</button>
       <button id="tabAdv" class="on" onclick="mostrar('adv')">Advogados</button>
       <button id="tabLeads" onclick="mostrar('leads')">Leads</button>
+      <button id="tabSug" onclick="mostrar('sug')">Sugestões</button>
     </div>
 
     <section id="secCentral" class="hidden"><div id="centralRoot"></div></section>
+
+    <section id="secSug" class="hidden">
+      <div class="row"><h2>Sugestões dos escritórios</h2></div>
+      <div id="sugRoot"></div>
+    </section>
 
     <section id="secAdv">
       <div class="row">
@@ -241,11 +247,57 @@ function mostrar(t){
   document.getElementById('secAdv').classList.toggle('hidden',t!=='adv');
   document.getElementById('secLeads').classList.toggle('hidden',t!=='leads');
   document.getElementById('secCentral').classList.toggle('hidden',t!=='central');
+  document.getElementById('secSug').classList.toggle('hidden',t!=='sug');
   document.getElementById('tabAdv').classList.toggle('on',t==='adv');
   document.getElementById('tabLeads').classList.toggle('on',t==='leads');
   document.getElementById('tabCentral').classList.toggle('on',t==='central');
+  document.getElementById('tabSug').classList.toggle('on',t==='sug');
   if(t==='leads')carregarLeads();
   if(t==='central')carregarCentral();
+  if(t==='sug')carregarSugestoes();
+}
+// =============== SUGESTÕES DOS ESCRITÓRIOS ===============
+var SUGS=[];
+var SG_TIPOS={crm:'Melhoria no CRM',juria:'Júria / atendimento',nova_funcao:'Função nova',outro:'Outro'};
+async function carregarSugestoes(){
+  const el=document.getElementById('sugRoot');
+  el.innerHTML='<div class="vazio">Carregando…</div>';
+  try{
+    const d=await api('/admin/sugestoes');
+    SUGS=d.sugestoes||[];
+    if(d.pendenteMigracao){el.innerHTML='<div class="vazio">Rode a migração v2.2 no Supabase pra ativar a caixa de sugestões.</div>';return}
+    renderSugestoes();
+  }catch(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'}
+}
+function renderSugestoes(){
+  const el=document.getElementById('sugRoot');
+  if(!SUGS.length){el.innerHTML='<div class="vazio">Nenhuma sugestão ainda — quando um advogado enviar pela aba Novidades do CRM, aparece aqui.</div>';return}
+  let h='<table class="tabela"><thead><tr><th>Escritório</th><th>Sugestão</th><th>Tipo</th><th>Quando</th><th>Status</th><th></th></tr></thead><tbody>';
+  SUGS.forEach(function(s){
+    const esc2=(s.tenants&&s.tenants.nome_escritorio)||'—';
+    h+='<tr style="cursor:default"><td><b>'+esc(esc2)+'</b>'+(s.autor?'<div class="muted">'+esc(s.autor)+'</div>':'')+'</td>'+
+      '<td style="max-width:360px">'+esc(s.texto)+(s.resposta?'<div class="muted" style="margin-top:4px">↳ '+esc(s.resposta)+'</div>':'')+'</td>'+
+      '<td>'+esc(SG_TIPOS[s.tipo]||s.tipo)+'</td>'+
+      '<td class="muted" style="white-space:nowrap">'+new Date(s.created_at).toLocaleDateString('pt-BR')+'</td>'+
+      '<td><select style="min-width:130px" onchange="mudarSugestao(\\''+s.id+'\\',this.value)">'+
+        [['recebida','Recebida'],['em_analise','Em análise'],['feita','Feita'],['descartada','Arquivada']].map(function(o){
+          return '<option value="'+o[0]+'"'+(s.status===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></td>'+
+      '<td><button class="btn ghost sm" onclick="responderSugestao(\\''+s.id+'\\')">Responder</button></td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table>';
+}
+async function mudarSugestao(id,status){
+  try{await api('/admin/sugestoes/'+id,{method:'PATCH',body:JSON.stringify({status:status})});
+    const s=SUGS.find(function(x){return x.id===id});if(s)s.status=status;
+  }catch(e){alert('Erro: '+e.message)}
+}
+function responderSugestao(id){
+  const s=SUGS.find(function(x){return x.id===id});if(!s)return;
+  const r=prompt('Resposta pro escritório (aparece na aba Sugerir do CRM deles):',s.resposta||'');
+  if(r===null)return;
+  api('/admin/sugestoes/'+id,{method:'PATCH',body:JSON.stringify({resposta:r})})
+    .then(function(){s.resposta=r;renderSugestoes()})
+    .catch(function(e){alert('Erro: '+e.message)});
 }
 function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 

@@ -551,6 +551,39 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ fechamentos: data ?? [] });
   });
 
+  // ---------- Caixa de sugestões (feedback dos escritórios) ----------
+  app.post('/api/crm/sugestoes', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const tipo = ['crm', 'juria', 'nova_funcao', 'outro'].includes(b.tipo) ? b.tipo : 'outro';
+    const texto = String(b.texto ?? '').trim();
+    if (texto.length < 10) return reply.code(400).send({ error: 'conte um pouco mais — mínimo de 10 caracteres' });
+    if (texto.length > 2000) return reply.code(400).send({ error: 'sugestão longa demais (máx. 2000 caracteres)' });
+    const { data, error } = await db
+      .from('crm_sugestoes')
+      .insert({ tenant_id: u.tenant_id, user_id: u.id, autor: u.nome ?? u.email, tipo, texto })
+      .select('id, tipo, texto, status, created_at')
+      .single();
+    if (error) return reply.code(400).send({ error: 'a caixa de sugestões ainda não foi ativada — avise a HENRIQUECER' });
+    logger.info({ tenant: u.tenant_id, sugestao: data.id }, 'Nova sugestão de escritório recebida');
+    return reply.send({ sugestao: data });
+  });
+
+  app.get('/api/crm/sugestoes', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_sugestoes')
+      .select('id, tipo, texto, status, resposta, created_at')
+      .eq('tenant_id', u.tenant_id)
+      .eq('user_id', u.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) return reply.send({ sugestoes: [], pendenteMigracao: true });
+    return reply.send({ sugestoes: data ?? [] });
+  });
+
   // ---------- Conversas fixadas no topo (máx. 3, por usuário) ----------
   app.get('/api/crm/fixadas', async (req, reply) => {
     const u = await auth(req, reply);

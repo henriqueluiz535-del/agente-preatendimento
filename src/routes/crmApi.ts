@@ -1307,6 +1307,52 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ comentarios: data });
   });
 
+  // Menção @nome num comentário: avisa o colega citado no sininho do CRM.
+  // Melhor-esforço — se a tabela ainda não existir (migração pendente), ignora.
+  const notificarMencoes = async (
+    u: CrmUsuario,
+    texto: string,
+    leadId: string | null,
+    demandaId: string | null,
+  ): Promise<void> => {
+    if (!texto.includes('@')) return;
+    const { data: equipe } = await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', u.tenant_id);
+    if (!equipe?.length) return;
+    const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const alvo = norm(texto);
+    let linkTipo: string | null = null;
+    let linkId: string | null = null;
+    let contexto = '';
+    if (leadId) {
+      linkTipo = 'lead';
+      linkId = leadId;
+      const { data: l } = await db.from('leads').select('nome').eq('id', leadId).maybeSingle();
+      contexto = l?.nome ? ` no lead ${l.nome}` : ' num lead';
+    } else if (demandaId) {
+      linkTipo = 'demanda';
+      linkId = demandaId;
+      const { data: dm } = await db.from('crm_demandas').select('titulo').eq('id', demandaId).maybeSingle();
+      contexto = dm?.titulo ? ` na demanda "${dm.titulo}"` : ' numa demanda';
+    }
+    const linhas: Record<string, unknown>[] = [];
+    for (const membro of equipe) {
+      if (membro.id === u.id) continue; // mencionar a si mesmo não gera aviso
+      const primeiro = norm(String(membro.nome ?? '').trim().split(/\s+/)[0] ?? '');
+      if (primeiro.length >= 3 && alvo.includes('@' + primeiro)) {
+        linhas.push({
+          tenant_id: u.tenant_id,
+          user_id: membro.id,
+          tipo: 'mencao',
+          autor: u.nome || u.email,
+          texto: `${u.nome || u.email} mencionou você${contexto}: "${texto.slice(0, 160)}"`,
+          link_tipo: linkTipo,
+          link_id: linkId,
+        });
+      }
+    }
+    if (linhas.length) await db.from('crm_notificacoes').insert(linhas);
+  };
+
   app.post('/api/crm/comentarios', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
@@ -1316,6 +1362,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!(await leadDoTenant(u, b.lead_id)) || !(await demandaDoTenant(u, b.demanda_id))) {
       return reply.code(400).send({ error: 'vínculo inválido' });
     }
+    const texto = String(b.texto).trim().slice(0, 2000);
     const { data, error } = await db
       .from('crm_comentarios')
       .insert({
@@ -1323,12 +1370,81 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         demanda_id: b.demanda_id || null,
         lead_id: b.lead_id || null,
         autor: u.nome || u.email,
-        texto: String(b.texto).trim().slice(0, 2000),
+        texto,
       })
       .select('*')
       .single();
     if (error) return reply.code(500).send({ error: error.message });
+    notificarMencoes(u, texto, b.lead_id || null, b.demanda_id || null).catch(() => {});
     return reply.send({ comentario: data });
+  });
+
+  // ---------- Avisos (sininho): menções + resposta do suporte ----------
+  app.get('/api/crm/notificacoes', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_notificacoes')
+      .select('id, tipo, autor, texto, link_tipo, link_id, lida, created_at')
+      .eq('user_id', u.id)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) return reply.send({ notificacoes: [], novas: 0, suporte_novas: 0, pendenteMigracao: true });
+    const novas = (data ?? []).filter((n: any) => !n.lida).length;
+    let suporteNovas = 0;
+    const sup = await db
+      .from('crm_suporte_mensagens')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', u.tenant_id)
+      .eq('autor', 'henriquecer')
+      .eq('lida_escritorio', false);
+    if (!sup.error) suporteNovas = sup.count ?? 0;
+    return reply.send({ notificacoes: data ?? [], novas, suporte_novas: suporteNovas });
+  });
+
+  app.post('/api/crm/notificacoes/lidas', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    await db.from('crm_notificacoes').update({ lida: true }).eq('user_id', u.id).eq('lida', false);
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Suporte: canal direto escritório ↔ HENRIQUECER ----------
+  app.get('/api/crm/suporte', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_suporte_mensagens')
+      .select('id, autor, autor_nome, texto, created_at')
+      .eq('tenant_id', u.tenant_id)
+      .order('created_at')
+      .limit(300);
+    if (error) return reply.send({ mensagens: [], pendenteMigracao: true });
+    await db
+      .from('crm_suporte_mensagens')
+      .update({ lida_escritorio: true })
+      .eq('tenant_id', u.tenant_id)
+      .eq('autor', 'henriquecer')
+      .eq('lida_escritorio', false);
+    return reply.send({ mensagens: data ?? [] });
+  });
+
+  app.post('/api/crm/suporte', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
+    if (texto.length > 2000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data, error } = await db
+      .from('crm_suporte_mensagens')
+      .insert({ tenant_id: u.tenant_id, autor: 'escritorio', autor_nome: u.nome || u.email, texto, lida_escritorio: true })
+      .select('id, autor, autor_nome, texto, created_at')
+      .single();
+    if (error) {
+      return reply.code(400).send({ error: 'o canal de suporte ainda está sendo preparado — por enquanto, fale com a HENRIQUECER pelo WhatsApp' });
+    }
+    logger.info({ tenant: u.tenant_id }, 'Mensagem de suporte enviada pelo CRM');
+    return reply.send({ mensagem: data });
   });
 
   app.delete('/api/crm/comentarios/:id', async (req, reply) => {

@@ -436,6 +436,62 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Suporte: canal direto com os escritórios (aba Suporte do CRM) ----------
+  app.get('/admin/suporte', async (_req, reply) => {
+    const { data, error } = await db
+      .from('crm_suporte_mensagens')
+      .select('tenant_id, autor, autor_nome, texto, created_at, lida_suporte, tenants(nome_escritorio)')
+      .order('created_at', { ascending: false })
+      .limit(400);
+    if (error) return reply.send({ threads: [], pendenteMigracao: true });
+    const porTenant = new Map<string, any>();
+    for (const m of (data ?? []) as any[]) {
+      const t = m.tenant_id as string;
+      if (!porTenant.has(t)) {
+        porTenant.set(t, {
+          tenant_id: t,
+          escritorio: m.tenants?.nome_escritorio ?? '—',
+          ultima: { autor: m.autor, texto: m.texto, created_at: m.created_at },
+          nao_lidas: 0,
+        });
+      }
+      if (m.autor === 'escritorio' && !m.lida_suporte) porTenant.get(t).nao_lidas++;
+    }
+    return reply.send({ threads: [...porTenant.values()] });
+  });
+
+  app.get('/admin/suporte/:tenantId', async (req, reply) => {
+    const { tenantId } = req.params as { tenantId: string };
+    const { data, error } = await db
+      .from('crm_suporte_mensagens')
+      .select('id, autor, autor_nome, texto, created_at')
+      .eq('tenant_id', tenantId)
+      .order('created_at')
+      .limit(300);
+    if (error) return reply.code(500).send({ error: error.message });
+    await db
+      .from('crm_suporte_mensagens')
+      .update({ lida_suporte: true })
+      .eq('tenant_id', tenantId)
+      .eq('autor', 'escritorio')
+      .eq('lida_suporte', false);
+    return reply.send({ mensagens: data ?? [] });
+  });
+
+  app.post('/admin/suporte/:tenantId', async (req, reply) => {
+    const { tenantId } = req.params as { tenantId: string };
+    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
+    if (texto.length > 2000) return reply.code(400).send({ error: 'mensagem longa demais' });
+    const { data, error } = await db
+      .from('crm_suporte_mensagens')
+      .insert({ tenant_id: tenantId, autor: 'henriquecer', autor_nome: 'Suporte HENRIQUECER', texto, lida_suporte: true })
+      .select('id, autor, autor_nome, texto, created_at')
+      .single();
+    if (error) return reply.code(400).send({ error: 'rode a migração v2.4 (chat interno) no Supabase' });
+    return reply.send({ mensagem: data });
+  });
+
   // Resumo do CRM do escritório (acompanhamento da entrega pela agência)
   app.get('/admin/tenants/:instance/crm-resumo', async (req, reply) => {
     const { instance } = req.params as { instance: string };

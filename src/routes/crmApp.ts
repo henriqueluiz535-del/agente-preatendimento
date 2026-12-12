@@ -490,7 +490,13 @@ body.claro .wagrow b{color:#111b21}
   background:var(--card);color:var(--dourado);cursor:pointer;display:flex;align-items:center;justify-content:center;
   box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .15s ease}
 .temabt:hover{transform:translateY(-1px)}
-.conteudo>div>.row:first-child{padding-right:46px}
+.notifbt{position:fixed;top:12px;right:58px;z-index:45;width:36px;height:36px;border-radius:50%;border:1px solid var(--linha);
+  background:var(--card);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .15s ease}
+.notifbt:hover{transform:translateY(-1px);color:var(--dourado)}
+.notifbt .nb{position:absolute;top:-4px;right:-4px;background:var(--erro);color:#fff;font-size:9.5px;font-weight:800;border-radius:999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+body.claro .notifbt{box-shadow:0 4px 14px rgba(70,55,20,.15)}
+.conteudo>div>.row:first-child{padding-right:92px}
 body.claro{--bg:#f3f0e9;--sup1:#faf7f0;--sup2:#ffffff;--sup3:#ffffff;--preto:#ffffff;--card:#ffffff;--card2:#f6f3ec;
   --dourado:#a87d1c;--dourado2:#8f6a15;
   --texto:#241f16;--t2:#4d463a;--muted:#847c6d;--t4:#a89f8e;
@@ -532,6 +538,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 <body>
 
 <button class="temabt hidden" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
+<button class="notifbt hidden" id="notifBt" onclick="abrirNotifs()" title="Avisos e menções da equipe" aria-label="Avisos"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="nb hidden" id="notifN"></span></button>
 
 <div id="telaLogin" class="login">
   <div class="lgbeams"></div>
@@ -570,6 +577,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <button class="mi" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Agenda</button>
     <button class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Demandas</button>
     <button class="mi" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Financeiro</button>
+    <button class="mi" data-v="suporte" onclick="irPara('suporte')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg>Suporte<span id="supDot" class="novdot hidden"></span></button>
     <button class="mi" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Novidades<span id="novDot" class="novdot hidden"></span></button>
     <div class="rodape"><button class="perfilbt" onclick="modalPerfil()" title="Editar perfil"><span class="avaW"><span class="ava" id="uAva">H</span><i class="dotON"></i></span><span><b id="uNome"></b><span id="uEsc" class="cargo"></span></span></button><button class="sair" onclick="sair()">Sair</button></div>
   </aside>
@@ -581,6 +589,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div id="vw-agenda" class="hidden"></div>
     <div id="vw-demandas" class="hidden"></div>
     <div id="vw-financeiro" class="hidden"></div>
+    <div id="vw-suporte" class="hidden"></div>
     <div id="vw-novidades" class="hidden"></div>
   </div>
 </div>
@@ -592,8 +601,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.3.0';
+var VERSAO='2.4.0';
 var NOVIDADES=[
+ {v:'2.4.0',data:'12/12/2026',titulo:'Equipe conectada: menções @ e aba Suporte',itens:[
+  'Mencione um colega nos comentários com @nome (ex.: "@ana olha esse caso") — ele recebe o aviso no sininho novo, no topo da tela, e vai direto pro lead ou demanda',
+  'Nova aba Suporte: canal direto com a equipe HENRIQUECER dentro do CRM — dúvidas, ajustes e pedidos sem sair do sistema',
+  'Quando a HENRIQUECER responder, a bolinha acende na aba Suporte'
+ ]},
  {v:'2.3.0',data:'12/12/2026',titulo:'O Painel agora te recebe',itens:[
   'Resumo do dia no Painel: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — tudo clicável, direto pra tela certa',
   'Links úteis jurídicos no Painel: PJe, Comunicações processuais (DJEN), consulta CNPJ, busca de advogados (CNA), CNJ e OAB a um clique',
@@ -741,6 +755,7 @@ function sair(){
   document.getElementById('telaApp').classList.add('hidden');
   document.getElementById('telaLogin').classList.remove('hidden');
   var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden');
+  var nb=document.getElementById('notifBt');if(nb)nb.classList.add('hidden');
 }
 function verSenha(){
   var i=document.getElementById('lSenha');var b=document.getElementById('olhoBt');
@@ -810,6 +825,8 @@ function iniciar(){
   document.getElementById('telaApp').classList.remove('hidden');
   // o botão de tema só existe dentro do sistema (o login é sempre escuro)
   var tb=document.getElementById('temaBt');if(tb)tb.classList.remove('hidden');
+  var nb=document.getElementById('notifBt');if(nb)nb.classList.remove('hidden');
+  checarAvisos(true);
   pintarPerfil();
   api('/api/crm/perfil').then(function(p){
     if(p.nome)localStorage.setItem('crm_nome',p.nome);
@@ -903,7 +920,7 @@ function salvarPerfil(){
 function cmtHtml(alvo,id){
   return '<h3 style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:16px 0 4px">Comentários da equipe</h3>'+
     '<div id="cmtLista" class="mini">Carregando…</div>'+
-    '<div class="cmtform"><input id="cmtTxt" placeholder="Escreva um comentário… (ex: Ana, faltou o laudo)" onkeydown="if(event.key===\\'Enter\\')enviarComentario(\\''+alvo+'\\',\\''+id+'\\')"/>'+
+    '<div class="cmtform"><input id="cmtTxt" placeholder="Escreva um comentário… use @nome pra avisar um colega" onkeydown="if(event.key===\\'Enter\\')enviarComentario(\\''+alvo+'\\',\\''+id+'\\')"/>'+
     '<button class="btn sm" onclick="enviarComentario(\\''+alvo+'\\',\\''+id+'\\')">Enviar</button></div>';
 }
 function carregarComentarios(alvo,id){
@@ -926,7 +943,7 @@ function enviarComentario(alvo,id){
 }
 function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
-  ['painel','funil','leads','conversas','agenda','demandas','financeiro','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  ['painel','funil','leads','conversas','agenda','demandas','financeiro','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
   if(v==='leads')carregarLeads().then(renderLeads);
@@ -934,7 +951,93 @@ function irPara(v){
   if(v==='agenda')renderAgenda();
   if(v==='demandas')carregarDemandas();
   if(v==='financeiro')carregarLeads().then(carregarFinanceiro);
+  if(v==='suporte')renderSuporte();
   if(v==='novidades')renderNovidades();
+  checarAvisos();
+}
+// ---------- avisos (sininho): menções @ + resposta do suporte ----------
+var AV={n:0,sup:0,t:0};
+var NOTIFS=[];
+function pintarAvisos(){
+  var b=document.getElementById('notifN');
+  if(b){b.textContent=AV.n>9?'9+':AV.n;b.classList.toggle('hidden',!AV.n)}
+  var s=document.getElementById('supDot');
+  if(s)s.classList.toggle('hidden',!AV.sup);
+}
+function checarAvisos(force){
+  if(!force&&Date.now()-AV.t<45000)return;
+  AV.t=Date.now();
+  api('/api/crm/notificacoes').then(function(d){
+    if(!d||d.pendenteMigracao)return;
+    AV.n=d.novas||0;AV.sup=d.suporte_novas||0;
+    NOTIFS=d.notificacoes||[];
+    pintarAvisos();
+  }).catch(function(){});
+}
+function abrirNotifs(){
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+SBELL+' Avisos</h3>';
+  if(!NOTIFS.length){
+    h+='<p class="mini" style="margin-top:10px;line-height:1.6">Nada por aqui ainda. Quando alguém da equipe te mencionar num comentário usando <b>@seunome</b>, o aviso aparece aqui com atalho direto pro lead ou demanda.</p>';
+  }else{
+    h+='<div style="max-height:52vh;overflow:auto;margin-top:6px">';
+    NOTIFS.forEach(function(n){
+      h+='<div class="cmt" style="'+(n.lida?'opacity:.55;':'')+(n.link_id?'cursor:pointer':'')+'"'+
+        (n.link_id?' onclick="abrirAviso(\\''+esc(n.link_tipo||'')+'\\',\\''+esc(n.link_id)+'\\')"':'')+'>'+
+        '<b>'+esc(n.autor||'Equipe')+'</b><small>'+new Date(n.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small>'+
+        '<p>'+esc(n.texto)+'</p></div>';
+    });
+    h+='</div>';
+  }
+  abrirModal(h);
+  if(AV.n){
+    api('/api/crm/notificacoes/lidas',{method:'POST'}).then(function(){
+      AV.n=0;NOTIFS.forEach(function(n){n.lida=true});pintarAvisos();
+    }).catch(function(){});
+  }
+}
+var DEM_ABRIR=null;
+function abrirAviso(tipo,id){
+  fecharModal();
+  if(tipo==='lead'){
+    if(LEADS.length)abrirLead(id);
+    else carregarLeads().then(function(){abrirLead(id)});
+  }else if(tipo==='demanda'){
+    DEM_ABRIR=id;irPara('demandas');
+  }
+}
+// ---------- aba Suporte (canal direto com a HENRIQUECER) ----------
+function renderSuporte(){
+  var el=document.getElementById('vw-suporte');
+  el.innerHTML='<div class="row"><h2>Suporte HENRIQUECER</h2></div>'+
+   '<p class="mini" style="margin:0 0 12px">Canal direto com a equipe que cuida do seu sistema — dúvidas, ajustes e pedidos, sem sair do CRM. Quando responderem, a bolinha acende aqui na aba.</p>'+
+   '<div class="card" style="max-width:680px;display:flex;flex-direction:column;height:58vh;min-height:360px;padding:0;overflow:hidden">'+
+   '<div id="supMsgs" style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px"><div class="mini">Carregando…</div></div>'+
+   '<div style="display:flex;gap:8px;padding:10px;border-top:1px solid var(--linha)">'+
+   '<input id="supTx" placeholder="Escreva pra equipe HENRIQUECER…" onkeydown="if(event.key===\\'Enter\\')enviarSuporte()"/>'+
+   '<button class="btn" onclick="enviarSuporte()">Enviar</button></div></div>';
+  carregarSuporte();
+}
+function carregarSuporte(){
+  api('/api/crm/suporte').then(function(d){
+    var bx=document.getElementById('supMsgs');if(!bx)return;
+    AV.sup=0;pintarAvisos();
+    if(d&&d.pendenteMigracao){bx.innerHTML='<div class="mini">O canal de suporte está sendo preparado pra este escritório — enquanto isso, fale com a HENRIQUECER pelo WhatsApp.</div>';return}
+    var ms=(d&&d.mensagens)||[];
+    if(!ms.length){bx.innerHTML='<div class="mini">Nenhuma mensagem ainda. Manda a primeira — a equipe HENRIQUECER responde por aqui. 💛</div>';return}
+    bx.innerHTML=ms.map(function(m){
+      var minha=m.autor==='escritorio';
+      return '<div class="balao '+(minha?'ia':'lead')+'" style="align-self:'+(minha?'flex-end':'flex-start')+'">'+esc(m.texto)+
+        '<small>'+(minha?esc(m.autor_nome||'Você'):'HENRIQUECER')+' · '+new Date(m.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small></div>';
+    }).join('');
+    bx.scrollTop=bx.scrollHeight;
+  }).catch(function(){var bx=document.getElementById('supMsgs');if(bx)bx.innerHTML='<div class="mini">Não consegui carregar — tenta de novo.</div>'});
+}
+function enviarSuporte(){
+  var inp=document.getElementById('supTx');
+  var t=(inp&&inp.value||'').trim();if(!t)return;
+  api('/api/crm/suporte',{method:'POST',body:JSON.stringify({texto:t})})
+    .then(function(){if(inp)inp.value='';carregarSuporte()})
+    .catch(function(e){toast(e.message,'erro')});
 }
 var NV={aba:'nov'};
 function renderNovidades(){
@@ -1049,6 +1152,7 @@ var TOUR_PASSOS=[
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
  {el:'aside .mi[data-v="agenda"]',t:'Agenda',p:'Reuniões e follow-ups com cores: dourado é pendente, verde realizada, vermelho não compareceu. Dá pra adiar com o botão "+1 dia" e agendar direto do cabeçalho de qualquer conversa.'},
  {el:'aside .mi[data-v="financeiro"]',t:'Financeiro',p:'Parcelas dos honorários com status pago, pendente e atrasado — e o botão 💬 Cobrar envia a cobrança educada pelo WhatsApp com um clique. Os contratos fechados ficam listados aqui também.'},
+ {el:'aside .mi[data-v="suporte"]',t:'Suporte HENRIQUECER',p:'Canal direto com a equipe que cuida do seu sistema, sem sair do CRM. E nos comentários, mencione um colega com @nome — o sininho no topo avisa quem foi citado.'},
  {t:'É isso! 💛',p:'Tudo o que mudou fica registrado na aba Novidades — e este tour pode ser revisto por lá quando quiser.'}
 ];
 function iniciarTour(){
@@ -2423,6 +2527,8 @@ function renderDemandas(){
     h+='</tbody></table></div>';
   }
   el.innerHTML=h;
+  // veio de um aviso de menção? abre a demanda citada
+  if(DEM_ABRIR){var dAbrir=DEM_ABRIR;DEM_ABRIR=null;abrirDemanda(dAbrir)}
 }
 function soltarDemanda(ev,colEl){
   ev.preventDefault();colEl.classList.remove('drag');

@@ -175,6 +175,7 @@ const HTML = /* html */ `<!doctype html>
       <button id="tabAdv" class="on" onclick="mostrar('adv')">Advogados</button>
       <button id="tabLeads" onclick="mostrar('leads')">Leads</button>
       <button id="tabSug" onclick="mostrar('sug')">Sugestões<span id="sugBadge" class="tabbadge hidden"></span></button>
+      <button id="tabSup" onclick="mostrar('suporte')">Suporte<span id="supBadge" class="tabbadge hidden"></span></button>
     </div>
 
     <section id="secCentral" class="hidden"><div id="centralRoot"></div></section>
@@ -182,6 +183,11 @@ const HTML = /* html */ `<!doctype html>
     <section id="secSug" class="hidden">
       <div class="row"><h2>Sugestões dos escritórios</h2></div>
       <div id="sugRoot"></div>
+    </section>
+
+    <section id="secSup" class="hidden">
+      <div class="row"><h2>Suporte aos escritórios</h2></div>
+      <div id="supRoot"></div>
     </section>
 
     <section id="secAdv">
@@ -252,13 +258,84 @@ function mostrar(t){
   document.getElementById('secLeads').classList.toggle('hidden',t!=='leads');
   document.getElementById('secCentral').classList.toggle('hidden',t!=='central');
   document.getElementById('secSug').classList.toggle('hidden',t!=='sug');
+  document.getElementById('secSup').classList.toggle('hidden',t!=='suporte');
   document.getElementById('tabAdv').classList.toggle('on',t==='adv');
   document.getElementById('tabLeads').classList.toggle('on',t==='leads');
   document.getElementById('tabCentral').classList.toggle('on',t==='central');
   document.getElementById('tabSug').classList.toggle('on',t==='sug');
+  document.getElementById('tabSup').classList.toggle('on',t==='suporte');
   if(t==='leads')carregarLeads();
   if(t==='central')carregarCentral();
   if(t==='sug')carregarSugestoes();
+  if(t==='suporte')carregarSuporteAdm();
+}
+// =============== SUPORTE AOS ESCRITÓRIOS (canal do CRM) ===============
+var SUPTHREADS=[];var SUP_ATUAL=null;
+async function carregarSuporteAdm(){
+  const el=document.getElementById('supRoot');
+  el.innerHTML='<div class="vazio">Carregando…</div>';
+  try{
+    const d=await api('/admin/suporte');
+    if(d.pendenteMigracao){el.innerHTML='<div class="vazio">Rode a migração v2.4 (chat interno) no Supabase pra ativar o canal de suporte.</div>';return}
+    SUPTHREADS=d.threads||[];
+    renderSuporteAdm();
+    atualizarSupBadge(true);
+  }catch(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'}
+}
+function renderSuporteAdm(){
+  const el=document.getElementById('supRoot');
+  if(!SUPTHREADS.length){el.innerHTML='<div class="vazio">Nenhuma conversa ainda — quando um escritório escrever na aba Suporte do CRM, aparece aqui.</div>';return}
+  let h='<table class="tabela"><thead><tr><th>Escritório</th><th>Última mensagem</th><th>Quando</th><th></th></tr></thead><tbody>';
+  SUPTHREADS.forEach(function(t){
+    const ult=t.ultima||{};
+    h+='<tr style="cursor:pointer" onclick="abrirSuporteAdm(\\''+t.tenant_id+'\\')"><td><b>'+esc(t.escritorio)+'</b>'+(t.nao_lidas?' <span class="tabbadge">'+t.nao_lidas+'</span>':'')+'</td>'+
+      '<td style="max-width:420px">'+(ult.autor==='henriquecer'?'<span class="muted">Você: </span>':'')+esc(String(ult.texto||'').slice(0,90))+'</td>'+
+      '<td class="muted" style="white-space:nowrap">'+(ult.created_at?new Date(ult.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')+'</td>'+
+      '<td><button class="btn ghost sm">Abrir</button></td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table>';
+}
+async function abrirSuporteAdm(tid){
+  SUP_ATUAL=tid;
+  const t=SUPTHREADS.find(function(x){return x.tenant_id===tid})||{};
+  const el=document.getElementById('supRoot');
+  el.innerHTML='<div class="row"><button class="btn ghost sm" onclick="carregarSuporteAdm()">← Voltar</button><h2 style="font-size:16px">'+esc(t.escritorio||'Escritório')+'</h2></div>'+
+   '<div class="card" style="max-width:680px;padding:0;overflow:hidden;display:flex;flex-direction:column;height:55vh;min-height:340px">'+
+   '<div id="supAdmMsgs" style="flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px"><div class="muted">Carregando…</div></div>'+
+   '<div style="display:flex;gap:8px;padding:10px;border-top:1px solid var(--linha)">'+
+   '<input id="supAdmTx" placeholder="Responder como Suporte HENRIQUECER…" style="flex:1" onkeydown="if(event.key===\\'Enter\\')responderSuporteAdm()"/>'+
+   '<button class="btn sm" onclick="responderSuporteAdm()">Enviar</button></div></div>';
+  try{
+    const d=await api('/admin/suporte/'+tid);
+    const bx=document.getElementById('supAdmMsgs');if(!bx)return;
+    const ms=d.mensagens||[];
+    bx.innerHTML=ms.length?ms.map(function(m){
+      const meu=m.autor==='henriquecer';
+      return '<div style="align-self:'+(meu?'flex-end':'flex-start')+';max-width:80%;background:'+(meu?'rgba(232,184,75,.13)':'rgba(244,242,236,.05)')+';border:1px solid var(--linha);border-radius:11px;padding:8px 11px;font-size:13px;white-space:pre-wrap">'+esc(m.texto)+
+        '<div class="muted" style="font-size:10px;margin-top:3px">'+esc(m.autor_nome||(meu?'HENRIQUECER':'Escritório'))+' · '+new Date(m.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div></div>';
+    }).join(''):'<div class="muted">Sem mensagens.</div>';
+    bx.scrollTop=bx.scrollHeight;
+    const th=SUPTHREADS.find(function(x){return x.tenant_id===tid});if(th)th.nao_lidas=0;
+    atualizarSupBadge(true);
+  }catch(e){const bx=document.getElementById('supAdmMsgs');if(bx)bx.innerHTML='<div class="muted">Erro: '+esc(e.message)+'</div>'}
+}
+async function responderSuporteAdm(){
+  const inp=document.getElementById('supAdmTx');
+  const t=(inp&&inp.value||'').trim();
+  if(!t||!SUP_ATUAL)return;
+  try{
+    await api('/admin/suporte/'+SUP_ATUAL,{method:'POST',body:JSON.stringify({texto:t})});
+    inp.value='';
+    abrirSuporteAdm(SUP_ATUAL);
+  }catch(e){alert('Erro: '+e.message)}
+}
+async function atualizarSupBadge(local){
+  try{
+    if(!local){const d=await api('/admin/suporte');if(!d.pendenteMigracao)SUPTHREADS=d.threads||[]}
+    const n=SUPTHREADS.reduce(function(a,t){return a+(t.nao_lidas||0)},0);
+    const b=document.getElementById('supBadge');
+    if(b){b.textContent=n;b.classList.toggle('hidden',!n)}
+  }catch(e){}
 }
 // =============== SUGESTÕES DOS ESCRITÓRIOS ===============
 var SUGS=[];
@@ -1053,6 +1130,7 @@ function iniciar(){
   document.getElementById('btnEquipe').classList.toggle('hidden',papel()!=='dono');
   carregarAdv();
   atualizarSugBadge();
+  atualizarSupBadge();
 }
 // selo dourado na aba Sugestões: quantas ainda estão como "Recebida"
 async function atualizarSugBadge(){

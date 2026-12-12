@@ -606,8 +606,12 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.0';
+var VERSAO='2.6.1';
 var NOVIDADES=[
+ {v:'2.6.1',data:'12/12/2026',titulo:'Pasta do caso mais completa',itens:[
+  'Novos campos na pasta e no cadastro de caso: responsável, valor da causa e nº do protocolo/requerimento (perfeito pra caso administrativo no INSS que ainda não virou processo)',
+  'Anotações do caso: um espaço pra estratégia e combinados, separado dos comentários da equipe'
+ ]},
  {v:'2.6.0',data:'12/12/2026',titulo:'⚖️ Radar de processos — o CRM avisa quando o processo anda',itens:[
   'Salve o número CNJ na pasta do caso e pronto: o sistema consulta a base pública do CNJ (DataJud) 2x por dia e manda notificação quando houver movimentação nova',
   'As últimas movimentações ficam visíveis na própria pasta, com classe, órgão julgador e tribunal — e tem botão "Verificar agora" pra consultar na hora',
@@ -1758,6 +1762,14 @@ function desenhaCaso(){
     }
   }else h+='<div class="mini">Peça pra HENRIQUECER ativar a pasta completa (migração v2.5) pra guardar o número do processo e o status do caso.</div>';
   h+='</div>';
+  if(CASO_META){
+    h+='<div class="card" style="margin-top:12px"><h3>📋 Detalhes do caso</h3>'+
+      '<div class="duo"><div><label>Responsável</label><input id="cs_resp" placeholder="Dra. Ana" value="'+esc(meta.responsavel||'')+'"/></div>'+
+      '<div><label>Valor da causa (R$)</label><input id="cs_vcausa" type="number" placeholder="25000" value="'+(meta.valor_causa?Number(meta.valor_causa):'')+'"/></div></div>'+
+      '<label>Protocolo/requerimento (ex.: INSS)</label><input id="cs_protoc" placeholder="123456789-0" value="'+esc(meta.protocolo||'')+'"/>'+
+      '<label>Anotações do caso</label><textarea id="cs_notas" rows="3" placeholder="Estratégia, combinados com o cliente, próximos passos…">'+esc(meta.notas||'')+'</textarea>'+
+      '<button class="btn sm" style="margin-top:10px" onclick="salvarDetalhesCaso()">Salvar detalhes</button></div>';
+  }
   h+='<div class="card" style="margin-top:12px"><h3>📅 Compromissos</h3>';
   if((d.eventos||[]).length){
     d.eventos.slice(0,8).forEach(function(e){
@@ -1796,6 +1808,17 @@ function salvarProcessoCaso(){
     .then(function(){toast(n?'Número salvo — radar de olho no processo ⚖️':'Número removido');abrirCaso(CASO.lead.id)})
     .catch(function(e){toast(e.message,'erro')});
 }
+function salvarDetalhesCaso(){
+  if(!CASO)return;
+  api('/api/crm/casos/'+CASO.lead.id,{method:'PATCH',body:JSON.stringify({
+    responsavel:((document.getElementById('cs_resp')||{}).value||'').trim(),
+    valor_causa:(document.getElementById('cs_vcausa')||{}).value,
+    protocolo:((document.getElementById('cs_protoc')||{}).value||'').trim(),
+    notas:((document.getElementById('cs_notas')||{}).value||'')
+  })})
+    .then(function(){toast('Detalhes do caso salvos')})
+    .catch(function(e){toast(e.message,'erro')});
+}
 function verificarRadar(){
   if(!CASO)return;
   var bt=document.getElementById('rdBt');
@@ -1820,9 +1843,12 @@ function modalNovoCaso(){
    '<label>Nome do cliente *</label><input id="nc_nome" placeholder="Maria da Silva"/>'+
    '<div class="duo"><div><label>WhatsApp (opcional)</label><input id="nc_ctt" placeholder="82999998888"/></div>'+
    '<div><label>Área</label><input id="nc_area" placeholder="previdenciário"/></div></div>'+
-   '<label>Número do processo (CNJ, opcional — liga o radar ⚖️)</label><input id="nc_proc" placeholder="0000000-00.0000.0.00.0000"/>'+
+   '<div class="duo"><div><label>Nº do processo (CNJ — liga o radar ⚖️)</label><input id="nc_proc" placeholder="0000000-00.0000.0.00.0000"/></div>'+
+   '<div><label>Protocolo/requerimento (ex.: INSS)</label><input id="nc_protoc" placeholder="123456789-0"/></div></div>'+
    '<div class="duo"><div><label>Honorário contratado (R$)</label><input id="nc_hon" type="number" placeholder="3000"/></div>'+
    '<div><label>Já recebido (R$)</label><input id="nc_rec" type="number" placeholder="1000"/></div></div>'+
+   '<div class="duo"><div><label>Valor da causa (R$, opcional)</label><input id="nc_vcausa" type="number" placeholder="25000"/></div>'+
+   '<div><label>Responsável</label><input id="nc_resp" placeholder="Dra. Ana"/></div></div>'+
    '<label>Origem</label><select id="nc_orig">'+ORIGENS.map(function(o){return '<option>'+esc(o)+'</option>'}).join('')+'</select>'+
    '<div class="erroMsg" id="nc_err"></div>'+
    '<button class="btn" style="width:100%;margin-top:12px" id="nc_bt" onclick="salvarNovoCaso()">Criar caso</button>');
@@ -1838,6 +1864,9 @@ function salvarNovoCaso(){
     contato:((document.getElementById('nc_ctt')||{}).value||'').trim(),
     area_juridica:((document.getElementById('nc_area')||{}).value||'').trim(),
     numero_processo:((document.getElementById('nc_proc')||{}).value||'').trim(),
+    protocolo:((document.getElementById('nc_protoc')||{}).value||'').trim(),
+    valor_causa:(document.getElementById('nc_vcausa')||{}).value,
+    responsavel:((document.getElementById('nc_resp')||{}).value||'').trim(),
     honorario_inicial:(document.getElementById('nc_hon')||{}).value,
     inicial_recebido:(document.getElementById('nc_rec')||{}).value,
     origem:((document.getElementById('nc_orig')||{}).value)||'indicação'

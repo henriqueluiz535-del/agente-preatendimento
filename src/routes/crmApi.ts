@@ -1759,10 +1759,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       });
     }
     const numero = String(b.numero_processo ?? '').trim().slice(0, 40);
-    if (numero) {
-      await db
-        .from('crm_casos')
-        .upsert({ tenant_id: u.tenant_id, lead_id: lead.id, numero_processo: numero }, { onConflict: 'lead_id' });
+    const responsavel = String(b.responsavel ?? '').trim().slice(0, 80);
+    const valorCausa = Number(b.valor_causa ?? 0) || 0;
+    const protocolo = String(b.protocolo ?? '').trim().slice(0, 60);
+    if (numero || responsavel || valorCausa || protocolo) {
+      const casoRow: Record<string, unknown> = { tenant_id: u.tenant_id, lead_id: lead.id };
+      if (numero) casoRow.numero_processo = numero;
+      if (responsavel) casoRow.responsavel = responsavel;
+      if (valorCausa) casoRow.valor_causa = valorCausa;
+      if (protocolo) casoRow.protocolo = protocolo;
+      const { error: eCaso } = await db.from('crm_casos').upsert(casoRow, { onConflict: 'lead_id' });
+      if (eCaso && numero) {
+        // migração dos detalhes pendente — garante pelo menos o radar
+        await db
+          .from('crm_casos')
+          .upsert({ tenant_id: u.tenant_id, lead_id: lead.id, numero_processo: numero }, { onConflict: 'lead_id' });
+      }
     }
     logger.info({ tenant: u.tenant_id, lead: lead.id }, 'Caso manual cadastrado pelo CRM');
     return reply.send({ ok: true, lead_id: lead.id });
@@ -1821,13 +1833,18 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       }
     }
     if (b.notas !== undefined) registro.notas = String(b.notas).slice(0, 4000) || null;
+    if (b.responsavel !== undefined) registro.responsavel = String(b.responsavel).trim().slice(0, 80) || null;
+    if (b.valor_causa !== undefined) registro.valor_causa = Number(b.valor_causa) || null;
+    if (b.protocolo !== undefined) registro.protocolo = String(b.protocolo).trim().slice(0, 60) || null;
     let { error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' });
-    if (error && 'radar_status' in registro) {
-      // migração do radar (v2.6) ainda não rodou — salva sem os campos do radar
-      delete registro.radar_status;
-      delete registro.radar_checado_em;
-      delete registro.radar_detalhe;
-      ({ error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' }));
+    if (error) {
+      // alguma migração mais nova pode não ter rodado — tenta sem os campos opcionais
+      const opcionais = ['radar_status', 'radar_checado_em', 'radar_detalhe', 'responsavel', 'valor_causa', 'protocolo'];
+      const tinha = opcionais.some((c) => c in registro);
+      if (tinha) {
+        for (const c of opcionais) delete registro[c];
+        ({ error } = await db.from('crm_casos').upsert(registro, { onConflict: 'lead_id' }));
+      }
     }
     if (error) return reply.code(400).send({ error: 'rode a migração v2.5 (casos) no Supabase pra ativar a pasta do caso' });
     return reply.send({ ok: true });

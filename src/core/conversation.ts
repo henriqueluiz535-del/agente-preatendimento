@@ -15,6 +15,7 @@ import {
   registrarAtribuicao,
   touchConversa,
   chipSistema,
+  promoverConversaEspelho,
 } from '../db/repositories.js';
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
@@ -115,12 +116,20 @@ export async function handleLeadMessage(
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
 
   // Conversa "espelho" (aba Outros do CRM): a Júria NUNCA responde aqui —
-  // só registra a mensagem pra thread ficar completa. Vira atendimento da
-  // Júria apenas se for promovida a lead no CRM (ou via #atender).
+  // só registra a mensagem pra thread ficar completa. Exceção: se a mensagem
+  // chegou COM origem de anúncio (ctwa), o contato virou lead de verdade —
+  // promove e segue pra triagem (vale pra importados e barrados antigos).
   if (conversa.espelho) {
-    await addMessage(conversa.id, 'user', texto);
-    await touchConversa(conversa.id);
-    return;
+    if (anuncio?.id) {
+      await promoverConversaEspelho(conversa.id, 'ativo');
+      await chipSistema(conversa.id, 'Chegou por anúncio — Júria assumiu a triagem');
+      conversa.espelho = false;
+      conversa.status = 'ativo';
+    } else {
+      await addMessage(conversa.id, 'user', texto);
+      await touchConversa(conversa.id);
+      return;
+    }
   }
 
   // Contato novo: a Júria acabou de iniciar a triagem — avisa o celular do escritório

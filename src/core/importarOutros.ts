@@ -70,7 +70,16 @@ export async function importarOutros(tenant: Tenant): Promise<ResultadoImportaca
   if (!tenant.evolution_instance) return resultado;
 
   const chats = await findChats(tenant.evolution_instance);
-  // Mais recentes primeiro, respeitando o teto
+  // A ordem da Evolution varia por versão — ordena pela última atividade
+  // (quando o registro traz) pra garantir que o teto fique com os recentes.
+  const tsChat = (c: any): number => {
+    const cand = c?.updatedAt ?? c?.lastMsgTimestamp ?? c?.lastMessage?.messageTimestamp ?? null;
+    if (cand == null) return 0;
+    if (typeof cand === 'number') return cand > 1e12 ? cand : cand * 1000;
+    const d = Date.parse(String(cand));
+    return Number.isNaN(d) ? 0 : d;
+  };
+  chats.sort((a, b) => tsChat(b) - tsChat(a));
   const lista = chats.slice(0, MAX_CHATS * 2); // folga pra descartar grupos
   const numeroAdv = (tenant.whatsapp_advogado ?? '').replace(/\D/g, '');
 

@@ -55,6 +55,14 @@ export async function uploadAnexo(path: string, base64: string, mimetype: string
   }
 }
 
+/** Remove um objeto do Storage (limpeza ao excluir mensagem rápida de mídia). */
+export async function removerAnexoStorage(path: string): Promise<void> {
+  await fetch(`${config.supabase.url}/storage/v1/object/${BUCKET}/${path}`, {
+    method: 'DELETE',
+    headers: headers(),
+  });
+}
+
 /** Baixa um anexo do Storage (para servir ao CRM/painel). */
 export async function baixarAnexoStorage(
   path: string,

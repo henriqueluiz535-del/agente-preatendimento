@@ -188,11 +188,19 @@ export async function getOrCreateConversaEspelho(
   return data as Conversation;
 }
 
-/** Promove uma conversa "Outros" a conversa normal (entra no funil). */
-export async function promoverConversaEspelho(conversationId: string): Promise<void> {
+/**
+ * Promove uma conversa "Outros" a conversa normal (entra no funil).
+ * status 'ativo' = a Júria passa a atender (anúncio/#atender);
+ * status 'encaminhado' = entra no funil mas a Júria fica em silêncio
+ * (promoção manual pelo CRM — cliente antigo não deve receber triagem).
+ */
+export async function promoverConversaEspelho(
+  conversationId: string,
+  status: 'ativo' | 'encaminhado' = 'ativo',
+): Promise<void> {
   const { error } = await db
     .from('conversations')
-    .update({ espelho: false, status: 'ativo', updated_at: new Date().toISOString() })
+    .update({ espelho: false, status, updated_at: new Date().toISOString() })
     .eq('id', conversationId);
   if (error) throw error;
 }

@@ -3,7 +3,7 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
-import { baixarAnexoStorage, uploadAnexo, extensaoDoMime } from '../db/storage.js';
+import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
 import { ensureLead, addMessage } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
@@ -525,6 +525,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('tenant_id', u.tenant_id)
       .maybeSingle();
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    // Já fixada (outro aparelho/aba antiga)? Confirma sem reclamar do limite.
+    const { data: ja } = await db
+      .from('crm_fixadas')
+      .select('conversation_id')
+      .eq('user_id', u.id)
+      .eq('conversation_id', cid)
+      .maybeSingle();
+    if (ja) return reply.send({ ok: true });
     const { count } = await db
       .from('crm_fixadas')
       .select('*', { count: 'exact', head: true })
@@ -549,12 +557,23 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/conversas-previa', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const { data: convs } = await db
+    // Janela por ATIVIDADE (updated_at), não por criação — senão conversas
+    // antigas que voltaram a falar hoje ficam sem prévia/badge. Fallback por
+    // created_at enquanto a migração do updated_at não rodou.
+    let { data: convs, error: eConv } = (await db
       .from('conversations')
       .select('id')
       .eq('tenant_id', u.tenant_id)
-      .order('created_at', { ascending: false })
-      .limit(300);
+      .order('updated_at', { ascending: false })
+      .limit(300)) as { data: any[] | null; error: any };
+    if (eConv) {
+      ({ data: convs } = (await db
+        .from('conversations')
+        .select('id')
+        .eq('tenant_id', u.tenant_id)
+        .order('created_at', { ascending: false })
+        .limit(300)) as { data: any[] | null; error: any });
+    }
     const ids = (convs ?? []).map((c: any) => c.id);
     if (!ids.length) return reply.send({ previas: {} });
     const { data: msgs, error } = await db
@@ -590,7 +609,20 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
+    const { data: rap } = await db
+      .from('crm_respostas_rapidas')
+      .select('arquivo_path')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
     await db.from('crm_respostas_rapidas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    if (rap?.arquivo_path) {
+      try {
+        await removerAnexoStorage(rap.arquivo_path); // não deixa arquivo órfão
+      } catch {
+        // limpeza é melhor-esforço
+      }
+    }
     return reply.send({ ok: true });
   });
 
@@ -678,9 +710,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { cid } = req.params as { cid: string };
     const conv = await conversaEspelhoDoTenant(u, cid);
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    // Entra no funil mas a Júria fica em SILÊNCIO ('encaminhado') — cliente
+    // antigo promovido não deve receber script de triagem do nada. Pra ligar
+    // a Júria neste contato: #atender no WhatsApp.
     await db
       .from('conversations')
-      .update({ espelho: false, status: 'ativo', updated_at: new Date().toISOString() })
+      .update({ espelho: false, status: 'encaminhado', updated_at: new Date().toISOString() })
       .eq('id', cid);
     await ensureLead(cid, u.tenant_id, conv.nome_contato ?? null);
     logger.info({ tenant: u.tenant_id, conversa: cid }, 'Conversa "Outros" promovida a lead pelo CRM');

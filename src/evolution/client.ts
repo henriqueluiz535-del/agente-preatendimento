@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { logger } from '../logger.js';
+import { variantesContato } from '../db/repositories.js';
 
 // Cliente minimalista da Evolution API.
 // Docs: https://doc.evolution-api.com
@@ -51,17 +52,24 @@ function limparExpirados(): void {
 // Envios manuais FEITOS PELO SISTEMA (CRM/agendadas/grupo): o eco fromMe
 // deles não deve ser gravado de novo — o CRM já registrou a mensagem.
 const enviadosPeloCrm = new Map<string, number>();
+
+// O JID do eco pode vir com/sem o nono dígito em relação ao número usado no
+// envio (caso Nathálya) — por isso o lookup testa as duas variantes.
+function temEnvio(mapa: Map<string, number>, instance: string, number: string, text: string): boolean {
+  return variantesContato(number).some((n) => mapa.has(chaveEnvio(instance, n, text)));
+}
+
 export function foiEnviadoPeloCrm(instance: string, number: string, text: string): boolean {
   const agora = Date.now();
   for (const [k, exp] of enviadosPeloCrm) {
     if (exp < agora) enviadosPeloCrm.delete(k);
   }
-  return enviadosPeloCrm.has(chaveEnvio(instance, number, text));
+  return temEnvio(enviadosPeloCrm, instance, number, text);
 }
 
 export function foiEnviadoPeloBot(instance: string, number: string, text: string): boolean {
   limparExpirados();
-  return enviadosPeloBot.has(chaveEnvio(instance, number, text));
+  return temEnvio(enviadosPeloBot, instance, number, text);
 }
 
 /**

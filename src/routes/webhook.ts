@@ -135,7 +135,10 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
       // Conversas já iniciadas seguem normalmente; #atender libera exceções.
       if ((tenant.modo_atendimento ?? 'todos') === 'so_anuncio') {
         const conversaExistente = await getConversation(tenant.id, msg.contato);
-        if (!conversaExistente) {
+        // Conversa espelho conta como "contato novo" pra Júria: cada mensagem
+        // reavalia a origem — senão um lead barrado uma vez (ou importado)
+        // nunca mais seria atendido, nem mandando a frase do anúncio.
+        if (!conversaExistente || conversaExistente.espelho) {
           const frases = (tenant.frases_anuncio ?? '')
             .split(',')
             .map((f) => f.trim().toLowerCase())
@@ -143,21 +146,30 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           const bateFrase =
             !!msg.texto && frases.some((f) => (msg.texto as string).toLowerCase().includes(f));
           if (!msg.veioDeAnuncio && !bateFrase) {
-            logger.info(
-              { instance, contato: msg.contato },
-              'Modo só-anúncios: contato sem origem de anúncio — Júria não responde',
-            );
-            const textoBloq = msg.texto ?? (msg.isAudio ? '[áudio]' : '[mídia]');
-            await registrarBloqueado(tenant.id, msg.contato, textoBloq);
-            // Caixa completa: a conversa aparece na aba "Outros" do CRM
-            try {
-              const esp = await getOrCreateConversaEspelho(tenant.id, msg.contato, msg.nomeContato);
-              await addMessage(esp.id, 'user', textoBloq);
-              await touchConversa(esp.id);
-            } catch (err) {
-              logger.warn({ err, instance }, 'Falha ao espelhar conversa barrada (migração pendente?)');
+            if (conversaExistente?.espelho) {
+              // segue: handleLeadMessage grava na thread espelho (aba Do celular)
+            } else {
+              logger.info(
+                { instance, contato: msg.contato },
+                'Modo só-anúncios: contato sem origem de anúncio — Júria não responde',
+              );
+              const textoBloq = msg.texto ?? (msg.isAudio ? '[áudio]' : '[mídia]');
+              await registrarBloqueado(tenant.id, msg.contato, textoBloq);
+              // Caixa completa: a conversa aparece na aba "Outros" do CRM
+              try {
+                const esp = await getOrCreateConversaEspelho(tenant.id, msg.contato, msg.nomeContato);
+                await addMessage(esp.id, 'user', textoBloq);
+                await touchConversa(esp.id);
+              } catch (err) {
+                logger.warn({ err, instance }, 'Falha ao espelhar conversa barrada (migração pendente?)');
+              }
+              return;
             }
-            return;
+          } else if (conversaExistente?.espelho) {
+            // Contato espelhado chegou por anúncio: volta pro funil da Júria
+            await promoverConversaEspelho(conversaExistente.id, 'ativo');
+            await chipSistema(conversaExistente.id, 'Chegou por anúncio — Júria assumiu a triagem');
+            logger.info({ instance, contato: msg.contato }, 'Conversa espelho promovida: origem de anúncio detectada');
           }
         }
       }

@@ -1166,7 +1166,7 @@ function desenhaListaConv(){
     var nome=l.nome||c.nome_contato||'(sem nome)';
     var p=PREVIAS[l.conversation_id];
     var fix=FIXADAS.indexOf(l.conversation_id)>-1;
-    var previa=p?previaTexto(p):(l.resumo_caso||l.area_juridica||c.contato||'');
+    var previa=p?previaTexto(p):esc(l.resumo_caso||l.area_juridica||c.contato||'');
     var hora=p?horaCurta(p.em):horaCurta(l.updated_at);
     var novas=p?(p.novas||0):0;
     return '<div class="witem'+(fix?' fx':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
@@ -1283,7 +1283,7 @@ function enviarRespostaOutro(){
     .catch(function(e){if(bt)bt.disabled=false;alert('Não consegui enviar: '+e.message)});
 }
 function promoverOutro(cid){
-  if(!confirm('Promover esta conversa a lead? Ela entra no funil na etapa Novo e passa a contar como lead do escritório.'))return;
+  if(!confirm('Promover esta conversa a lead? Ela entra no funil na etapa Novo. A Júria continua em silêncio nesta conversa — pra ela atender, mande #atender pelo WhatsApp do escritório.'))return;
   var bt=document.getElementById('promBt');if(bt){bt.disabled=true;bt.textContent='Promovendo…'}
   api('/api/crm/outros/'+cid+'/promover',{method:'POST'})
     .then(function(){

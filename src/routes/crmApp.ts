@@ -279,6 +279,8 @@ body.claro .stp{background:#e8e3d5}
 .btn.ghost,.btn.danger{background:transparent;box-shadow:none}
 .btn.ghost:hover{background:rgba(244,242,236,.05)}
 .kpi{position:relative;overflow:hidden}
+.kpi.clik{cursor:pointer;transition:transform .15s cubic-bezier(.23,1,.32,1),border-color .15s ease}
+.kpi.clik:hover{border-color:var(--linha2);transform:translateY(-1px)}
 .kpi::before{content:'';position:absolute;top:0;left:0;width:100%;height:2px;background:linear-gradient(90deg,transparent,rgba(232,184,75,.55),transparent)}
 .leadc{transition:transform .16s cubic-bezier(.23,1,.32,1),border-color .16s ease}
 .leadc:hover{transform:translateY(-1px)}
@@ -604,8 +606,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.5.1';
+var VERSAO='2.5.2';
 var NOVIDADES=[
+ {v:'2.5.2',data:'12/12/2026',titulo:'Painel com "Sua semana" e números clicáveis',itens:[
+  'Novo bloco "Sua semana" no Painel: leads, reuniões realizadas e honorários fechados dos últimos 7 dias, comparados com a semana anterior (↑↓)',
+  'Os números do Painel agora são clicáveis — cada indicador abre direto a tela certa (leads, agenda, casos, funil)',
+  'Escritórios novos já começam com 3 tarefas de boas-vindas nas Demandas, ensinando os primeiros passos'
+ ]},
  {v:'2.5.1',data:'12/12/2026',titulo:'Demandas com visão "Por dia"',itens:[
   'Novo quadro nas Demandas: Atrasadas · Hoje · Próximos dias · Sem prazo · Concluídas hoje — a visão de quem pergunta "o que eu faço agora?"',
   'Arraste a demanda pra Hoje ou Próximos dias e o prazo se ajusta sozinho; soltar em Concluídas conclui na hora',
@@ -1243,6 +1250,28 @@ function nomeCurto(){
 }
 function verAgendaHoje(){AG.modo='dia';AG.ref=new Date();irPara('agenda')}
 function verPrecisam(){WCV.filtro='precisam';irPara('conversas')}
+function verTriagem(){WCV.filtro='triagem';irPara('conversas')}
+function deltaTag(atual,ant){
+  if(!ant&&!atual)return '<small style="color:var(--t4);font-weight:700">—</small>';
+  if(!ant)return '<small style="color:var(--ok);font-weight:800">novo ↑</small>';
+  var pct=Math.round((atual-ant)/ant*100);
+  if(pct>0)return '<small style="color:var(--ok);font-weight:800">↑ '+pct+'%</small>';
+  if(pct<0)return '<small style="color:var(--erro);font-weight:800">↓ '+Math.abs(pct)+'%</small>';
+  return '<small style="color:var(--t4);font-weight:700">= estável</small>';
+}
+function semanaHtml(d14){
+  if(!d14||!d14.serie||d14.serie.length<14)return '';
+  var soma=function(arr){return arr.reduce(function(a,s){return a+Number(s.total||0)},0)};
+  var lAtual=soma(d14.serie.slice(7)),lAnt=soma(d14.serie.slice(0,7));
+  var vAtual=soma((d14.serie_vendas||[]).slice(7)),vAnt=soma((d14.serie_vendas||[]).slice(0,7));
+  var rAtual=soma((d14.serie_reunioes||[]).slice(7)),rAnt=soma((d14.serie_reunioes||[]).slice(0,7));
+  return '<div class="card" style="margin-bottom:12px"><h3>Sua semana <small>· últimos 7 dias vs os 7 anteriores</small></h3>'+
+    '<div class="hono">'+
+    '<div class="h"><div class="v">'+lAtual+' '+deltaTag(lAtual,lAnt)+'</div><div class="t">Leads novos</div></div>'+
+    '<div class="h"><div class="v">'+rAtual+' '+deltaTag(rAtual,rAnt)+'</div><div class="t">Reuniões realizadas</div></div>'+
+    '<div class="h gold"><div class="v">'+dinheiro(vAtual)+' '+deltaTag(vAtual,vAnt)+'</div><div class="t">Honorários fechados</div></div>'+
+    '</div></div>';
+}
 function verFinanceiro(){irPara('financeiro')}
 function verDemandas(){DM.modo='dia';irPara('demandas')}
 var ULINKS=[
@@ -1274,8 +1303,12 @@ function resumoDiaHtml(R){
 function renderPainel(dias){
   var el=document.getElementById('vw-painel');
   el.innerHTML=skl();
-  Promise.all([api('/api/crm/dashboard?dias='+dias),api('/api/crm/resumo-dia').catch(function(){return null})]).then(function(rs){
-    var d=rs[0];var R=rs[1];
+  Promise.all([
+    api('/api/crm/dashboard?dias='+dias),
+    api('/api/crm/resumo-dia').catch(function(){return null}),
+    api('/api/crm/dashboard?dias=14').catch(function(){return null})
+  ]).then(function(rs){
+    var d=rs[0];var R=rs[1];var d14=rs[2];
     var k=d.kpis,h='';
     var nm=nomeCurto();
     var dataLonga=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
@@ -1291,10 +1324,17 @@ function renderPainel(dias){
     var hoje=new Date().toISOString().slice(0,10);
     var fups=(d.reunioes_semana||[]).filter(function(e){return e.tipo==='followup'&&String(e.inicio).slice(0,10)===hoje});
     if(fups.length)h+='<div class="pop">'+SBELL+' <b>'+fups.length+' follow-up(s) hoje:</b> '+fups.map(function(e){return esc(e.titulo)}).join(' · ')+'</div>';
+    h+=semanaHtml(d14);
     h+='<div class="kpis">';
     var conv=k.leads_novos>0?Math.round(k.fechadas/k.leads_novos*100)+'%':'—';
-    [[k.leads_novos,'Leads novos'],[k.em_triagem,'Em triagem'],[k.reunioes_agendadas,'Reuniões agendadas'],[k.reunioes_realizadas,'Reuniões realizadas'],[k.fechadas,'Vendas fechadas'],[conv,'Conversão em venda'],[k.tempo_medio_min+'min','Tempo médio triagem']].forEach(function(x){
-      h+='<div class="kpi"><div class="n">'+x[0]+'</div><div class="l">'+x[1]+'</div></div>'});
+    [[k.leads_novos,'Leads novos',"irPara('leads')"],
+     [k.em_triagem,'Em triagem','verTriagem()'],
+     [k.reunioes_agendadas,'Reuniões agendadas',"irPara('agenda')"],
+     [k.reunioes_realizadas,'Reuniões realizadas',"irPara('agenda')"],
+     [k.fechadas,'Vendas fechadas',"irPara('casos')"],
+     [conv,'Conversão em venda',"irPara('funil')"],
+     [k.tempo_medio_min+'min','Tempo médio triagem','']].forEach(function(x){
+      h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+'><div class="n">'+x[0]+'</div><div class="l">'+x[1]+'</div></div>'});
     h+='</div>';
     // gráfico + reuniões
     var max=Math.max.apply(null,d.serie.map(function(s){return s.total}).concat([1]));

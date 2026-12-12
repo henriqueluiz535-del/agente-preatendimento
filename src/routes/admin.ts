@@ -167,6 +167,36 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         crm = { email: body.email_advogado.trim().toLowerCase(), senha };
       }
 
+      // 3.5. Onboarding semeado: o CRM nunca nasce vazio — demandas de
+      // boas-vindas ensinam os primeiros passos (melhor-esforço).
+      try {
+        await db.from('crm_demandas').insert([
+          {
+            tenant_id: tenant.id,
+            titulo: '👋 Bem-vindo ao seu CRM — comece por aqui',
+            descricao:
+              'Explore o Painel (resumo do seu dia), o Funil e a aba Conversas. Qualquer dúvida, chame a gente na aba Suporte — respondemos por dentro do sistema. Pra concluir esta tarefa, arraste o card pra "Concluídas". 😉',
+            status: 'a_fazer',
+          },
+          {
+            tenant_id: tenant.id,
+            titulo: '📱 Instale o CRM no celular (vira aplicativo)',
+            descricao:
+              'No Android, o navegador oferece "Instalar". No iPhone: Safari → Compartilhar → Adicionar à Tela de Início. Depois ative os avisos em Meu perfil → Notificações no celular — novo lead, reunião e parcela atrasada chegam como notificação.',
+            status: 'a_fazer',
+          },
+          {
+            tenant_id: tenant.id,
+            titulo: '⚡ Crie sua primeira mensagem rápida',
+            descricao:
+              'Aba Conversas → botão ⚡ → + Nova. Cadastre o que vocês mais repetem (valores, endereço, lista de documentos) e envie com 2 cliques — aceita texto, imagem, vídeo, áudio e PDF.',
+            status: 'a_fazer',
+          },
+        ]);
+      } catch {
+        // semear é cortesia — nunca derruba o onboarding
+      }
+
       if (somenteCrm) {
         return reply.send({
           tenant: { id: tenant.id, evolution_instance: instance },

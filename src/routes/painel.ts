@@ -55,6 +55,8 @@ const HTML = /* html */ `<!doctype html>
   .tabs button{background:none;border:none;padding:11px 16px;cursor:pointer;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;font-weight:700;margin-bottom:-1px;transition:color .15s ease}
   .tabs button:hover{color:var(--t2)}
   .tabs button.on{color:var(--dourado);border-color:var(--dourado)}
+  .tabbadge{background:var(--dourado);color:#171310;border-radius:999px;font-size:10.5px;font-weight:800;padding:1px 7px;margin-left:7px;display:inline-block;vertical-align:1px;animation:sgPulsa 1.6s ease infinite}
+  @keyframes sgPulsa{0%,100%{box-shadow:0 0 0 0 rgba(232,184,75,.4)}50%{box-shadow:0 0 0 5px rgba(232,184,75,0)}}
   h2{font-weight:700;margin:0;font-size:21px;letter-spacing:-.3px}
   .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
   /* Botões */
@@ -172,7 +174,7 @@ const HTML = /* html */ `<!doctype html>
       <button id="tabCentral" onclick="mostrar('central')">🎯 Central</button>
       <button id="tabAdv" class="on" onclick="mostrar('adv')">Advogados</button>
       <button id="tabLeads" onclick="mostrar('leads')">Leads</button>
-      <button id="tabSug" onclick="mostrar('sug')">Sugestões</button>
+      <button id="tabSug" onclick="mostrar('sug')">Sugestões<span id="sugBadge" class="tabbadge hidden"></span></button>
     </div>
 
     <section id="secCentral" class="hidden"><div id="centralRoot"></div></section>
@@ -291,6 +293,9 @@ function renderSugestoes(){
 async function mudarSugestao(id,status){
   try{await api('/admin/sugestoes/'+id,{method:'PATCH',body:JSON.stringify({status:status})});
     const s=SUGS.find(function(x){return x.id===id});if(s)s.status=status;
+    const novas=SUGS.filter(function(x){return x.status==='recebida'}).length;
+    const b=document.getElementById('sugBadge');
+    if(b){b.textContent=novas;b.classList.toggle('hidden',!novas)}
   }catch(e){alert('Erro: '+e.message)}
 }
 function responderSugestao(id){
@@ -1047,6 +1052,17 @@ function iniciar(){
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('btnEquipe').classList.toggle('hidden',papel()!=='dono');
   carregarAdv();
+  atualizarSugBadge();
+}
+// selo dourado na aba Sugestões: quantas ainda estão como "Recebida"
+async function atualizarSugBadge(){
+  try{
+    const d=await api('/admin/sugestoes');
+    SUGS=d.sugestoes||[];
+    const novas=SUGS.filter(function(s){return s.status==='recebida'}).length;
+    const b=document.getElementById('sugBadge');
+    if(b){b.textContent=novas;b.classList.toggle('hidden',!novas)}
+  }catch(e){}
 }
 
 // ---- Gestão de equipe (somente dono) ----

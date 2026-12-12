@@ -532,7 +532,9 @@ function copiarRelatorio(bt){
 var AG_TIPOS=[
  ['reuniao','📅 Reunião agendada','Qualquer escritório marcou reunião'],
  ['venda','💰 Venda fechada','Cliente fechou contrato — com o valor no honorariômetro'],
- ['marco','🏆 Marcos do ano','A cada R$ 50 mil gerados no ano']
+ ['marco','🏆 Marcos do ano','A cada R$ 50 mil gerados no ano'],
+ ['suporte','🆘 Suporte: mensagem nova','Um escritório escreveu no canal de suporte do CRM'],
+ ['sugestao','💡 Sugestão nova','Um escritório enviou sugestão pela caixa do CRM']
 ];
 function u8Chave(b64){var pad='='.repeat((4-b64.length%4)%4);var base=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');var raw=atob(base);var arr=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i);return arr}
 function agPrefs(){try{return JSON.parse(localStorage.getItem('ag_push_prefs')||'{}')}catch(e){return{}}}

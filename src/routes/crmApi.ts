@@ -8,7 +8,7 @@ import { ensureLead, addMessage } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
-import { avisarAgenciaReuniao, avisarAgenciaVenda } from '../core/central.js';
+import { avisarAgenciaReuniao, avisarAgenciaVenda, enviarPushAgencia } from '../core/central.js';
 
 // Etapas válidas do funil
 const ETAPAS = ['novo', 'qualificado', 'reuniao', 'followup', 'proposta', 'negociacao', 'fechado', 'perdido'];
@@ -618,6 +618,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .single();
     if (error) return reply.code(400).send({ error: 'a caixa de sugestões ainda não foi ativada — avise a HENRIQUECER' });
     logger.info({ tenant: u.tenant_id, sugestao: data.id }, 'Nova sugestão de escritório recebida');
+    // avisa o time HENRIQUECER no celular (push da agência, custo zero)
+    db.from('tenants').select('nome_escritorio').eq('id', u.tenant_id).maybeSingle().then(({ data: t }) => {
+      enviarPushAgencia('sugestao', `💡 Sugestão nova — ${t?.nome_escritorio ?? 'escritório'}`, texto.slice(0, 120)).catch(() => {});
+    });
     return reply.send({ sugestao: data });
   });
 
@@ -1445,6 +1449,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'o canal de suporte ainda está sendo preparado — por enquanto, fale com a HENRIQUECER pelo WhatsApp' });
     }
     logger.info({ tenant: u.tenant_id }, 'Mensagem de suporte enviada pelo CRM');
+    // avisa o time HENRIQUECER no celular (push da agência, custo zero)
+    db.from('tenants').select('nome_escritorio').eq('id', u.tenant_id).maybeSingle().then(({ data: t }) => {
+      enviarPushAgencia('suporte', `🆘 Suporte — ${t?.nome_escritorio ?? 'escritório'}`, texto.slice(0, 120)).catch(() => {});
+    });
     return reply.send({ mensagem: data });
   });
 

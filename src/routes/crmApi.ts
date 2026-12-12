@@ -1214,7 +1214,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .insert({
         tenant_id: u.tenant_id,
         lead_id: b.lead_id ?? null,
-        tipo: b.tipo === 'followup' ? 'followup' : 'reuniao',
+        tipo: b.tipo === 'followup' ? 'followup' : b.tipo === 'audiencia' ? 'audiencia' : 'reuniao',
         titulo: b.titulo,
         inicio: b.inicio,
         local: b.local ?? 'Meet',
@@ -1236,7 +1236,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const quando = new Date(b.inicio).toLocaleString('pt-BR', {
         day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Maceio',
       });
-      enviarPushTenant(u.tenant_id, 'reuniao', '📅 Reunião agendada', `${b.titulo} — ${quando}${b.local ? ` · ${b.local}` : ''}`).catch(() => {});
+      const titulo = b.tipo === 'audiencia' ? '⚖️ Audiência marcada' : '📅 Reunião agendada';
+      enviarPushTenant(u.tenant_id, 'reuniao', titulo, `${b.titulo} — ${quando}${b.local ? ` · ${b.local}` : ''}`).catch(() => {});
       avisarAgenciaReuniao(u.tenant_id, String(b.titulo), String(b.inicio)).catch(() => {});
     }
     return reply.send({ evento: data });

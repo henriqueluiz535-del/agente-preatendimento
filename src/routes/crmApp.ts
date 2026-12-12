@@ -222,6 +222,8 @@ tbody tr:hover{background:var(--sup3)}
 .mdia.hoje .num{color:var(--dourado)}
 .evm{display:block;font-size:9px;font-weight:700;border-radius:5px;padding:2px 5px;margin-top:3px;background:rgba(232,184,75,.16);color:var(--dourado);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .evm.f{background:rgba(109,179,242,.14);color:var(--azul)}
+.evm.au{background:rgba(181,140,230,.16);color:var(--roxo)}
+.ev.au{border-left-color:var(--roxo)}
 .sem7{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
 @media(max-width:820px){.sem7{grid-template-columns:repeat(2,1fr)}.mdia{min-height:54px}}
 .dia7{background:var(--card2);border:1px solid var(--linha);border-radius:11px;padding:8px;min-height:105px}
@@ -606,8 +608,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.2';
+var VERSAO='2.6.3';
 var NOVIDADES=[
+ {v:'2.6.3',data:'12/12/2026',titulo:'⚖️ Audiências na Agenda + atalhos na ficha do lead',itens:[
+  'Novo tipo de compromisso: Audiência — com cor própria (roxo) no calendário e aviso "⚖️ Audiência marcada" no celular',
+  'Se houver audiência no dia, o resumo do Painel destaca com ⚖️',
+  'A ficha do lead ganhou atalhos: 💬 Conversa (abre o chat do WhatsApp dele) e 📁 Pasta (quando é cliente fechado)'
+ ]},
  {v:'2.6.2',data:'12/12/2026',titulo:'Gráfico que responde',itens:[
   'Clique em qualquer barra do gráfico "Leads por dia" e veja QUEM são os leads daquele dia — com hora, origem, etapa e atalho pra ficha'
  ]},
@@ -1305,7 +1312,8 @@ function resumoDiaHtml(R){
   var itens=[];
   if(evs.length){
     var pr=new Date(evs[0].inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-    itens.push(['📅',evs.length+(evs.length>1?' compromissos hoje':' compromisso hoje'),pr+' · '+esc(evs[0].titulo),'verAgendaHoje()','']);
+    var temAud=evs.some(function(e){return e.tipo==='audiencia'});
+    itens.push([temAud?'⚖️':'📅',evs.length+(evs.length>1?' compromissos hoje':' compromisso hoje'),pr+' · '+(evs[0].tipo==='audiencia'?'⚖️ ':'')+esc(evs[0].titulo),'verAgendaHoje()','']);
   }
   if(R.precisam)itens.push(['💬',R.precisam+(R.precisam>1?' conversas precisam':' conversa precisa')+' de você','encaminhadas pela Júria ou com ela pausada','verPrecisam()','']);
   if(p.atrasadas)itens.push(['⚠️',p.atrasadas+(p.atrasadas>1?' parcelas atrasadas':' parcela atrasada'),brl(p.atrasado_valor||0)+' em atraso — dá pra cobrar pelo WhatsApp','verFinanceiro()',' alerta']);
@@ -1477,8 +1485,10 @@ function abrirLead(id){
      '<button class="btn sm" onclick="moverEtapaModal(\\''+l.id+'\\')">Mover</button></div>';
   h+='<label>Observações (contexto pra reunião, detalhes do caso…)</label><textarea id="nts" rows="3">'+esc(l.notas||'')+'</textarea>';
   h+='<div class="duo" style="margin-top:10px"><button class="btn sm" onclick="salvarNotas(\\''+l.id+'\\')">Salvar observações</button>'+
+     (l.conversation_id?'<button class="btn ghost sm" onclick="fecharModal();verConversaDoCaso(\\''+l.id+'\\')">💬 Conversa</button>':'')+
      '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">Agendar</button>'+
-     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Criar grupo</button>':'')+'</div>';
+     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
+     (l.etapa==='fechado'?'<button class="btn ghost sm" onclick="fecharModal();abrirCasoDe(\\''+l.id+'\\')">📁 Pasta</button>':'')+'</div>';
   h+=cmtHtml('lead',l.id);
   h+='<div id="convBox" style="margin-top:14px" class="mini">Carregando conversa…</div>';
   abrirModal(h);
@@ -1669,8 +1679,12 @@ function desenhaLeads(){
 // =============== CASOS (a pasta viva do cliente fechado) ===============
 var CASOS=[];var CASO=null;var CASO_META=true;
 var ST_CASO={ativo:['Ativo','reuniao'],concluido:['Concluído','fechado'],arquivado:['Arquivado','']};
+var CASO_ABRIR=null;
+function abrirCasoDe(id){CASO_ABRIR=id;irPara('casos')}
 function renderCasos(){
   CASO=null;
+  // veio de um atalho "📁 Pasta"? abre direto, sem passar pela lista
+  if(CASO_ABRIR){var ca=CASO_ABRIR;CASO_ABRIR=null;abrirCaso(ca);return}
   var el=document.getElementById('vw-casos');
   el.innerHTML='<div class="row"><h2>Casos</h2></div>'+skl();
   api('/api/crm/casos').then(function(d){
@@ -2654,7 +2668,8 @@ function evVisivel(e){
   if(AG.filtro==='faltas')return s==='nao_compareceu';
   return true;
 }
-function clsEv(e){var s=stEv(e);return (s==='realizada'?' re':'')+(s==='nao_compareceu'?' nc':'')}
+function clsEv(e){var s=stEv(e);return (s==='realizada'?' re':'')+(s==='nao_compareceu'?' nc':'')+(e.tipo==='audiencia'?' au':'')}
+function tipoEvLabel(e){return e.tipo==='followup'?'Follow-up':e.tipo==='audiencia'?'⚖️ Audiência':'Reunião'}
 function renderAgenda(){
   var ini,fim,ref=AG.ref;
   ini=new Date(ref.getFullYear(),ref.getMonth()-1,1);fim=new Date(ref.getFullYear(),ref.getMonth()+2,1);
@@ -2716,7 +2731,7 @@ function desenharAgenda(){
       h+='<div class="dia7'+((j===0||j===6)?' fds':'')+'"><h5>'+nomes[j]+'<b>'+dj.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+(dj.toDateString()===hojeStr?' · hoje':'')+'</b></h5>';
       evsDoDia(dj).forEach(function(e){
         var hh=new Date(e.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-        h+='<div class="ev'+(e.tipo==='followup'?' f':'')+clsEv(e)+'" onclick="abrirEvento(\\''+e.id+'\\')"><b>'+(e.tipo==='followup'?'Follow-up':'Reunião')+'</b>'+esc(e.titulo)+' · '+hh+'</div>'});
+        h+='<div class="ev'+(e.tipo==='followup'?' f':'')+clsEv(e)+'" onclick="abrirEvento(\\''+e.id+'\\')"><b>'+tipoEvLabel(e)+'</b>'+esc(e.titulo)+' · '+hh+'</div>'});
       h+='</div>'}
     h+='</div>';
   }
@@ -2726,17 +2741,17 @@ function desenharAgenda(){
     if(!lista.length)h+='<div class="vazio">Nenhum compromisso neste dia. 🍃</div>';
     lista.forEach(function(e){
       var hh=new Date(e.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-      h+='<div class="ev'+(e.tipo==='followup'?' f':'')+clsEv(e)+'" style="margin-bottom:10px" onclick="abrirEvento(\\''+e.id+'\\')"><b>'+hh+' · '+(e.tipo==='followup'?'Follow-up':'Reunião · '+esc(e.local||''))+'</b>'+esc(e.titulo)+(e.notas?'<div class="mini">'+esc(e.notas)+'</div>':'')+'</div>'});
+      h+='<div class="ev'+(e.tipo==='followup'?' f':'')+clsEv(e)+'" style="margin-bottom:10px" onclick="abrirEvento(\\''+e.id+'\\')"><b>'+hh+' · '+(e.tipo==='followup'?'Follow-up':tipoEvLabel(e)+' · '+esc(e.local||''))+'</b>'+esc(e.titulo)+(e.notas?'<div class="mini">'+esc(e.notas)+'</div>':'')+'</div>'});
     h+='</div>';
   }
-  h+='<p class="mini" style="margin-top:12px"><span class="dotleg" style="background:var(--dourado)"></span>pendente · <span class="dotleg" style="background:var(--ok)"></span>realizada · <span class="dotleg" style="background:var(--erro)"></span>não compareceu · <span class="dotleg" style="background:var(--azul)"></span>follow-up · clique num evento para atualizar o status</p>';
+  h+='<p class="mini" style="margin-top:12px"><span class="dotleg" style="background:var(--dourado)"></span>pendente · <span class="dotleg" style="background:var(--ok)"></span>realizada · <span class="dotleg" style="background:var(--erro)"></span>não compareceu · <span class="dotleg" style="background:var(--azul)"></span>follow-up · <span class="dotleg" style="background:var(--roxo)"></span>audiência · clique num evento para atualizar o status</p>';
   el.innerHTML=h;
 }
 function modalAgendar(leadId){
   var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
     return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Agendar</h3>'+
-  '<label>Tipo</label><select id="a_tipo"><option value="reuniao">Reunião</option><option value="followup">Follow-up (lembrete)</option></select>'+
+  '<label>Tipo</label><select id="a_tipo"><option value="reuniao">Reunião</option><option value="audiencia">⚖️ Audiência</option><option value="followup">Follow-up (lembrete)</option></select>'+
   '<label>Título *</label><input id="a_tit" placeholder="Reunião com João Pereira"/>'+
   '<label>Lead</label><select id="a_lead">'+opts+'</select>'+
   '<div class="duo"><div><label>Data *</label><input id="a_data" type="date"/></div><div><label>Hora *</label><input id="a_hora" type="time"/></div></div>'+
@@ -2760,7 +2775,7 @@ function abrirEvento(id){
   var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
   var dt=new Date(e.inicio);var s=stEv(e);
   var rot={pendente:'Pendente',realizada:'Realizada',nao_compareceu:'Não compareceu'};
-  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+(e.tipo==='followup'?'Follow-up':'Reunião')+'</h3>'+
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+tipoEvLabel(e)+'</h3>'+
   '<p><b>'+esc(e.titulo)+'</b><br/><span class="mini">'+dt.toLocaleString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(e.local||'')+' · status: <b>'+rot[s]+'</b></span></p>'+
   (e.notas?'<p class="mini">'+esc(e.notas)+'</p>':'')+
   '<div class="duo">'+

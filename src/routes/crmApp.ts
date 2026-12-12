@@ -448,6 +448,8 @@ body.claro .wpinbt.on{filter:none}
 .wfoot input:focus-visible,.wfoot textarea:focus-visible{outline:none}
 .wfoot textarea{resize:none;max-height:110px;line-height:1.45;font-family:inherit;border-radius:18px;overflow-y:auto}
 .wagbt.on{background:#00a884;color:#fff}
+.asspill{display:inline-flex;align-items:center;background:var(--sup2,#1a1710);border:1px solid var(--linha);border-radius:999px;padding:7px 6px 7px 13px;font-size:13px;cursor:pointer;user-select:none}
+.asspill.on{border-color:var(--dourado);color:var(--dourado);background:rgba(232,184,75,.09);font-weight:700}
 .wsend{background:#00a884;border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
 .wsend:disabled{opacity:.5;cursor:default}
 .wagbt{background:#2a3942;border:none;color:#8696a0;width:34px;height:34px;border-radius:50%;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
@@ -2234,26 +2236,57 @@ function nomeAssinatura(){
   var n='';try{n=localStorage.getItem('crm_assina_nome')||localStorage.getItem('crm_nome')||''}catch(e){}
   return n;
 }
-function toggleAssinatura(){
-  var ligado=assinando();
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>✍️ Assinatura nas mensagens</h3>'+
-   '<p class="mini">Com a assinatura ativa, cada mensagem enviada por ESTE aparelho sai com o nome em negrito antes do texto — o contato vê quem está falando. Cada pessoa da equipe escolhe o próprio nome no aparelho dela, mesmo usando a mesma conta.</p>'+
-   '<label>Assinar como</label><input id="assNome" maxlength="40" placeholder="Ex.: Leonardo Barros" value="'+esc(nomeAssinatura())+'"/>'+
-   '<div class="erroMsg" id="assErr"></div>'+
-   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarAssinatura(true)">'+(ligado?'Salvar nome':'Ativar assinatura')+'</button>'+
-   (ligado?'<button class="btn ghost" style="width:100%;margin-top:8px" onclick="salvarAssinatura(false)">Desativar assinatura</button>':''));
+function nomesAssinatura(){
+  try{var a=JSON.parse(localStorage.getItem('crm_assina_nomes')||'[]');return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[]}catch(e){return []}
 }
-function salvarAssinatura(ativar){
-  if(!ativar){
-    try{localStorage.setItem('crm_assina','0')}catch(e){}
-    pintarAssBt();fecharModal();toast('Assinatura desativada');
-    return;
+function guardarNomesAss(a){try{localStorage.setItem('crm_assina_nomes',JSON.stringify(a.slice(0,12)))}catch(e){}}
+function toggleAssinatura(){
+  // semeia a lista com o nome já usado (ou o da conta) na primeira vez
+  var nomes=nomesAssinatura();
+  if(!nomes.length){var n0=nomeAssinatura();if(n0){guardarNomesAss([n0])}}
+  desenhaModalAssinatura();
+}
+function desenhaModalAssinatura(){
+  var nomes=nomesAssinatura();
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>✍️ Assinatura nas mensagens</h3>'+
+   '<p class="mini">A mensagem sai com o nome em negrito antes do texto — o contato vê quem está falando. Toque num nome pra assinar como ele. A escolha vale só neste aparelho, então cada pessoa da equipe pode ter o seu.</p>';
+  if(nomes.length){
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px">'+nomes.map(function(n,i){
+      var on=assinando()&&n===nomeAssinatura();
+      return '<span class="asspill'+(on?' on':'')+'" onclick="usarNomeAss('+i+')">'+(on?'✓ ':'')+esc(n)+
+        '<button class="wagx" style="margin-left:7px" onclick="event.stopPropagation();removerNomeAss('+i+')" title="Tirar da lista">✕</button></span>';
+    }).join('')+'</div>';
   }
-  var n=((document.getElementById('assNome')||{}).value||'').trim();
-  if(!n){var er=document.getElementById('assErr');if(er)er.textContent='Escreva o nome que vai assinar.';return}
+  h+='<label>Adicionar nome</label>'+
+   '<div style="display:flex;gap:8px"><input id="assNovo" maxlength="40" placeholder="Ex.: Leonardo Barros" onkeydown="if(event.key===\\'Enter\\')addNomeAss()"/>'+
+   '<button class="btn sm" style="flex-shrink:0" onclick="addNomeAss()">+ Adicionar</button></div>'+
+   '<div class="erroMsg" id="assErr"></div>'+
+   (assinando()?'<button class="btn ghost" style="width:100%;margin-top:12px" onclick="desligarAss()">Desativar assinatura (mandar sem nome)</button>':'');
+  abrirModal(h);
+}
+function usarNomeAss(i){
+  var n=nomesAssinatura()[i];if(!n)return;
   try{localStorage.setItem('crm_assina_nome',n);localStorage.setItem('crm_assina','1')}catch(e){}
   pintarAssBt();fecharModal();
-  toast('✍️ Mensagens deste aparelho saem como *'+n+':*');
+  toast('✍️ Assinando como *'+n+':* neste aparelho');
+}
+function removerNomeAss(i){
+  var nomes=nomesAssinatura();var n=nomes[i];if(n===undefined)return;
+  nomes.splice(i,1);guardarNomesAss(nomes);
+  if(assinando()&&n===nomeAssinatura()){try{localStorage.setItem('crm_assina','0')}catch(e){}pintarAssBt()}
+  desenhaModalAssinatura();
+}
+function addNomeAss(){
+  var n=(((document.getElementById('assNovo')||{}).value)||'').trim();
+  var er=document.getElementById('assErr');
+  if(!n){if(er)er.textContent='Escreva o nome.';return}
+  var nomes=nomesAssinatura();
+  if(nomes.indexOf(n)===-1){nomes.push(n);guardarNomesAss(nomes)}
+  usarNomeAss(nomesAssinatura().indexOf(n));
+}
+function desligarAss(){
+  try{localStorage.setItem('crm_assina','0')}catch(e){}
+  pintarAssBt();fecharModal();toast('Assinatura desativada');
 }
 function comAssinatura(texto){
   if(!assinando())return texto;

@@ -451,6 +451,10 @@ body.claro .wpinbt.on{filter:none}
 .asspill{display:inline-flex;align-items:center;background:var(--sup2,#1a1710);border:1px solid var(--linha);border-radius:999px;padding:7px 6px 7px 13px;font-size:13px;cursor:pointer;user-select:none}
 .asspill.on{border-color:var(--dourado);color:var(--dourado);background:rgba(232,184,75,.09);font-weight:700}
 .wtick.azul{color:#53bdeb}
+.card h3 svg{color:var(--dourado);margin-right:3px}
+.bic{color:var(--dourado)}
+.dia-i .ic svg{display:block}
+.btn svg{margin-right:4px}
 .wam{position:relative}
 .wreply{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(11,20,26,.55);color:#cfd8dc;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2}
 .wam:hover .wreply{display:flex}
@@ -1258,7 +1262,7 @@ function filtrarBusca(){
     var cv=l.conversations||{};
     if(bate((l.nome||'')+' '+(cv.nome_contato||'')+' '+(cv.contato||'')+' '+(l.area_juridica||''))){
       var fechado=l.etapa==='fechado';
-      res.push({g:fechado?'Clientes / Casos':'Leads',ico:fechado?'🗂':'🚀',t:l.nome||cv.nome_contato||'(sem nome)',
+      res.push({g:fechado?'Clientes / Casos':'Leads',ico:ic(fechado?'folder':'user'),t:l.nome||cv.nome_contato||'(sem nome)',
         s:(l.area_juridica||'')+(cv.contato?' · '+cv.contato:''),
         acao:fechado?function(){fecharBusca();irPara('casos');setTimeout(function(){abrirCaso(l.id)},350)}
                     :function(){fecharBusca();abrirLead(l.id)}});
@@ -1266,14 +1270,14 @@ function filtrarBusca(){
   });
   (c.demandas||[]).forEach(function(d){
     if(bate((d.titulo||'')+' '+(d.responsavel||'')+' '+((d.leads||{}).nome||''))){
-      res.push({g:'Demandas',ico:d.status==='concluida'?'✅':'📝',t:d.titulo||'(sem título)',
+      res.push({g:'Demandas',ico:ic(d.status==='concluida'?'check':'task'),t:d.titulo||'(sem título)',
         s:(d.responsavel?d.responsavel+' · ':'')+(d.prazo?'prazo '+String(d.prazo).slice(8,10)+'/'+String(d.prazo).slice(5,7):'sem prazo'),
         acao:function(){fecharBusca();DEM_ABRIR=d.id;irPara('demandas')}});
     }
   });
   (c.eventos||[]).forEach(function(e){
     if(bate((e.titulo||'')+' '+(e.local||''))){
-      res.push({g:'Agenda',ico:e.tipo==='audiencia'?'⚖️':e.tipo==='followup'?'🔁':'📅',t:e.titulo||'(sem título)',
+      res.push({g:'Agenda',ico:ic(e.tipo==='audiencia'?'scale':e.tipo==='followup'?'rpt':'cal'),t:e.titulo||'(sem título)',
         s:new Date(e.inicio).toLocaleDateString('pt-BR')+' '+new Date(e.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(e.local?' · '+e.local:''),
         acao:function(){fecharBusca();irPara('agenda');setTimeout(function(){try{abrirEvento(e.id)}catch(x){}},450)}});
     }
@@ -1486,13 +1490,13 @@ function resumoDiaHtml(R){
   if(evs.length){
     var pr=new Date(evs[0].inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
     var temAud=evs.some(function(e){return e.tipo==='audiencia'});
-    itens.push([temAud?'⚖️':'📅',evs.length+(evs.length>1?' compromissos hoje':' compromisso hoje'),pr+' · '+(evs[0].tipo==='audiencia'?'⚖️ ':'')+esc(evs[0].titulo),'verAgendaHoje()','']);
+    itens.push([ic(temAud?'scale':'cal',20),evs.length+(evs.length>1?' compromissos hoje':' compromisso hoje'),pr+' · '+esc(evs[0].titulo),'verAgendaHoje()','']);
   }
-  if(R.precisam)itens.push(['💬',R.precisam+(R.precisam>1?' conversas precisam':' conversa precisa')+' de você','encaminhadas pela Júria ou com ela pausada','verPrecisam()','']);
-  if(p.atrasadas)itens.push(['⚠️',p.atrasadas+(p.atrasadas>1?' parcelas atrasadas':' parcela atrasada'),brl(p.atrasado_valor||0)+' em atraso — dá pra cobrar pelo WhatsApp','verFinanceiro()',' alerta']);
-  else if(p.hoje)itens.push(['💰',p.hoje+(p.hoje>1?' parcelas vencem hoje':' parcela vence hoje'),brl(p.hoje_valor||0)+' previstos pra hoje','verFinanceiro()','']);
-  if(dm.vencidas)itens.push(['⏰',dm.vencidas+(dm.vencidas>1?' demandas vencidas':' demanda vencida'),(dm.hoje?'+ '+dm.hoje+' vencendo hoje · ':'')+'abra o quadro e resolva','verDemandas()',' alerta']);
-  else if(dm.hoje)itens.push(['✅',dm.hoje+(dm.hoje>1?' demandas pra hoje':' demanda pra hoje'),'no prazo — bora riscar da lista','verDemandas()','']);
+  if(R.precisam)itens.push([ic('chat',20),R.precisam+(R.precisam>1?' conversas precisam':' conversa precisa')+' de você','encaminhadas pela Júria ou com ela pausada','verPrecisam()','']);
+  if(p.atrasadas)itens.push([ic('alerta',20),p.atrasadas+(p.atrasadas>1?' parcelas atrasadas':' parcela atrasada'),brl(p.atrasado_valor||0)+' em atraso — dá pra cobrar pelo WhatsApp','verFinanceiro()',' alerta']);
+  else if(p.hoje)itens.push([ic('money',20),p.hoje+(p.hoje>1?' parcelas vencem hoje':' parcela vence hoje'),brl(p.hoje_valor||0)+' previstos pra hoje','verFinanceiro()','']);
+  if(dm.vencidas)itens.push([ic('clock',20),dm.vencidas+(dm.vencidas>1?' demandas vencidas':' demanda vencida'),(dm.hoje?'+ '+dm.hoje+' vencendo hoje · ':'')+'abra o quadro e resolva','verDemandas()',' alerta']);
+  else if(dm.hoje)itens.push([ic('task',20),dm.hoje+(dm.hoje>1?' demandas pra hoje':' demanda pra hoje'),'no prazo — bora riscar da lista','verDemandas()','']);
   if(!itens.length)return '<div class="dia-ok">✓ Tudo em dia — nenhum compromisso pendente, parcela atrasada ou demanda vencida pra hoje.</div>';
   var h='<div class="diares">';
   itens.forEach(function(i){h+='<div class="dia-i'+i[4]+'" onclick="'+i[3]+'"><span class="ic">'+i[0]+'</span><span style="min-width:0"><b>'+i[1]+'</b><small>'+i[2]+'</small></span></div>'});
@@ -1550,7 +1554,7 @@ function renderPainel(dias){
     var nm=nomeCurto();
     var dataLonga=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
     dataLonga=dataLonga.charAt(0).toUpperCase()+dataLonga.slice(1);
-    h+='<div class="row"><div><h2>'+saudacao()+(nm?', '+esc(nm):'')+' 👋</h2><div class="mini" style="margin-top:3px">'+dataLonga+'</div></div>'+
+    h+='<div class="row"><div><h2>'+saudacao()+(nm?', '+esc(nm):'')+'</h2><div class="mini" style="margin-top:3px">'+dataLonga+'</div></div>'+
        '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap"><select style="max-width:180px" onchange="renderPainel(this.value)">';
     [[7,'Últimos 7 dias'],[30,'Últimos 30 dias'],[90,'Últimos 90 dias']].forEach(function(o){
       h+='<option value="'+o[0]+'"'+(String(dias)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'});
@@ -1629,24 +1633,24 @@ function carregarChecklist(){
     var leads=r[0],dems=r[1],evs=r[2],whats=r[3];
     var pushOk=false;try{pushOk=('Notification' in window)&&Notification.permission==='granted'}catch(e){}
     var itens=[
-      ['📲','WhatsApp conectado à Júria',whats],
-      ['🚀','Primeiro lead no funil',leads.length>0],
-      ['✅','Primeira demanda concluída',dems.some(function(d){return d.status==='concluida'})],
-      ['📅','Primeiro compromisso na agenda',evs.length>0],
-      ['🔔','Notificações ativadas neste aparelho',pushOk],
-      ['🗂','Primeiro cliente fechado (vira pasta do caso)',leads.some(function(l){return l.etapa==='fechado'})]
+      [ic('fone',14),'WhatsApp conectado à Júria',whats],
+      [ic('user',14),'Primeiro lead no funil',leads.length>0],
+      [ic('task',14),'Primeira demanda concluída',dems.some(function(d){return d.status==='concluida'})],
+      [ic('cal',14),'Primeiro compromisso na agenda',evs.length>0],
+      [ic('sino',14),'Notificações ativadas neste aparelho',pushOk],
+      [ic('folder',14),'Primeiro cliente fechado (vira pasta do caso)',leads.some(function(l){return l.etapa==='fechado'})]
     ];
     var feitos=itens.filter(function(i){return i[2]}).length;
     if(feitos===itens.length){try{localStorage.setItem('crm_cklok','1')}catch(e){}box.innerHTML='';return}
     var pct=Math.round(feitos/itens.length*100);
     var h='<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
-      '<h3 style="margin:0">🏁 Primeiros passos <small>· '+feitos+' de '+itens.length+'</small></h3>'+
+      '<h3 style="margin:0">Primeiros passos <small>· '+feitos+' de '+itens.length+'</small></h3>'+
       '<button class="btn ghost sm" onclick="dispensarChecklist()">Não mostrar mais</button></div>'+
       '<div style="height:8px;border-radius:5px;background:#242014;border:1px solid var(--linha);overflow:hidden;margin:9px 0 11px"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#8a6b1f,var(--dourado))"></div></div>'+
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:5px 16px">';
     itens.forEach(function(i){
       h+='<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;'+(i[2]?'opacity:.55':'')+'">'+
-        '<span style="flex-shrink:0">'+(i[2]?'✅':i[0])+'</span><span'+(i[2]?' style="text-decoration:line-through"':'')+'>'+i[1]+'</span></div>';
+        '<span style="flex-shrink:0;color:'+(i[2]?'#2ecc71':'var(--dourado)')+'">'+(i[2]?ic('check',14):i[0])+'</span><span'+(i[2]?' style="text-decoration:line-through"':'')+'>'+i[1]+'</span></div>';
     });
     h+='</div></div>';
     box.innerHTML=h;
@@ -1701,10 +1705,10 @@ function abrirLead(id){
      '<button class="btn sm" onclick="moverEtapaModal(\\''+l.id+'\\')">Mover</button></div>';
   h+='<label>Observações (contexto pra reunião, detalhes do caso…)</label><textarea id="nts" rows="3">'+esc(l.notas||'')+'</textarea>';
   h+='<div class="duo" style="margin-top:10px"><button class="btn sm" onclick="salvarNotas(\\''+l.id+'\\')">Salvar observações</button>'+
-     (l.conversation_id?'<button class="btn ghost sm" onclick="fecharModal();verConversaDoCaso(\\''+l.id+'\\')">💬 Conversa</button>':'')+
+     (l.conversation_id?'<button class="btn ghost sm" onclick="fecharModal();verConversaDoCaso(\\''+l.id+'\\')">'+ic('chat',13)+' Conversa</button>':'')+
      '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">Agendar</button>'+
      (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
-     (l.etapa==='fechado'?'<button class="btn ghost sm" onclick="fecharModal();abrirCasoDe(\\''+l.id+'\\')">📁 Pasta</button>':'')+'</div>';
+     (l.etapa==='fechado'?'<button class="btn ghost sm" onclick="fecharModal();abrirCasoDe(\\''+l.id+'\\')">'+ic('folder',13)+' Pasta</button>':'')+'</div>';
   h+=cmtHtml('lead',l.id);
   h+='<div id="convBox" style="margin-top:14px" class="mini">Carregando conversa…</div>';
   abrirModal(h);
@@ -1950,14 +1954,14 @@ function desenhaCaso(){
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
     (CASO_META?'<select style="max-width:150px" onchange="mudarStatusCaso(this.value)">'+
       Object.keys(ST_CASO).map(function(k){return '<option value="'+k+'"'+(st===k?' selected':'')+'>'+ST_CASO[k][0]+'</option>'}).join('')+'</select>':'')+
-    (l.conversation_id?'<button class="btn ghost sm" onclick="verConversaDoCaso(\\''+l.id+'\\')">💬 Conversa</button>':'')+
+    (l.conversation_id?'<button class="btn ghost sm" onclick="verConversaDoCaso(\\''+l.id+'\\')">'+ic('chat',13)+' Conversa</button>':'')+
     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
-    '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">📅 Agendar</button>'+
+    '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">'+ic('cal',13)+' Agendar</button>'+
     '<button class="btn sm" onclick="modalNovaDemanda(\\''+l.id+'\\')">+ Demanda</button></div></div>';
   if(l.resumo_caso)h+='<div class="pop" style="margin-top:0">'+esc(l.resumo_caso)+'</div>';
   h+='<div class="g2" style="margin-top:10px">';
   // ---- coluna 1: financeiro do caso ----
-  h+='<div><div class="card"><h3>💰 Financeiro do caso</h3>';
+  h+='<div><div class="card"><h3>'+ic('money')+' Financeiro do caso</h3>';
   var f=(d.fechamentos||[])[0];
   if(f){
     h+='<div class="hono" style="margin-bottom:10px">'+
@@ -1981,13 +1985,13 @@ function desenhaCaso(){
   }else h+='<div class="mini">Nenhuma parcela cadastrada ainda.</div>';
   h+='<button class="btn ghost sm" style="margin-top:10px" onclick="modalParcela(\\''+l.id+'\\')">+ Nova parcela</button></div>';
   // documentos
-  h+='<div class="card" style="margin-top:12px"><h3>📄 Documentos prontos <small>· gerados com os dados do caso — revise e complete os campos em branco</small></h3>'+
+  h+='<div class="card" style="margin-top:12px"><h3>'+ic('doc')+' Documentos prontos <small>· gerados com os dados do caso — revise e complete os campos em branco</small></h3>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
-    '<button class="btn ghost sm" onclick="gerarDoc(\\'procuracao\\')">⚖️ Procuração</button>'+
-    '<button class="btn ghost sm" onclick="gerarDoc(\\'contrato\\')">🤝 Contrato de honorários</button>'+
-    '<button class="btn ghost sm" onclick="gerarDoc(\\'hipo\\')">📜 Declaração de hipossuficiência</button>'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'procuracao\\')">'+ic('scale',13)+' Procuração</button>'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'contrato\\')">'+ic('pen',13)+' Contrato de honorários</button>'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'hipo\\')">'+ic('doc',13)+' Declaração de hipossuficiência</button>'+
     '</div></div>';
-  h+='<div class="card" style="margin-top:12px"><h3>📎 Documentos do caso <small>· arquivos da conversa no WhatsApp</small></h3>';
+  h+='<div class="card" style="margin-top:12px"><h3>'+ic('clip')+' Documentos do caso <small>· arquivos da conversa no WhatsApp</small></h3>';
   if((d.documentos||[]).length){
     d.documentos.forEach(function(doc){
       var nome=String(doc.path).split('/').pop();
@@ -1999,7 +2003,7 @@ function desenhaCaso(){
   }else h+='<div class="mini">Nenhum arquivo ainda — tudo que o cliente mandar na conversa (PDF, foto de documento…) aparece aqui.</div>';
   h+='</div></div>';
   // ---- coluna 2: processo + agenda + demandas ----
-  h+='<div><div class="card"><h3>⚖️ Processo &amp; radar</h3>';
+  h+='<div><div class="card"><h3>'+ic('radar')+' Processo &amp; radar</h3>';
   if(CASO_META){
     h+='<label>Número do processo (CNJ)</label><div class="duo"><input id="cs_proc" placeholder="0000000-00.0000.0.00.0000" value="'+esc(meta.numero_processo||'')+'"/>'+
       '<button class="btn sm" onclick="salvarProcessoCaso()">Salvar</button></div>';
@@ -2012,7 +2016,7 @@ function desenhaCaso(){
       h+='<div style="display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap">'+
         (rs?'<span class="mini"><b style="color:'+rs[1]+'">● '+rs[0]+'</b>'+(meta.radar_checado_em?' · verificado '+horaCurta(meta.radar_checado_em):'')+'</span>'
            :'<span class="mini">O radar verifica 2x por dia, sozinho.</span>')+
-        '<button class="btn ghost sm" id="rdBt" onclick="verificarRadar()">🔄 Verificar agora</button></div>';
+        '<button class="btn ghost sm" id="rdBt" onclick="verificarRadar()">'+ic('rfs',13)+' Verificar agora</button></div>';
       if(meta.radar_detalhe)h+='<div class="mini" style="margin-top:5px">'+esc(meta.radar_detalhe)+'</div>';
       var movs=d.movimentos||[];
       MOVS_CASO=movs;
@@ -2033,14 +2037,14 @@ function desenhaCaso(){
   }else h+='<div class="mini">Peça pra HENRIQUECER ativar a pasta completa (migração v2.5) pra guardar o número do processo e o status do caso.</div>';
   h+='</div>';
   if(CASO_META){
-    h+='<div class="card" style="margin-top:12px"><h3>📋 Detalhes do caso</h3>'+
+    h+='<div class="card" style="margin-top:12px"><h3>'+ic('board')+' Detalhes do caso</h3>'+
       '<div class="duo"><div><label>Responsável</label><input id="cs_resp" placeholder="Dra. Ana" value="'+esc(meta.responsavel||'')+'"/></div>'+
       '<div><label>Valor da causa (R$)</label><input id="cs_vcausa" type="number" placeholder="25000" value="'+(meta.valor_causa?Number(meta.valor_causa):'')+'"/></div></div>'+
       '<label>Protocolo/requerimento (ex.: INSS)</label><input id="cs_protoc" placeholder="123456789-0" value="'+esc(meta.protocolo||'')+'"/>'+
       '<label>Anotações do caso</label><textarea id="cs_notas" rows="3" placeholder="Estratégia, combinados com o cliente, próximos passos…">'+esc(meta.notas||'')+'</textarea>'+
       '<button class="btn sm" style="margin-top:10px" onclick="salvarDetalhesCaso()">Salvar detalhes</button></div>';
   }
-  h+='<div class="card" style="margin-top:12px"><h3>📅 Compromissos</h3>';
+  h+='<div class="card" style="margin-top:12px"><h3>'+ic('cal')+' Compromissos</h3>';
   if((d.eventos||[]).length){
     d.eventos.slice(0,8).forEach(function(e){
       var dt=new Date(e.inicio);var s=e.status||(e.concluido?'realizada':'pendente');
@@ -2101,7 +2105,7 @@ function verificarRadar(){
       toast(d.novas?('⚖️ '+d.novas+' movimentação(ões) nova(s)!'):('Consulta feita — '+(d.msg||'sem novidade')),d.ok?undefined:'erro');
       abrirCaso(CASO.lead.id);
     })
-    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='🔄 Verificar agora'}toast(e.message,'erro')});
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Verificar agora'}toast(e.message,'erro')});
 }
 function mudarParcelaCaso(id,st){
   api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
@@ -2405,6 +2409,29 @@ function tickHtml(m){
   return ' <span class="wtick"'+(m.entrega==='entregue'?' title="Entregue"':'')+'>✓✓</span>';
 }
 function rotuloQuote(role){return role==='user'?'Cliente':role==='assistant'?'Júria':'Você'}
+// ---------- ícones SVG da interface (emoji fica pra push e conversa) ----------
+var IC={
+ user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+ folder:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+ task:'<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+ cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+ scale:'<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/>',
+ chat:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/>',
+ money:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+ alerta:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+ clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+ doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+ clip:'<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+ radar:'<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/><circle cx="12" cy="12" r="2"/>',
+ sino:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+ fone:'<rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
+ check:'<polyline points="20 6 9 17 4 12"/>',
+ board:'<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
+ pen:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+ rpt:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+ rfs:'<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'
+};
+function ic(n,s2){s2=s2||15;return '<svg viewBox="0 0 24 24" width="'+s2+'" height="'+s2+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2.5px">'+(IC[n]||'')+'</svg>'}
 var CHAT_ATUAL=null;
 var PAUSA_AVISADA={};
 var MSGS_CHAT=[];
@@ -2997,7 +3024,7 @@ function modalCobrar(id){
       ?'Passando pra lembrar da parcela de '+brl(p.valor)+' que venceu em '+venc+'. Se o pagamento já foi feito, pode desconsiderar!'
       :'Passando pra lembrar da parcela de '+brl(p.valor)+' que vence em '+venc+'.')+
     '\\n\\nQualquer dúvida, ou pra combinar o pagamento, é só responder por aqui. 💛';
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>💬 Cobrar pelo WhatsApp</h3>'+
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' Cobrar pelo WhatsApp</h3>'+
    '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua — a Júria pausa 24h nessa conversa pra resposta ficar com vocês. Edite à vontade antes de enviar.</p>'+
    '<label>Mensagem</label><textarea id="cb_tx" rows="7">'+esc(txt)+'</textarea>'+
    '<div class="erroMsg" id="cb_err"></div>'+
@@ -3423,18 +3450,18 @@ function gerarDoc(tipo){
     'Por ser expressão da verdade, firmo a presente declaração.\\n\\n'+
     LACUNA.slice(0,20)+', '+D.hoje+'.\\n\\n\\n_____________________________________\\n'+D.cliente;
   }
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>📄 '+titulo.charAt(0)+titulo.slice(1).toLowerCase()+'</h3>'+
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('doc')+' '+titulo.charAt(0)+titulo.slice(1).toLowerCase()+'</h3>'+
     '<p class="mini">Gerado com os dados do caso — os espaços em branco (______) são pra completar antes de assinar. Revise sempre: o documento é seu.</p>'+
     '<textarea id="docTx" rows="14" style="font-size:12.5px;line-height:1.55">'+esc(corpo)+'</textarea>'+
     '<div style="display:flex;gap:8px;margin-top:10px">'+
-    '<button class="btn" style="flex:1" onclick="copiarDoc(this)">📋 Copiar</button>'+
-    '<button class="btn ghost" style="flex:1" onclick="imprimirDoc(\\''+tipo+'\\')">🖨 Imprimir</button></div>');
+    '<button class="btn" style="flex:1" onclick="copiarDoc(this)">Copiar texto</button>'+
+    '<button class="btn ghost" style="flex:1" onclick="imprimirDoc(\\''+tipo+'\\')">Imprimir</button></div>');
   window.__docTitulo=titulo;
 }
 function copiarDoc(bt){
   var t=document.getElementById('docTx');if(!t)return;
   t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}
-  bt.textContent='✓ Copiado!';setTimeout(function(){bt.textContent='📋 Copiar'},1500);
+  bt.textContent='✓ Copiado!';setTimeout(function(){bt.textContent='Copiar texto'},1500);
 }
 function imprimirDoc(){
   var t=document.getElementById('docTx');if(!t)return;

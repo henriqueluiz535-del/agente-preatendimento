@@ -653,8 +653,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.7';
+var VERSAO='2.6.9';
 var NOVIDADES=[
+ {v:'2.6.9',data:'13/12/2026',titulo:'⚖️ Radar de Intimações — sua OAB vigiada no Diário oficial',itens:[
+  'Cadastre o número da OAB na aba Casos e o CRM passa a vigiar o DJEN (Diário de Justiça Eletrônico Nacional do CNJ): toda comunicação no seu nome aparece no CRM',
+  'Chegou intimação nova? Notificação no celular na hora — e o card mostra tribunal, processo e o teor completo',
+  'De cada intimação, crie a demanda com prazo sugerido de 15 dias em 1 clique — prazo visto é prazo cumprido',
+  'Visual novo em todo o CRM: ícones finos no lugar dos emojis — interface mais sóbria, do jeito que escritório gosta'
+ ]},
  {v:'2.6.7',data:'13/12/2026',titulo:'🔍 Busca global + primeiros passos + documentos prontos',itens:[
   '🔍 Busca em TUDO: botão de lupa no topo (ou Ctrl+K) encontra lead, cliente, caso, demanda e compromisso de qualquer tela — setinhas navegam, Enter abre',
   '🏁 Primeiros passos: checklist no painel mostra o que falta ativar no CRM — some sozinho quando completar',
@@ -1910,12 +1916,14 @@ function renderCasos(){
   api('/api/crm/casos').then(function(d){
     CASOS=(d&&d.casos)||[];CASO_META=!!(d&&d.metaDisponivel);
     desenhaCasos();
+    carregarIntimacoes();
   }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
 }
 function desenhaCasos(){
   var el=document.getElementById('vw-casos');if(!el)return;
   var h='<div class="row"><h2>Casos</h2><div style="display:flex;gap:8px;align-items:center"><span class="chip">'+CASOS.length+' caso(s)</span>'+
     '<button class="btn" onclick="modalNovoCaso()">+ Novo caso</button></div></div>';
+  h+='<div id="intimBox"></div>';
   h+='<p class="mini" style="margin:0 0 14px">A pasta viva de cada cliente fechado: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Fechou no funil, a pasta nasce sozinha — e cliente antigo entra pelo + Novo caso.</p>';
   if(!CASOS.length){h+=vz('Nenhum caso ainda','Quando um lead virar Venda fechada no funil, a pasta dele aparece aqui — ou cadastre um cliente antigo no + Novo caso.');el.innerHTML=h;return}
   h+='<div class="twrap"><table><thead><tr><th>Cliente</th><th>Área</th><th>Contrato</th><th>Parcelas</th><th>Status do caso</th><th>Fechado em</th></tr></thead><tbody>';
@@ -2856,7 +2864,8 @@ var PUSH_TIPOS=[
  ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião'],
  ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
  ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro'],
- ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)']
+ ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)'],
+ ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional']
 ];
 function u8DaChave(b64){
   var pad='='.repeat((4-b64.length%4)%4);
@@ -3469,6 +3478,100 @@ function imprimirDoc(){
   var titulo=window.__docTitulo||'Documento';
   w.document.write('<html><head><title>'+esc(titulo)+'</title><style>body{font-family:Georgia,serif;max-width:720px;margin:48px auto;line-height:1.8;font-size:13.5pt;padding:0 32px}h1{font-size:15pt;text-align:center;letter-spacing:1px;margin-bottom:36px}pre{white-space:pre-wrap;font-family:inherit;text-align:justify}</style></head><body><h1>'+esc(titulo)+'</h1><pre>'+esc(t.value)+'</pre></body></html>');
   w.document.close();w.focus();setTimeout(function(){w.print()},300);
+}
+// ---------- Radar de Intimações (DJEN/CNJ por OAB) ----------
+var INTIM={config:null,lista:[],naoLidas:0,pend:false};
+var UFS_BR=['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
+function carregarIntimacoes(){
+  var box=document.getElementById('intimBox');if(!box)return;
+  api('/api/crm/intimacoes').then(function(d){
+    INTIM.config=d.config||null;INTIM.lista=d.intimacoes||[];INTIM.naoLidas=d.naoLidas||0;INTIM.pend=!!d.pendenteMigracao;
+    desenhaIntimacoes();
+  }).catch(function(){});
+}
+function desenhaIntimacoes(){
+  var box=document.getElementById('intimBox');if(!box)return;
+  var h='<div class="card" style="margin-bottom:14px">';
+  if(INTIM.pend){
+    h+='<h3>'+ic('scale')+' Radar de intimações <small>· DJEN/CNJ</small></h3><div class="mini" style="margin-top:6px">Peça pra HENRIQUECER ativar (migração das intimações no banco).</div></div>';
+    box.innerHTML=h;return;
+  }
+  if(!INTIM.config){
+    h+='<h3>'+ic('scale')+' Radar de intimações <small>· DJEN/CNJ</small></h3>'+
+      '<div class="mini" style="margin:6px 0 10px">Cadastre a OAB do escritório e o CRM vigia o Diário de Justiça Eletrônico Nacional: cada publicação no seu nome aparece aqui e avisa no celular — e vira demanda com prazo em 1 clique.</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+      '<input id="oabNum" placeholder="Número da OAB" inputmode="numeric" style="max-width:170px"/>'+
+      '<select id="oabUf" style="max-width:110px"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select>'+
+      '<button class="btn" onclick="salvarOabIntim()" id="oabBt">Ativar radar</button></div>'+
+      '<div class="erroMsg" id="oabErr"></div></div>';
+    box.innerHTML=h;return;
+  }
+  h+='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
+    '<h3 style="margin:0">'+ic('scale')+' Intimações <small>· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>'+(INTIM.naoLidas?' <span class="chip" style="background:var(--erro);color:#fff;border:none">'+INTIM.naoLidas+' nova(s)</span>':'')+'</h3>'+
+    '<div style="display:flex;gap:8px"><button class="btn ghost sm" onclick="syncIntim(this)">'+ic('rfs',12)+' Verificar agora</button>'+
+    '<button class="btn ghost sm" onclick="editarOabIntim()">Trocar OAB</button></div></div>';
+  if(!INTIM.lista.length){
+    h+='<div class="mini" style="margin-top:8px">Nenhuma comunicação encontrada nos últimos 30 dias. O radar verifica 2x por dia, sozinho.</div>';
+  }else{
+    var vistos=0;
+    INTIM.lista.forEach(function(i,ix){
+      if(vistos>=6)return;vistos++;
+      h+='<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--linha);font-size:12.5px;cursor:pointer;align-items:baseline'+(i.lida?';opacity:.55':'')+'" onclick="abrirIntimacao('+ix+')">'+
+        '<span class="mini" style="white-space:nowrap;font-variant-numeric:tabular-nums">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7):'—')+'</span>'+
+        '<span style="min-width:0;flex:1"><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip" style="font-size:9px;padding:1px 7px">nova</span>')+
+        '<br/><span class="mini">'+esc(i.processo||'')+(i.orgao?' · '+esc(String(i.orgao).slice(0,60)):'')+'</span></span>'+
+        '<button class="btn ghost sm" style="flex-shrink:0;padding:2px 9px;font-size:10.5px" onclick="event.stopPropagation();demandaDaIntim('+ix+')">+ prazo</button></div>';
+    });
+    if(INTIM.lista.length>6)h+='<div class="mini" style="margin-top:7px">Mostrando 6 de '+INTIM.lista.length+' — clique numa intimação pra ver o teor completo.</div>';
+  }
+  h+='<div class="mini" style="margin-top:9px;opacity:.75">Fonte: DJEN/CNJ (comunicações oficiais) · confira sempre o teor no documento oficial</div></div>';
+  box.innerHTML=h;
+}
+function salvarOabIntim(){
+  var num=((document.getElementById('oabNum')||{}).value||'').trim();
+  var uf=((document.getElementById('oabUf')||{}).value||'').trim();
+  var er=document.getElementById('oabErr');var bt=document.getElementById('oabBt');
+  if(!num){if(er)er.textContent='Informe o número da OAB.';return}
+  if(!uf){if(er)er.textContent='Escolha a UF.';return}
+  if(bt){bt.disabled=true;bt.textContent='Ativando…'}
+  api('/api/crm/intimacoes/config',{method:'POST',body:JSON.stringify({oab:num,uf:uf})})
+    .then(function(){
+      toast('Radar de intimações ativado — buscando as publicações dos últimos 30 dias…');
+      setTimeout(carregarIntimacoes,4000);
+      setTimeout(carregarIntimacoes,15000);
+      carregarIntimacoes();
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
+}
+function editarOabIntim(){INTIM.config=null;desenhaIntimacoes()}
+function syncIntim(bt){
+  if(bt){bt.disabled=true}
+  api('/api/crm/intimacoes/sync',{method:'POST'})
+    .then(function(d){toast(d.novas?('⚖️ '+d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');carregarIntimacoes()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function abrirIntimacao(ix){
+  var i=INTIM.lista[ix];if(!i)return;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' '+esc(i.tribunal||'Intimação')+(i.tipo?' · '+esc(i.tipo):'')+'</h3>'+
+    '<div class="mini" style="margin:4px 0 10px">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'/'+i.data.slice(0,4)+' · ':'')+esc(i.orgao||'')+(i.classe?' · '+esc(i.classe):'')+'</div>'+
+    (i.processo?'<label>Processo</label><input value="'+esc(i.processo)+'" readonly onclick="this.select()"/>':'')+
+    '<label>Teor da comunicação</label><textarea rows="9" readonly style="font-size:12.5px;line-height:1.55">'+esc(i.teor||'(sem teor disponível — veja no link oficial)')+'</textarea>'+
+    (i.link?'<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="'+esc(i.link)+'" target="_blank" rel="noopener">Abrir documento oficial</a>':'')+
+    '<div style="display:flex;gap:8px;margin-top:12px">'+
+    '<button class="btn" style="flex:1" onclick="fecharModal();demandaDaIntim('+ix+')">+ Criar demanda com prazo</button>'+
+    (i.lida?'':'<button class="btn ghost" style="flex:1" onclick="lidaIntim('+ix+',this)">Marcar como lida</button>')+'</div>');
+  if(!i.lida)lidaIntimSilenciosa(ix);
+}
+function lidaIntimSilenciosa(ix){
+  var i=INTIM.lista[ix];if(!i||i.lida)return;
+  i.lida=true;INTIM.naoLidas=Math.max(0,INTIM.naoLidas-1);
+  api('/api/crm/intimacoes/'+i.id+'/lida',{method:'POST',body:JSON.stringify({lida:true})}).catch(function(){});
+  desenhaIntimacoes();
+}
+function lidaIntim(ix,bt){if(bt)bt.disabled=true;lidaIntimSilenciosa(ix);fecharModal()}
+function demandaDaIntim(ix){
+  var i=INTIM.lista[ix];if(!i)return;
+  modalNovaDemanda(null,{titulo:'Intimação '+(i.tribunal||'')+(i.processo?' · '+i.processo:''),prazo:dataISOdias(15)});
 }
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { sincronizarIntimacoes } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
@@ -635,6 +636,81 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     await addMessage(cid, 'advogado', registroMic, 'crm', { waId: waIdMic });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Radar de Intimações (DJEN/CNJ por OAB) ----------
+  app.get('/api/crm/intimacoes', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: t, error: eT } = await db
+      .from('tenants')
+      .select('oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (eT) return reply.send({ pendenteMigracao: true, config: null, intimacoes: [], naoLidas: 0 });
+    const config = t?.oab_numero ? { oab: t.oab_numero, uf: t.oab_uf } : null;
+    if (!config) return reply.send({ config: null, intimacoes: [], naoLidas: 0 });
+    const { data: ints, error } = await db
+      .from('crm_intimacoes')
+      .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida')
+      .eq('tenant_id', u.tenant_id)
+      .order('data', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(60);
+    if (error) return reply.send({ pendenteMigracao: true, config, intimacoes: [], naoLidas: 0 });
+    const naoLidas = (ints ?? []).filter((i) => !i.lida).length;
+    return reply.send({ config, intimacoes: ints ?? [], naoLidas });
+  });
+
+  app.post('/api/crm/intimacoes/config', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const oab = String(b.oab ?? '').replace(/\D/g, '');
+    const uf = String(b.uf ?? '').toUpperCase().trim();
+    if (!oab || oab.length < 2 || oab.length > 8)
+      return reply.code(400).send({ error: 'número de OAB inválido' });
+    if (!/^[A-Z]{2}$/.test(uf)) return reply.code(400).send({ error: 'escolha a UF da OAB' });
+    const { error } = await db
+      .from('tenants')
+      .update({ oab_numero: oab, oab_uf: uf })
+      .eq('id', u.tenant_id);
+    if (error)
+      return reply.code(400).send({ error: 'rode a migração das intimações no Supabase primeiro' });
+    // primeira sincronização em background — a tela mostra "buscando"
+    const { data: t } = await db
+      .from('tenants')
+      .select('id, nome_escritorio, oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (t) sincronizarIntimacoes(t).catch(() => {});
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/crm/intimacoes/sync', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: t } = await db
+      .from('tenants')
+      .select('id, nome_escritorio, oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre a OAB primeiro' });
+    const novas = await sincronizarIntimacoes(t);
+    if (novas < 0)
+      return reply
+        .code(502)
+        .send({ error: 'o DJEN não respondeu agora — o radar tenta de novo sozinho no próximo ciclo' });
+    return reply.send({ ok: true, novas });
+  });
+
+  app.post('/api/crm/intimacoes/:id/lida', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const lida = ((req.body ?? {}) as any).lida !== false;
+    await db.from('crm_intimacoes').update({ lida }).eq('id', id).eq('tenant_id', u.tenant_id);
     return reply.send({ ok: true });
   });
 

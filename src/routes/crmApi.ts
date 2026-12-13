@@ -737,6 +737,86 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // ---------- Importar carteira: processos citados nas intimações da OAB ----------
+  const soDigitos = (s: unknown) => String(s ?? '').replace(/\D/g, '');
+
+  /** Processos que apareceram nas intimações e ainda não têm pasta/radar. */
+  app.get('/api/crm/intimacoes/processos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: ints, error } = await db
+      .from('crm_intimacoes')
+      .select('processo, tribunal, data')
+      .eq('tenant_id', u.tenant_id)
+      .not('processo', 'is', null)
+      .limit(2000);
+    if (error) return reply.code(500).send({ error: error.message });
+    const { data: casos } = await db
+      .from('crm_casos')
+      .select('numero_processo')
+      .eq('tenant_id', u.tenant_id)
+      .not('numero_processo', 'is', null);
+    const vigiados = new Set((casos ?? []).map((c) => soDigitos(c.numero_processo)).filter(Boolean));
+    const mapa = new Map<string, { processo: string; tribunal: string | null; qtd: number; ultima: string }>();
+    for (const i of (ints ?? []) as any[]) {
+      const dig = soDigitos(i.processo);
+      if (dig.length < 15 || vigiados.has(dig)) continue;
+      const m = mapa.get(dig) ?? { processo: String(i.processo), tribunal: i.tribunal ?? null, qtd: 0, ultima: '' };
+      m.qtd++;
+      const dt = String(i.data ?? '');
+      if (dt > m.ultima) {
+        m.ultima = dt;
+        if (i.tribunal) m.tribunal = i.tribunal;
+      }
+      mapa.set(dig, m);
+    }
+    const processos = [...mapa.values()].sort((a, b) => b.ultima.localeCompare(a.ultima)).slice(0, 100);
+    return reply.send({ processos });
+  });
+
+  /** Cria um caso (cliente fechado + nº do processo) pra cada item escolhido — o radar assume. */
+  app.post('/api/crm/intimacoes/processos/importar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const itens = Array.isArray(b.itens) ? b.itens.slice(0, 50) : [];
+    if (!itens.length) return reply.code(400).send({ error: 'escolha pelo menos um processo' });
+    let criados = 0;
+    let falhaCaso = false;
+    for (const it of itens) {
+      const numero = String(it?.processo ?? '').trim().slice(0, 40);
+      if (soDigitos(numero).length < 15) continue;
+      const nome = String(it?.nome ?? '').trim().slice(0, 120) || `Cliente · processo ${numero}`;
+      const { data: lead, error: eLead } = await db
+        .from('leads')
+        .insert({
+          tenant_id: u.tenant_id,
+          nome,
+          origem: 'importado das intimações',
+          etapa: 'fechado',
+          qualificado: true,
+          dados: {},
+        })
+        .select('id')
+        .single();
+      if (eLead || !lead) continue;
+      const { error: eCaso } = await db
+        .from('crm_casos')
+        .upsert({ tenant_id: u.tenant_id, lead_id: lead.id, numero_processo: numero }, { onConflict: 'lead_id' });
+      if (eCaso) {
+        falhaCaso = true;
+        // desfaz o cliente órfão pra não poluir a lista
+        await db.from('leads').delete().eq('id', lead.id).eq('tenant_id', u.tenant_id);
+        continue;
+      }
+      criados++;
+    }
+    if (!criados && falhaCaso)
+      return reply.code(400).send({ error: 'rode a migração do radar (crm_casos) no Supabase primeiro' });
+    logger.info({ tenant: u.tenant_id, criados }, 'Importação de processos das intimações');
+    return reply.send({ ok: true, criados });
+  });
+
   // ---------- Contratos fechados (fechamentos registrados no funil) ----------
   app.get('/api/crm/fechamentos', async (req, reply) => {
     const u = await auth(req, reply);

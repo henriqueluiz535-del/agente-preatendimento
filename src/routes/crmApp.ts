@@ -669,7 +669,8 @@ var NOVIDADES=[
   'Checklist dentro da demanda: quebre a tarefa em passos, marque o que foi feito e acompanhe o progresso (2/5) direto no quadro',
   'Filtro "Minhas" na aba Demandas: um clique e você só vê o que é seu',
   'Te atribuíram uma demanda? O aviso chega SÓ no seu celular — ative o tipo "Demanda pra você" em Notificações',
-  'Rotinas: monte o passo a passo padrão de cada tipo de caso (ex.: Aposentadoria INSS) e aplique no cliente — todas as demandas nascem de uma vez, com prazo contado de hoje e aviso ao responsável'
+  'Rotinas: monte o passo a passo padrão de cada tipo de caso (ex.: Aposentadoria INSS) e aplique no cliente — todas as demandas nascem de uma vez, com prazo contado de hoje e aviso ao responsável',
+  'Importar processos: os números que aparecem nas publicações da sua OAB viram casos com radar de andamentos em 1 clique — a carteira migra sem digitar processo nenhum'
  ]},
  {v:'2.6.9',data:'13/12/2026',titulo:'⚖️ Radar de Intimações — sua OAB vigiada no Diário oficial',itens:[
   'Cadastre o número da OAB na aba Casos e o CRM passa a vigiar o DJEN (Diário de Justiça Eletrônico Nacional do CNJ): toda comunicação no seu nome aparece no CRM',
@@ -3512,6 +3513,44 @@ function imprimirDoc(){
 // ---------- Radar de Intimações (DJEN/CNJ por OAB) ----------
 var INTIM={config:null,lista:[],naoLidas:0,pend:false};
 var UFS_BR=['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
+// ---------- Importar carteira: processos citados nas intimações ----------
+var IMPP=[];
+function importarProcessosIntim(){
+  api('/api/crm/intimacoes/processos').then(function(d){
+    IMPP=(d.processos||[]).map(function(p){return {processo:p.processo,tribunal:p.tribunal,qtd:p.qtd,ultima:p.ultima||'',sel:true,nome:''}});
+    if(!IMPP.length){toast('Nenhum processo novo nas publicações — os que apareceram já estão vigiados.');return}
+    var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Importar processos das intimações</h3>'+
+      '<p class="mini" style="margin-top:-6px">Estes processos apareceram nas publicações da sua OAB e ainda não têm pasta no CRM. Cada um vira um caso com o radar de andamentos ligado. Dê o nome do cliente — dá pra renomear depois.</p>'+
+      '<div id="impLista" style="max-height:340px;overflow:auto"></div>'+
+      '<div class="erroMsg" id="impErr"></div>'+
+      '<button class="btn" style="width:100%;margin-top:12px" id="impBt" onclick="confirmarImportacao()">Criar casos e vigiar</button>';
+    abrirModal(h);renderImp();
+  }).catch(function(e){toast(e.message,'erro')});
+}
+function renderImp(){
+  var el=document.getElementById('impLista');if(!el)return;
+  var h='';
+  IMPP.forEach(function(p,ix){
+    h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha)">'+
+      '<input type="checkbox" style="width:auto"'+(p.sel?' checked':'')+' onchange="IMPP['+ix+'].sel=this.checked;atualizaImpBt()"/>'+
+      '<div style="flex:1;min-width:0"><b style="font-size:12px">'+esc(p.processo)+'</b><div class="mini">'+esc(p.tribunal||'')+' · '+p.qtd+' publicação(ões)'+(p.ultima?' · última '+p.ultima.slice(8,10)+'/'+p.ultima.slice(5,7):'')+'</div></div>'+
+      '<input placeholder="Nome do cliente" style="max-width:180px" value="'+esc(p.nome)+'" oninput="IMPP['+ix+'].nome=this.value"/></div>';
+  });
+  el.innerHTML=h;atualizaImpBt();
+}
+function atualizaImpBt(){
+  var bt=document.getElementById('impBt');if(!bt)return;
+  var n=IMPP.filter(function(p){return p.sel}).length;
+  bt.textContent=n?('Criar '+n+' caso(s) e vigiar'):'Escolha pelo menos um';bt.disabled=!n;
+}
+function confirmarImportacao(){
+  var itens=IMPP.filter(function(p){return p.sel}).map(function(p){return {processo:p.processo,nome:p.nome.trim()}});
+  if(!itens.length)return;
+  var bt=document.getElementById('impBt');bt.disabled=true;bt.textContent='Criando…';
+  api('/api/crm/intimacoes/processos/importar',{method:'POST',body:JSON.stringify({itens:itens})})
+    .then(function(r){fecharModal();toast((r.criados||0)+' caso(s) criados — o radar de andamentos já está de olho');renderCasos()})
+    .catch(function(e){bt.disabled=false;atualizaImpBt();var ee=document.getElementById('impErr');if(ee)ee.textContent='Erro: '+e.message});
+}
 function carregarIntimacoes(){
   var box=document.getElementById('intimBox');if(!box)return;
   api('/api/crm/intimacoes').then(function(d){
@@ -3539,6 +3578,7 @@ function desenhaIntimacoes(){
   h+='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
     '<h3 style="margin:0">'+ic('scale')+' Intimações <small>· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>'+(INTIM.naoLidas?' <span class="chip" style="background:var(--erro);color:#fff;border:none">'+INTIM.naoLidas+' nova(s)</span>':'')+'</h3>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" onclick="syncIntim(this)">'+ic('rfs',12)+' Verificar agora</button>'+
+    '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button>'+
     '<button class="btn ghost sm" onclick="editarOabIntim()">Trocar OAB</button>'+
     '<button class="btn ghost sm" style="color:var(--erro)" onclick="desativarIntim(this)">Desativar</button></div></div>';
   if(!INTIM.lista.length){

@@ -523,7 +523,25 @@ body.claro .wagrow b{color:#111b21}
 .notifbt:hover{transform:translateY(-1px);color:var(--dourado)}
 .notifbt .nb{position:absolute;top:-4px;right:-4px;background:var(--erro);color:#fff;font-size:9.5px;font-weight:800;border-radius:999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 body.claro .notifbt{box-shadow:0 4px 14px rgba(70,55,20,.15)}
-.conteudo>div>.row:first-child{padding-right:92px}
+.buscabt{position:fixed;top:12px;right:102px;z-index:45;width:36px;height:36px;border-radius:50%;border:1px solid var(--linha);
+  background:var(--card);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .15s ease}
+.buscabt:hover{transform:translateY(-1px);color:var(--dourado)}
+body.claro .buscabt{box-shadow:0 4px 14px rgba(70,55,20,.15)}
+.bsk{position:fixed;inset:0;background:rgba(8,7,4,.72);backdrop-filter:blur(3px);z-index:70;display:flex;justify-content:center;align-items:flex-start;padding:9vh 16px 16px}
+.bsk.hidden{display:none}
+.bskbox{width:100%;max-width:620px;background:var(--card);border:1px solid var(--linha);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);overflow:hidden;display:flex;flex-direction:column;max-height:72vh}
+.bskbox input{border:none;background:transparent;padding:16px 18px;font-size:15.5px;color:var(--texto);outline:none;border-bottom:1px solid var(--linha);font-family:inherit}
+.bskres{overflow:auto;padding:6px 0}
+.bskg{padding:9px 18px 3px;font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);font-weight:800}
+.bski{display:flex;align-items:center;gap:11px;padding:9px 18px;cursor:pointer;font-size:13.5px;min-width:0}
+.bski:hover,.bski.on{background:rgba(232,184,75,.08)}
+.bski .bic{flex-shrink:0;width:30px;height:30px;border-radius:9px;background:var(--sup2,#1a1710);border:1px solid var(--linha);display:flex;align-items:center;justify-content:center;font-size:14px}
+.bski .btx{flex:1;min-width:0}
+.bski .btx b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bski .btx small{color:var(--muted);font-size:11.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bskdica{padding:9px 18px;border-top:1px solid var(--linha);font-size:11px;color:var(--muted);display:flex;gap:14px}
+.conteudo>div>.row:first-child{padding-right:136px}
 body.claro{--bg:#f3f0e9;--sup1:#faf7f0;--sup2:#ffffff;--sup3:#ffffff;--preto:#ffffff;--card:#ffffff;--card2:#f6f3ec;
   --dourado:#a87d1c;--dourado2:#8f6a15;
   --texto:#241f16;--t2:#4d463a;--muted:#847c6d;--t4:#a89f8e;
@@ -565,6 +583,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 <body>
 
 <button class="temabt hidden" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
+<button class="buscabt hidden" id="buscaBt" onclick="abrirBusca()" title="Buscar em tudo (Ctrl+K)" aria-label="Busca global"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
 <button class="notifbt hidden" id="notifBt" onclick="abrirNotifs()" title="Avisos e menções da equipe" aria-label="Avisos"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="nb hidden" id="notifN"></span></button>
 
 <div id="telaLogin" class="login">
@@ -630,8 +649,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.6';
+var VERSAO='2.6.7';
 var NOVIDADES=[
+ {v:'2.6.7',data:'13/12/2026',titulo:'🔍 Busca global + primeiros passos + documentos prontos',itens:[
+  '🔍 Busca em TUDO: botão de lupa no topo (ou Ctrl+K) encontra lead, cliente, caso, demanda e compromisso de qualquer tela — setinhas navegam, Enter abre',
+  '🏁 Primeiros passos: checklist no painel mostra o que falta ativar no CRM — some sozinho quando completar',
+  '📄 Documentos prontos na pasta do caso: procuração, contrato de honorários e declaração de hipossuficiência gerados com os dados do cliente — é copiar/imprimir, completar os espaços e assinar'
+ ]},
  {v:'2.6.6',data:'13/12/2026',titulo:'💬 Chat completão: ✓✓ de leitura, responder mensagem e voz tocável',itens:[
   '✓✓ de verdade: cinza quando entregue e AZUL quando o contato leu — passando o mouse mostra o status (o "lida" depende da confirmação de leitura ativa no WhatsApp do contato)',
   '↩ Responder mensagem específica: passe o mouse na bolha, clique em ↩ e a resposta sai CITANDO a mensagem no WhatsApp do cliente — e quando o cliente responde citando, aparece aqui também',
@@ -840,6 +864,7 @@ function sair(){
   document.getElementById('telaLogin').classList.remove('hidden');
   var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden');
   var nb=document.getElementById('notifBt');if(nb)nb.classList.add('hidden');
+  var sb=document.getElementById('buscaBt');if(sb)sb.classList.add('hidden');
 }
 function verSenha(){
   var i=document.getElementById('lSenha');var b=document.getElementById('olhoBt');
@@ -910,6 +935,7 @@ function iniciar(){
   // o botão de tema só existe dentro do sistema (o login é sempre escuro)
   var tb=document.getElementById('temaBt');if(tb)tb.classList.remove('hidden');
   var nb=document.getElementById('notifBt');if(nb)nb.classList.remove('hidden');
+  var sb=document.getElementById('buscaBt');if(sb)sb.classList.remove('hidden');
   checarAvisos(true);
   pintarPerfil();
   api('/api/crm/perfil').then(function(p){
@@ -1196,6 +1222,91 @@ function enviarSugestao(){
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar sugestão'}if(err)err.textContent=e.message});
 }
 function carregarLeads(){return api('/api/crm/leads').then(function(d){LEADS=d.leads;return LEADS})}
+// ---------- 🔍 Busca global (Ctrl+K): lead, cliente, demanda, compromisso ----------
+var BUSCA={aberta:false,cache:null,t:0,sel:0,res:[]};
+function normB(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()}
+function abrirBusca(){
+  var ov=document.getElementById('bskOv');
+  if(!ov){
+    ov=document.createElement('div');ov.id='bskOv';ov.className='bsk hidden';
+    ov.innerHTML='<div class="bskbox" onclick="event.stopPropagation()">'+
+      '<input id="bskIn" placeholder="Busque lead, cliente, demanda ou compromisso…" autocomplete="off" oninput="filtrarBusca()" onkeydown="teclaBusca(event)"/>'+
+      '<div class="bskres" id="bskRes"></div>'+
+      '<div class="bskdica"><span>↑↓ navega</span><span>Enter abre</span><span>Esc fecha</span></div></div>';
+    ov.onclick=fecharBusca;
+    document.body.appendChild(ov);
+  }
+  ov.classList.remove('hidden');BUSCA.aberta=true;BUSCA.sel=0;
+  var inp=document.getElementById('bskIn');inp.value='';inp.focus();
+  document.getElementById('bskRes').innerHTML='<div class="mini" style="padding:16px 18px">Carregando…</div>';
+  var agora=Date.now();
+  var pronto=function(){filtrarBusca()};
+  if(BUSCA.cache&&agora-BUSCA.t<60000){pronto();return}
+  Promise.all([
+    carregarLeads().catch(function(){return []}),
+    api('/api/crm/demandas').then(function(d){return d.demandas||[]}).catch(function(){return []}),
+    api('/api/crm/eventos').then(function(d){return d.eventos||[]}).catch(function(){return []})
+  ]).then(function(r){BUSCA.cache={leads:r[0]||LEADS||[],demandas:r[1],eventos:r[2]};BUSCA.t=Date.now();pronto()});
+}
+function fecharBusca(){var ov=document.getElementById('bskOv');if(ov)ov.classList.add('hidden');BUSCA.aberta=false}
+function filtrarBusca(){
+  var q=normB((document.getElementById('bskIn')||{}).value||'').trim();
+  var c=BUSCA.cache||{leads:[],demandas:[],eventos:[]};
+  var res=[];
+  var bate=function(tx){return !q||normB(tx).indexOf(q)>-1};
+  (c.leads||[]).forEach(function(l){
+    var cv=l.conversations||{};
+    if(bate((l.nome||'')+' '+(cv.nome_contato||'')+' '+(cv.contato||'')+' '+(l.area_juridica||''))){
+      var fechado=l.etapa==='fechado';
+      res.push({g:fechado?'Clientes / Casos':'Leads',ico:fechado?'🗂':'🚀',t:l.nome||cv.nome_contato||'(sem nome)',
+        s:(l.area_juridica||'')+(cv.contato?' · '+cv.contato:''),
+        acao:fechado?function(){fecharBusca();irPara('casos');setTimeout(function(){abrirCaso(l.id)},350)}
+                    :function(){fecharBusca();abrirLead(l.id)}});
+    }
+  });
+  (c.demandas||[]).forEach(function(d){
+    if(bate((d.titulo||'')+' '+(d.responsavel||'')+' '+((d.leads||{}).nome||''))){
+      res.push({g:'Demandas',ico:d.status==='concluida'?'✅':'📝',t:d.titulo||'(sem título)',
+        s:(d.responsavel?d.responsavel+' · ':'')+(d.prazo?'prazo '+String(d.prazo).slice(8,10)+'/'+String(d.prazo).slice(5,7):'sem prazo'),
+        acao:function(){fecharBusca();DEM_ABRIR=d.id;irPara('demandas')}});
+    }
+  });
+  (c.eventos||[]).forEach(function(e){
+    if(bate((e.titulo||'')+' '+(e.local||''))){
+      res.push({g:'Agenda',ico:e.tipo==='audiencia'?'⚖️':e.tipo==='followup'?'🔁':'📅',t:e.titulo||'(sem título)',
+        s:new Date(e.inicio).toLocaleDateString('pt-BR')+' '+new Date(e.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(e.local?' · '+e.local:''),
+        acao:function(){fecharBusca();irPara('agenda');setTimeout(function(){try{abrirEvento(e.id)}catch(x){}},450)}});
+    }
+  });
+  res=res.slice(0,30);BUSCA.res=res;BUSCA.sel=0;
+  var box=document.getElementById('bskRes');if(!box)return;
+  if(!res.length){box.innerHTML='<div class="mini" style="padding:16px 18px">'+(q?'Nada encontrado pra "'+esc(q)+'".':'Digite pra buscar em leads, casos, demandas e agenda.')+'</div>';return}
+  var h='';var gAnt='';
+  res.forEach(function(r,i){
+    if(r.g!==gAnt){h+='<div class="bskg">'+r.g+'</div>';gAnt=r.g}
+    h+='<div class="bski'+(i===BUSCA.sel?' on':'')+'" data-i="'+i+'" onclick="BUSCA.res['+i+'].acao()"><span class="bic">'+r.ico+'</span><div class="btx"><b>'+esc(r.t)+'</b><small>'+esc(r.s)+'</small></div></div>';
+  });
+  box.innerHTML=h;
+}
+function teclaBusca(ev){
+  if(ev.key==='Escape'){fecharBusca();return}
+  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+    ev.preventDefault();
+    var n=BUSCA.res.length;if(!n)return;
+    BUSCA.sel=(BUSCA.sel+(ev.key==='ArrowDown'?1:-1)+n)%n;
+    var box=document.getElementById('bskRes');
+    box.querySelectorAll('.bski').forEach(function(el){el.classList.toggle('on',Number(el.dataset.i)===BUSCA.sel)});
+    var on=box.querySelector('.bski.on');if(on)on.scrollIntoView({block:'nearest'});
+    return;
+  }
+  if(ev.key==='Enter'){var r=BUSCA.res[BUSCA.sel];if(r)r.acao()}
+}
+document.addEventListener('keydown',function(ev){
+  if((ev.ctrlKey||ev.metaKey)&&(ev.key==='k'||ev.key==='K')){
+    var app=document.getElementById('telaApp');
+    if(app&&!app.classList.contains('hidden')){ev.preventDefault();if(BUSCA.aberta)fecharBusca();else abrirBusca()}
+  }
+});
 // Mensagem com anexo salvo: extrai o [arquivo:...] e vira botão de download
 function renderMsg(content){
   var audioPath=null;var ma=String(content||'').match(/\\[audio:([^\\]]+)\\]/);
@@ -1451,6 +1562,7 @@ function renderPainel(dias){
     }
     h+='</div></div>';
     if(R)h+=resumoDiaHtml(R);
+    h+='<div id="cklBox"></div>';
     h+='<div class="ulinks"><span class="ult">Links úteis</span>'+ULINKS.map(function(l){
       return '<a class="ul" href="'+l[1]+'" target="_blank" rel="noopener">'+l[0]+'</a>'}).join('')+'</div>';
     // lembretes de follow-up de hoje
@@ -1501,7 +1613,49 @@ function renderPainel(dias){
     h+='</div></div></div>';
     el.innerHTML=h;
     animarKpis(el);
+    carregarChecklist();
   }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+// ---------- ✅ Primeiros passos (checklist de ativação, some quando completo) ----------
+function carregarChecklist(){
+  try{if(localStorage.getItem('crm_cklok')==='1')return}catch(e){}
+  var box=document.getElementById('cklBox');if(!box)return;
+  Promise.all([
+    api('/api/crm/leads').then(function(d){return d.leads||[]}).catch(function(){return []}),
+    api('/api/crm/demandas').then(function(d){return d.demandas||[]}).catch(function(){return []}),
+    api('/api/crm/eventos').then(function(d){return d.eventos||[]}).catch(function(){return []}),
+    api('/api/crm/whats/status').then(function(d){return !!d.conectado}).catch(function(){return false})
+  ]).then(function(r){
+    var leads=r[0],dems=r[1],evs=r[2],whats=r[3];
+    var pushOk=false;try{pushOk=('Notification' in window)&&Notification.permission==='granted'}catch(e){}
+    var itens=[
+      ['📲','WhatsApp conectado à Júria',whats],
+      ['🚀','Primeiro lead no funil',leads.length>0],
+      ['✅','Primeira demanda concluída',dems.some(function(d){return d.status==='concluida'})],
+      ['📅','Primeiro compromisso na agenda',evs.length>0],
+      ['🔔','Notificações ativadas neste aparelho',pushOk],
+      ['🗂','Primeiro cliente fechado (vira pasta do caso)',leads.some(function(l){return l.etapa==='fechado'})]
+    ];
+    var feitos=itens.filter(function(i){return i[2]}).length;
+    if(feitos===itens.length){try{localStorage.setItem('crm_cklok','1')}catch(e){}box.innerHTML='';return}
+    var pct=Math.round(feitos/itens.length*100);
+    var h='<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
+      '<h3 style="margin:0">🏁 Primeiros passos <small>· '+feitos+' de '+itens.length+'</small></h3>'+
+      '<button class="btn ghost sm" onclick="dispensarChecklist()">Não mostrar mais</button></div>'+
+      '<div style="height:8px;border-radius:5px;background:#242014;border:1px solid var(--linha);overflow:hidden;margin:9px 0 11px"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#8a6b1f,var(--dourado))"></div></div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:5px 16px">';
+    itens.forEach(function(i){
+      h+='<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;'+(i[2]?'opacity:.55':'')+'">'+
+        '<span style="flex-shrink:0">'+(i[2]?'✅':i[0])+'</span><span'+(i[2]?' style="text-decoration:line-through"':'')+'>'+i[1]+'</span></div>';
+    });
+    h+='</div></div>';
+    box.innerHTML=h;
+  });
+}
+function dispensarChecklist(){
+  try{localStorage.setItem('crm_cklok','1')}catch(e){}
+  var box=document.getElementById('cklBox');if(box)box.innerHTML='';
+  toast('Checklist guardado. Qualquer coisa, ele volta se você limpar os dados do navegador.');
 }
 
 // =============== FUNIL ===============
@@ -1827,6 +1981,12 @@ function desenhaCaso(){
   }else h+='<div class="mini">Nenhuma parcela cadastrada ainda.</div>';
   h+='<button class="btn ghost sm" style="margin-top:10px" onclick="modalParcela(\\''+l.id+'\\')">+ Nova parcela</button></div>';
   // documentos
+  h+='<div class="card" style="margin-top:12px"><h3>📄 Documentos prontos <small>· gerados com os dados do caso — revise e complete os campos em branco</small></h3>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'procuracao\\')">⚖️ Procuração</button>'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'contrato\\')">🤝 Contrato de honorários</button>'+
+    '<button class="btn ghost sm" onclick="gerarDoc(\\'hipo\\')">📜 Declaração de hipossuficiência</button>'+
+    '</div></div>';
   h+='<div class="card" style="margin-top:12px"><h3>📎 Documentos do caso <small>· arquivos da conversa no WhatsApp</small></h3>';
   if((d.documentos||[]).length){
     d.documentos.forEach(function(doc){
@@ -3221,6 +3381,68 @@ function soltarDemanda(ev,colEl){
     .catch(function(e){toast(e.message,'erro')});
 }
 var MOVS_CASO=[];
+// ---------- 📄 modelos de documento preenchidos com os dados do caso ----------
+function dadosDoc(){
+  var d=CASO||{};var l=d.lead||{};var c=l.conversations||{};var f=(d.fechamentos||[])[0]||{};var meta=d.caso||{};
+  var esc_=function(x){return String(x||'')};
+  return {
+    escr:esc_(localStorage.getItem('crm_esc')||'______________________________'),
+    adv:esc_((meta.responsavel)||localStorage.getItem('crm_nome')||'______________________________'),
+    cliente:esc_(l.nome||'______________________________'),
+    contato:esc_(c.contato||'____________________'),
+    area:esc_(l.area_juridica||'____________________'),
+    processo:esc_(meta.numero_processo||'____________________'),
+    hi:f.honorario_inicial?brl(f.honorario_inicial):'R$ __________',
+    parcelas:esc_(f.parcelas||'__________'),
+    hf:f.honorario_final_estimado?brl(f.honorario_final_estimado):null,
+    hoje:new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'})
+  };
+}
+var LACUNA='______________________________';
+function gerarDoc(tipo){
+  var D=dadosDoc();var titulo='';var corpo='';
+  if(tipo==='procuracao'){
+    titulo='PROCURAÇÃO AD JUDICIA ET EXTRA';
+    corpo='OUTORGANTE: '+D.cliente+', nacionalidade ____________, estado civil ____________, profissão ____________, portador(a) do RG nº ____________ e CPF nº ____________, residente e domiciliado(a) em '+LACUNA+', telefone '+D.contato+'.\\n\\n'+
+    'OUTORGADO(A): '+D.adv+', inscrito(a) na OAB sob o nº ____________, com escritório profissional ('+D.escr+') em '+LACUNA+'.\\n\\n'+
+    'PODERES: Por este instrumento particular de procuração, o(a) outorgante nomeia e constitui o(a) outorgado(a) como seu(sua) procurador(a), outorgando-lhe os poderes das cláusulas ad judicia et extra (art. 105 do CPC), para o foro em geral, podendo propor as ações que julgar convenientes, defender os interesses do(a) outorgante em qualquer juízo, instância ou tribunal, especialmente no que se refere a: '+D.area+(D.processo.indexOf('_')!==0?' (processo nº '+D.processo+')':'')+', podendo ainda receber citação, confessar, reconhecer a procedência do pedido, transigir, desistir, renunciar ao direito sobre o qual se funda a ação, receber, dar quitação, firmar compromisso, assinar declaração de hipossuficiência econômica e substabelecer esta com ou sem reserva de poderes.\\n\\n'+
+    LACUNA.slice(0,20)+', '+D.hoje+'.\\n\\n\\n_____________________________________\\n'+D.cliente+'\\nOUTORGANTE';
+  }else if(tipo==='contrato'){
+    titulo='CONTRATO DE HONORÁRIOS ADVOCATÍCIOS';
+    corpo='CONTRATANTE: '+D.cliente+', portador(a) do CPF nº ____________, telefone '+D.contato+', residente e domiciliado(a) em '+LACUNA+'.\\n\\n'+
+    'CONTRATADO(A): '+D.adv+' ('+D.escr+'), inscrito(a) na OAB sob o nº ____________.\\n\\n'+
+    'CLÁUSULA 1ª — DO OBJETO. O presente contrato tem por objeto a prestação de serviços advocatícios na área de '+D.area+(D.processo.indexOf('_')!==0?', referente ao processo nº '+D.processo:'')+', compreendendo o acompanhamento administrativo e/ou judicial até decisão final.\\n\\n'+
+    'CLÁUSULA 2ª — DOS HONORÁRIOS. Pelos serviços contratados, o(a) CONTRATANTE pagará honorários iniciais de '+D.hi+(D.parcelas.indexOf('_')!==0?' ('+D.parcelas+')':'')+(D.hf?', além de honorários de êxito estimados em '+D.hf+' ao final da demanda':'')+'.\\n\\n'+
+    'CLÁUSULA 3ª — DAS OBRIGAÇÕES. O(A) CONTRATADO(A) empregará toda a diligência profissional na condução da causa, mantendo o(a) CONTRATANTE informado(a); o(a) CONTRATANTE fornecerá documentos e informações verdadeiras necessárias à defesa dos seus interesses.\\n\\n'+
+    'CLÁUSULA 4ª — DA RESCISÃO. Em caso de revogação do mandato sem justa causa, serão devidos os honorários proporcionais ao trabalho realizado.\\n\\n'+
+    'E por estarem justos e contratados, firmam o presente em duas vias de igual teor.\\n\\n'+
+    LACUNA.slice(0,20)+', '+D.hoje+'.\\n\\n\\n_____________________________________\\n'+D.cliente+'\\nCONTRATANTE\\n\\n\\n_____________________________________\\n'+D.adv+'\\nCONTRATADO(A)';
+  }else{
+    titulo='DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA';
+    corpo='Eu, '+D.cliente+', nacionalidade ____________, estado civil ____________, profissão ____________, portador(a) do RG nº ____________ e CPF nº ____________, residente e domiciliado(a) em '+LACUNA+', DECLARO, sob as penas da lei e nos termos do art. 98 e seguintes do Código de Processo Civil, que não possuo condições financeiras de arcar com as custas, despesas processuais e honorários advocatícios sem prejuízo do meu sustento e de minha família, razão pela qual requeiro os benefícios da JUSTIÇA GRATUITA.\\n\\n'+
+    'Por ser expressão da verdade, firmo a presente declaração.\\n\\n'+
+    LACUNA.slice(0,20)+', '+D.hoje+'.\\n\\n\\n_____________________________________\\n'+D.cliente;
+  }
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>📄 '+titulo.charAt(0)+titulo.slice(1).toLowerCase()+'</h3>'+
+    '<p class="mini">Gerado com os dados do caso — os espaços em branco (______) são pra completar antes de assinar. Revise sempre: o documento é seu.</p>'+
+    '<textarea id="docTx" rows="14" style="font-size:12.5px;line-height:1.55">'+esc(corpo)+'</textarea>'+
+    '<div style="display:flex;gap:8px;margin-top:10px">'+
+    '<button class="btn" style="flex:1" onclick="copiarDoc(this)">📋 Copiar</button>'+
+    '<button class="btn ghost" style="flex:1" onclick="imprimirDoc(\\''+tipo+'\\')">🖨 Imprimir</button></div>');
+  window.__docTitulo=titulo;
+}
+function copiarDoc(bt){
+  var t=document.getElementById('docTx');if(!t)return;
+  t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}
+  bt.textContent='✓ Copiado!';setTimeout(function(){bt.textContent='📋 Copiar'},1500);
+}
+function imprimirDoc(){
+  var t=document.getElementById('docTx');if(!t)return;
+  var w=window.open('','_blank');if(!w){toast('Libere pop-ups pra imprimir.','erro');return}
+  var titulo=window.__docTitulo||'Documento';
+  w.document.write('<html><head><title>'+esc(titulo)+'</title><style>body{font-family:Georgia,serif;max-width:720px;margin:48px auto;line-height:1.8;font-size:13.5pt;padding:0 32px}h1{font-size:15pt;text-align:center;letter-spacing:1px;margin-bottom:36px}pre{white-space:pre-wrap;font-family:inherit;text-align:justify}</style></head><body><h1>'+esc(titulo)+'</h1><pre>'+esc(t.value)+'</pre></body></html>');
+  w.document.close();w.focus();setTimeout(function(){w.print()},300);
+}
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;
   modalNovaDemanda(CASO,{titulo:'Processo: '+m.nome,prazo:dataISOdias(5)});

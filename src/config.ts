@@ -43,6 +43,9 @@ export const config = {
     model: optional('GEMINI_MODEL', 'gemini-3.8-flash'),
     // Raciocínio antes de responder: minimal | low | medium | high.
     thinking: optional('GEMINI_THINKING', 'low').toLowerCase(),
+    // json = mensagem + ficha numa chamada (padrão, metade do custo)
+    // ferramenta = usa a ferramenta registrar_lead (pode gastar 2 chamadas)
+    modo: optional('GEMINI_MODO', 'json').toLowerCase() === 'ferramenta' ? 'ferramenta' : 'json',
   },
 
   // Transcrição de áudio (Whisper). Opcional: se não houver chave, áudios

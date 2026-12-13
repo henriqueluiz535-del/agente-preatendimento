@@ -35,6 +35,10 @@ export async function pensar(
     if (ficha.pronto_para_encaminhar) prontoParaEncaminhar = true;
   }
 
+  // Rede de segurança: caso URGENTE com relato já registrado sempre avisa o
+  // advogado, mesmo que a IA esqueça de marcar pronto_para_encaminhar.
+  if (leadAcc.urgencia === 'alta' && leadAcc.resumo_caso) prontoParaEncaminhar = true;
+
   const reply = r.texto || 'Obrigado pela mensagem! Já registrei aqui e em breve retornamos. 🙏';
 
   logger.info(

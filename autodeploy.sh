@@ -31,7 +31,13 @@ if ! git log -1 --format=%B "$REMOTO" | grep -q '\[deploy\]'; then
 fi
 
 echo "[$(date '+%F %T')] Código novo detectado ($(git rev-parse --short "$REMOTO")) — atualizando..." >> autodeploy.log
-git pull --ff-only >> autodeploy.log 2>&1
+if ! git pull --ff-only >> autodeploy.log 2>&1; then
+  # Branch local divergiu (commit feito direto no servidor?). Não finge sucesso:
+  # avisa no log e NÃO rebuilda — senão o deploy "mente" e trava em versão velha.
+  echo "[$(date '+%F %T')] ERRO: git pull falhou — o branch local divergiu do GitHub." >> autodeploy.log
+  echo "  Corrija com: git branch backup-\$(date +%s) ; git reset --hard origin/$BRANCH ; docker compose up -d --build juria" >> autodeploy.log
+  exit 1
+fi
 docker compose up -d --build juria >> autodeploy.log 2>&1
 
 # Confere a saúde

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { relatorioAuditoria } from '../core/auditoria.js';
-import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
+import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, reativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
 import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
@@ -688,6 +688,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ err, instance }, 'Falha ao desconectar o WhatsApp da instância');
       return reply.code(500).send({ error: 'falha ao desconectar', detalhe: String(err) });
     }
+  });
+
+  // Reativar escritório excluído (cliente que voltou): o histórico, o CRM e o
+  // login continuam os mesmos. Recria o WhatsApp no Evolution e devolve o QR.
+  app.post('/admin/tenants/:instance/reativar', async (req, reply) => {
+    if ((req as any).papel !== 'dono') return reply.code(403).send({ error: 'somente o dono' });
+    const { instance } = req.params as { instance: string };
+    const tenant = await reativarTenant(instance);
+    if (!tenant) return reply.code(404).send({ error: 'escritório não encontrado' });
+    if (tenant.modo_atendimento === 'somente_crm') return reply.send({ ok: true, instrucao: 'Somente CRM: já pode entrar.' });
+    try {
+      await createInstance(instance);
+    } catch (err) {
+      logger.warn({ err, instance }, 'Instância já existia ao reativar (seguindo)');
+    }
+    const qr = await connectInstance(instance).catch(() => null);
+    logger.info({ instance, tenant: tenant.nome_escritorio }, 'Escritório reativado');
+    return reply.send({ ok: true, qrcode: qr, instrucao: 'Escaneie o QR (ou use o botão de QR no painel).' });
   });
 
   // Excluir escritório: desconecta o WhatsApp, apaga a instância no Evolution

@@ -132,7 +132,7 @@ export async function relatorioAuditoria(dias: number) {
   // 3) Escritórios ativos com WhatsApp desconectado (pagando sem atender).
   const desconectados: string[] = [];
   try {
-    const tenants = (await listTenants()).filter((t: any) => t.ativo);
+    const tenants = (await listTenants()).filter((t: any) => t.ativo && t.modo_atendimento !== 'somente_crm');
     for (const t of tenants) {
       try {
         const st = await connectionState(t.evolution_instance);

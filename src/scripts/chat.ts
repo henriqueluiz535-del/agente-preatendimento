@@ -32,6 +32,9 @@ const system = buildSystemPrompt(tenantTeste);
 const historico: { role: 'user' | 'assistant'; content: string }[] = [];
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+// Permite teste de uma linha só:  echo "oi" | node dist/scripts/chat.js
+let entradaFechada = false;
+rl.on('close', () => { entradaFechada = true; });
 
 console.log('\n💬 Chat de teste com a Júria (Ctrl+C para sair)');
 console.log('   Escreva como se fosse um cliente chegando pelo WhatsApp.\n');
@@ -50,6 +53,7 @@ function pergunta(): void {
     } catch (err) {
       console.error('\n❌ Erro ao chamar a IA:', err, '\n');
     }
+    if (entradaFechada) process.exit(0);
     pergunta();
   });
 }

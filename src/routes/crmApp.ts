@@ -2085,7 +2085,8 @@ function desenhaCaso(){
       h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha);font-size:12.5px;cursor:pointer" onclick="DEM_ABRIR=\\''+dm.id+'\\';irPara(\\'demandas\\')">'+
         '<span style="flex:1;min-width:0">'+(dm.status==='concluida'?'<s style="opacity:.6">':'')+esc(dm.titulo)+(dm.status==='concluida'?'</s>':'')+
         (dm.responsavel?' <span class="resp" style="margin:0">'+esc(dm.responsavel)+'</span>':'')+'</span>'+
-        (pi?'<span class="prz'+pi.cls+'" style="margin:0">'+esc(pi.txt)+'</span>':'')+'</div>';
+        (pi?'<span class="prz'+pi.cls+'" style="margin:0">'+esc(pi.txt)+'</span>':'')+
+        (dm.status!=='concluida'?'<button class="bic" title="Concluir demanda" style="color:var(--ok)" onclick="event.stopPropagation();concluirDemandaCaso(\\''+dm.id+'\\')">✓</button>':'')+'</div>';
     });
   }else h+='<div class="mini">Nenhuma demanda vinculada — crie com o botão + Demanda aí em cima.</div>';
   h+='</div></div></div>';
@@ -3709,6 +3710,11 @@ function moverDemanda(id,st){
 function excluirDemanda(id){
   if(!confirm('Excluir esta demanda?'))return;
   api('/api/crm/demandas/'+id,{method:'DELETE'}).then(function(){fecharModal();carregarDemandas()}).catch(function(e){toast(e.message,'erro')});
+}
+function concluirDemandaCaso(id){
+  api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify({status:'concluida'})})
+    .then(function(){toast('Demanda concluída');if(CASO)abrirCaso(CASO.lead.id)})
+    .catch(function(e){toast(e.message,'erro')});
 }
 // ---------- Checklist da demanda (passos) ----------
 var CK_TMP=[],CK_DEM=null;

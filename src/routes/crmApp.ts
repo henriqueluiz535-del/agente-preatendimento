@@ -3576,7 +3576,7 @@ function desenhaIntimacoes(){
     h+='<h3>'+ic('scale')+' Radar de intimações <small>· DJEN/CNJ</small></h3>'+
       '<div class="mini" style="margin:6px 0 10px">Cadastre a OAB do escritório e o CRM vigia o Diário de Justiça Eletrônico Nacional: cada publicação no seu nome aparece aqui e avisa no celular — e vira demanda com prazo em 1 clique.</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
-      '<input id="oabNum" placeholder="Número da OAB" inputmode="numeric" style="max-width:170px"/>'+
+      '<input id="oabNum" placeholder="Número da OAB" inputmode="numeric" autocomplete="one-time-code" name="oab-radar-config" style="max-width:170px"/>'+
       '<select id="oabUf" style="max-width:110px"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select>'+
       '<button class="btn" onclick="salvarOabIntim()" id="oabBt">Ativar radar</button></div>'+
       '<div class="erroMsg" id="oabErr"></div></div>';

@@ -104,12 +104,12 @@ case "${1:-ajuda}" in
     aplicar_e_conferir
     ;;
   chave-gemini)
-    printf "Cole a chave do Gemini (começa com AIza) e aperte Enter:\n> "
+    printf "Cole a chave do Gemini (começa com AIza ou AQ.) e aperte Enter:\n> "
     read -r chave
     chave=$(limpar "$chave")
     case "$chave" in
-      AIza*) ;;
-      *) echo "❌ Isso não parece uma chave do Gemini (deve começar com AIza). Nada foi alterado."; exit 1 ;;
+      AIza*|AQ.*) ;;
+      *) echo "❌ Isso não parece uma chave do Gemini (deve começar com AIza ou AQ.). Nada foi alterado."; exit 1 ;;
     esac
     definir_env GEMINI_API_KEY "$chave"
     echo "✅ Chave do Gemini gravada."

@@ -61,16 +61,18 @@ export async function enviarPushTenant(
   tipo: string,
   titulo: string,
   corpo: string,
+  soEmail?: string,
 ): Promise<void> {
   try {
     const chaves = await getVapid();
     if (!chaves) return;
     setVapidDetails(SUBJECT, chaves.publicKey, chaves.privateKey);
-    const { data: subs } = await db
+    let q = db
       .from('crm_push_subs')
       .select('id, endpoint, p256dh, auth, prefs')
-      .eq('tenant_id', tenantId)
-      .limit(200);
+      .eq('tenant_id', tenantId);
+    if (soEmail) q = q.eq('email', soEmail);
+    const { data: subs } = await q.limit(200);
     for (const s of subs ?? []) {
       const prefs = (s.prefs ?? {}) as Record<string, unknown>;
       if (prefs[tipo] === false) continue;

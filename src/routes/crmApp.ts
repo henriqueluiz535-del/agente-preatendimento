@@ -379,6 +379,15 @@ tbody tr{transition:background .12s ease}
 .cmtform{display:flex;gap:8px;margin-top:8px}
 .cmtform input{flex:1}
 .recb{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin:5px 4px 0 0;background:rgba(181,140,230,.16);color:var(--roxo)}
+.leadc.pri-urgente{border-left:3px solid var(--erro)}
+.leadc.pri-alta{border-left:3px solid #e8a33d}
+.leadc.pri-baixa{border-left:3px solid rgba(150,160,180,.35)}
+.prib{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border-radius:999px;margin:5px 4px 0 0}
+.prib.u{background:rgba(255,107,94,.14);color:var(--erro);border:1px solid rgba(255,107,94,.35)}
+.prib.a2{background:rgba(232,163,61,.12);color:#e8a33d;border:1px solid rgba(232,163,61,.35)}
+.ckchip{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--linha);color:var(--muted);margin:5px 4px 0 0}
+.ckchip.full{color:var(--ok);border-color:rgba(62,207,142,.4)}
+.ckrow{display:flex;gap:6px;align-items:center;border-bottom:1px dashed var(--linha);padding:3px 0}
 /* ===== conversas estilo WhatsApp (v1.5) ===== */
 .wachat{display:flex;flex-direction:column;border:none;border-radius:0;overflow:hidden;height:calc(100vh - 210px);min-height:460px;background:#0b141a}
 .wahd{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#1f2c34;flex-shrink:0}
@@ -653,8 +662,15 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.9';
+var VERSAO='2.6.10';
 var NOVIDADES=[
+ {v:'2.6.10',data:'13/12/2026',titulo:'📋 Demandas 2.0 — gestão de atividades de escritório grande',itens:[
+  'Prioridade na demanda (baixa, normal, alta, urgente): alta e urgente ganham cor no card e furam a fila da coluna',
+  'Checklist dentro da demanda: quebre a tarefa em passos, marque o que foi feito e acompanhe o progresso (2/5) direto no quadro',
+  'Filtro "Minhas" na aba Demandas: um clique e você só vê o que é seu',
+  'Te atribuíram uma demanda? O aviso chega SÓ no seu celular — ative o tipo "Demanda pra você" em Notificações',
+  'Rotinas: monte o passo a passo padrão de cada tipo de caso (ex.: Aposentadoria INSS) e aplique no cliente — todas as demandas nascem de uma vez, com prazo contado de hoje e aviso ao responsável'
+ ]},
  {v:'2.6.9',data:'13/12/2026',titulo:'⚖️ Radar de Intimações — sua OAB vigiada no Diário oficial',itens:[
   'Cadastre o número da OAB na aba Casos e o CRM passa a vigiar o DJEN (Diário de Justiça Eletrônico Nacional do CNJ): toda comunicação no seu nome aparece no CRM',
   'Chegou intimação nova? Notificação no celular na hora — e o card mostra tribunal, processo e o teor completo',
@@ -1965,6 +1981,7 @@ function desenhaCaso(){
     (l.conversation_id?'<button class="btn ghost sm" onclick="verConversaDoCaso(\\''+l.id+'\\')">'+ic('chat',13)+' Conversa</button>':'')+
     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
     '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">'+ic('cal',13)+' Agendar</button>'+
+    '<button class="btn ghost sm" onclick="modalAplicarRotina(null,\\''+l.id+'\\')">Rotina</button>'+
     '<button class="btn sm" onclick="modalNovaDemanda(\\''+l.id+'\\')">+ Demanda</button></div></div>';
   if(l.resumo_caso)h+='<div class="pop" style="margin-top:0">'+esc(l.resumo_caso)+'</div>';
   h+='<div class="g2" style="margin-top:10px">';
@@ -2865,7 +2882,8 @@ var PUSH_TIPOS=[
  ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
  ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro'],
  ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)'],
- ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional']
+ ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional'],
+ ['demanda','📋 Demanda pra você','Te atribuíram uma demanda — o aviso chega só nos seus aparelhos']
 ];
 function u8DaChave(b64){
   var pad='='.repeat((4-b64.length%4)%4);
@@ -3285,9 +3303,12 @@ function excluirEvento(id){
 }
 
 // =============== DEMANDAS ===============
-var DEMANDAS=[]; var DM={modo:'quadro',resp:''};
+var DEMANDAS=[]; var DM={modo:'quadro',resp:'',minhas:false};
 var ST_DEM=[['a_fazer','A fazer'],['em_andamento','Em andamento'],['concluida','Concluídas']];
 function stDemLabel(s){var f=ST_DEM.filter(function(x){return x[0]===s});return f.length?f[0][1]:s}
+function priW(d){var w={urgente:0,alta:1,normal:2,baixa:3};return w[d.prioridade]!==undefined?w[d.prioridade]:2}
+function ehMeu(d){var n=normB((localStorage.getItem('crm_nome')||'').trim());if(!n)return true;var r=normB(String(d.responsavel||'').trim());return !!r&&(r===n||r.indexOf(n)>-1||n.indexOf(r)>-1)}
+function passaDem(d){if(DM.resp&&d.responsavel!==DM.resp)return false;if(DM.minhas&&!ehMeu(d))return false;return true}
 function carregarDemandas(){
   var el=document.getElementById('vw-demandas');
   el.innerHTML=skl();
@@ -3310,7 +3331,8 @@ function przInfo(d){
 function ordDemanda(a,b){
   var pa=a.prazo?String(a.prazo).slice(0,10):'9999-12-31';
   var pb=b.prazo?String(b.prazo).slice(0,10):'9999-12-31';
-  return pa<pb?-1:(pa>pb?1:0);
+  if(pa!==pb)return pa<pb?-1:1;
+  return priW(a)-priW(b);
 }
 // ---- visão "Por dia" (o que eu faço AGORA?) ----
 function dataISOdias(n){var d=new Date(Date.now()+n*86400000);var p=function(x){return(x<10?'0':'')+x};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
@@ -3341,9 +3363,14 @@ function soltarDemandaDia(ev,colEl){
 function cardDemanda(d){
   var pi=przInfo(d);
   var atras=pi&&pi.cls===' atr';
-  var h='<div class="leadc'+(atras?' atrasada':'')+(d.status==='concluida'?' feita':'')+'" draggable="true" ondragstart="event.dataTransfer.setData(\\'text\\','+JSON.stringify(d.id).replace(/"/g,'&quot;')+')" onclick="abrirDemanda(\\''+d.id+'\\')">';
+  var pri=(d.prioridade&&d.prioridade!=='normal')?' pri-'+d.prioridade:'';
+  var h='<div class="leadc'+(atras?' atrasada':'')+(d.status==='concluida'?' feita':'')+pri+'" draggable="true" ondragstart="event.dataTransfer.setData(\\'text\\','+JSON.stringify(d.id).replace(/"/g,'&quot;')+')" onclick="abrirDemanda(\\''+d.id+'\\')">';
   h+='<b>'+esc(d.titulo)+'</b>';
   var tags='';
+  if(d.prioridade==='urgente')tags+='<span class="prib u">urgente</span>';
+  else if(d.prioridade==='alta')tags+='<span class="prib a2">alta</span>';
+  var ckL=Array.isArray(d.checklist)?d.checklist:[];
+  if(ckL.length){var ckOk=ckL.filter(function(i){return i.ok}).length;tags+='<span class="ckchip'+(ckOk===ckL.length?' full':'')+'">'+ckOk+'/'+ckL.length+'</span>';}
   if(d.responsavel)tags+='<span class="resp">'+esc(d.responsavel)+'</span>';
   if(d.leads&&d.leads.nome)tags+='<span class="a">'+esc(d.leads.nome)+'</span>';
   if(tags)h+='<br/>'+tags;
@@ -3363,6 +3390,8 @@ function renderDemandas(){
      '<button class="'+(DM.modo==='lista'?'on':'')+'" onclick="DM.modo=\\'lista\\';renderDemandas()">Lista</button></div>'+
      (Object.keys(resps).length?'<select style="max-width:160px" onchange="DM.resp=this.value;renderDemandas()"><option value="">Toda a equipe</option>'+
        Object.keys(resps).map(function(r){return '<option'+(DM.resp===r?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select>':'')+
+     '<button class="btn '+(DM.minhas?'':'ghost ')+'" title="Só as demandas em que você é o responsável" onclick="DM.minhas=!DM.minhas;renderDemandas()">Minhas</button>'+
+     '<button class="btn ghost" title="Passo a passo padrão por tipo de caso" onclick="abrirRotinas()">Rotinas</button>'+
      '<button class="btn" onclick="modalNovaDemanda()">+ Nova demanda</button></div></div>';
   h+='<div class="row" style="margin-top:-6px"><div style="display:flex;gap:8px;flex-wrap:wrap">'+
      '<span class="chip">'+pend+' pendente(s)</span>'+
@@ -3371,7 +3400,7 @@ function renderDemandas(){
   if(DM.modo==='quadro'){
     h+='<div class="kb">';
     ST_DEM.forEach(function(st){
-      var lista=DEMANDAS.filter(function(d){if(DM.resp&&d.responsavel!==DM.resp)return false;return (d.status||'a_fazer')===st[0]}).sort(ordDemanda);
+      var lista=DEMANDAS.filter(function(d){return passaDem(d)&&(d.status||'a_fazer')===st[0]}).sort(ordDemanda);
       h+='<div class="col" style="min-width:250px;flex:1" data-st="'+st[0]+'" ondragover="event.preventDefault();this.classList.add(\\'drag\\')" ondragleave="this.classList.remove(\\'drag\\')" ondrop="soltarDemanda(event,this)">';
       h+='<h4><b>'+st[1]+'</b><span class="ct">'+lista.length+'</span></h4>';
       lista.forEach(function(d){h+=cardDemanda(d)});
@@ -3381,7 +3410,7 @@ function renderDemandas(){
     var COLS_DIA=[['atrasadas','🔥 Atrasadas'],['hoje','Hoje'],['proximos','Próximos dias'],['semprazo','Sem prazo'],['feitohoje','✓ Concluídas hoje']];
     h+='<div class="kb">';
     COLS_DIA.forEach(function(cd){
-      var lista=DEMANDAS.filter(function(d){if(DM.resp&&d.responsavel!==DM.resp)return false;return colDia(d)===cd[0]}).sort(ordDemanda);
+      var lista=DEMANDAS.filter(function(d){return passaDem(d)&&colDia(d)===cd[0]}).sort(ordDemanda);
       h+='<div class="col" data-dia="'+cd[0]+'" ondragover="event.preventDefault();this.classList.add(\\'drag\\')" ondragleave="this.classList.remove(\\'drag\\')" ondrop="soltarDemandaDia(event,this)">';
       h+='<h4><b'+(cd[0]==='atrasadas'&&lista.length?' style="color:var(--erro)"':(cd[0]==='feitohoje'&&lista.length?' style="color:var(--ok)"':''))+'>'+cd[1]+'</b><span class="ct">'+lista.length+'</span></h4>';
       if(!lista.length)h+='<div class="mini" style="padding:4px 4px 8px;opacity:.6">Nada por aqui 🍃</div>';
@@ -3389,7 +3418,7 @@ function renderDemandas(){
       h+='</div>'});
     h+='</div><p class="mini">A visão de quem pergunta "o que eu faço agora?". Arraste pra <b>Hoje</b>, <b>Próximos dias</b> ou <b>Concluídas</b> — o prazo se ajusta sozinho.</p>';
   }else{
-    var lista=DEMANDAS.filter(function(d){return !DM.resp||d.responsavel===DM.resp}).sort(function(a,b){
+    var lista=DEMANDAS.filter(passaDem).sort(function(a,b){
       var ca=a.status==='concluida'?1:0, cb=b.status==='concluida'?1:0;
       if(ca!==cb)return ca-cb;
       return ordDemanda(a,b)});
@@ -3605,11 +3634,15 @@ function modalNovaDemanda(leadId,pre){
   '<label>Detalhes (opcional)</label><textarea id="d_desc" rows="2"></textarea>'+
   '<div class="duo"><div><label>Responsável</label><input id="d_resp" placeholder="Ex: Dra. Ana"/></div>'+
   '<div><label>Prazo</label><input id="d_prazo" type="date"/></div></div>'+
-  '<label>Repetir</label><select id="d_rec"><option value="">Não repete</option><option value="semanal">Toda semana</option><option value="mensal">Todo mês</option></select>'+
+  '<div class="duo"><div><label>Prioridade</label><select id="d_pri"><option value="baixa">Baixa</option><option value="normal" selected>Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></div>'+
+  '<div><label>Repetir</label><select id="d_rec"><option value="">Não repete</option><option value="semanal">Toda semana</option><option value="mensal">Todo mês</option></select></div></div>'+
+  '<label>Checklist (opcional)</label><div id="d_ck"></div>'+
+  '<div style="display:flex;gap:6px;margin-top:4px"><input id="d_ckn" placeholder="Ex: juntar documentos" style="flex:1" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();addCk()}"/><button class="btn ghost sm" onclick="addCk()">+ Passo</button></div>'+
   '<label>Lead vinculado (opcional)</label><select id="d_lead">'+opts+'</select>'+
   '<div class="erroMsg" id="d_erro"></div>'+
   '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarNovaDemanda()">Criar demanda</button>';
   abrirModal(h);
+  CK_TMP=[];CK_DEM=null;renderCk();
   if(pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
     var pp=document.getElementById('d_prazo');if(pp&&pre.prazo)pp.value=pre.prazo;
@@ -3620,6 +3653,7 @@ function salvarNovaDemanda(){
   var body={titulo:document.getElementById('d_tit').value.trim(),descricao:document.getElementById('d_desc').value.trim(),
     responsavel:document.getElementById('d_resp').value.trim(),prazo:document.getElementById('d_prazo').value||null,
     recorrencia:document.getElementById('d_rec').value,
+    prioridade:document.getElementById('d_pri').value,checklist:CK_TMP,
     lead_id:document.getElementById('d_lead').value||null};
   if(!body.titulo){document.getElementById('d_erro').textContent='Descreva a demanda.';return}
   api('/api/crm/demandas',{method:'POST',body:JSON.stringify(body)})
@@ -3636,12 +3670,16 @@ function abrirDemanda(id){
   '<label>Detalhes</label><textarea id="d_desc" rows="2">'+esc(d.descricao||'')+'</textarea>'+
   '<div class="duo"><div><label>Responsável</label><input id="d_resp" value="'+esc(d.responsavel||'')+'"/></div>'+
   '<div><label>Prazo</label><input id="d_prazo" type="date" value="'+esc(d.prazo?String(d.prazo).slice(0,10):'')+'"/></div></div>'+
-  '<label>Repetir</label><select id="d_rec">'+
+  '<div class="duo"><div><label>Prioridade</label><select id="d_pri">'+
+    ['baixa','normal','alta','urgente'].map(function(p){return '<option value="'+p+'"'+((d.prioridade||'normal')===p?' selected':'')+'>'+p.charAt(0).toUpperCase()+p.slice(1)+'</option>'}).join('')+'</select></div>'+
+  '<div><label>Repetir</label><select id="d_rec">'+
     '<option value=""'+(!d.recorrencia?' selected':'')+'>Não repete</option>'+
     '<option value="semanal"'+(d.recorrencia==='semanal'?' selected':'')+'>Toda semana</option>'+
-    '<option value="mensal"'+(d.recorrencia==='mensal'?' selected':'')+'>Todo mês</option></select>'+
+    '<option value="mensal"'+(d.recorrencia==='mensal'?' selected':'')+'>Todo mês</option></select></div></div>'+
   (d.recorrencia?'<p class="mini" style="margin:4px 0 0">↻ Recorrente: ao concluir, a próxima é criada sozinha com o prazo seguinte.</p>':'')+
   '<label>Lead vinculado</label><select id="d_lead">'+opts+'</select>'+
+  '<label>Checklist</label><div id="d_ck"></div>'+
+  '<div style="display:flex;gap:6px;margin-top:4px"><input id="d_ckn" placeholder="Novo passo" style="flex:1" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();addCk()}"/><button class="btn ghost sm" onclick="addCk()">+ Passo</button></div>'+
   '<div class="erroMsg" id="d_erro"></div>'+
   '<div class="duo" style="margin-top:12px"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
   (d.status==='a_fazer'?'<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'em_andamento\\')">Iniciar</button>':'')+
@@ -3650,12 +3688,14 @@ function abrirDemanda(id){
   '<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button></div>'+
   cmtHtml('demanda',d.id);
   abrirModal(h);
+  CK_TMP=(Array.isArray(d.checklist)?d.checklist:[]).map(function(i){return {t:i.t,ok:!!i.ok}});CK_DEM=d.id;renderCk();
   carregarComentarios('demanda',d.id);
 }
 function salvarDemanda(id){
   var body={titulo:document.getElementById('d_tit').value.trim(),descricao:document.getElementById('d_desc').value.trim(),
     responsavel:document.getElementById('d_resp').value.trim(),prazo:document.getElementById('d_prazo').value||null,
     recorrencia:document.getElementById('d_rec').value,
+    prioridade:document.getElementById('d_pri').value,checklist:CK_TMP,
     lead_id:document.getElementById('d_lead').value||null};
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify(body)})
     .then(function(){fecharModal();carregarDemandas()})
@@ -3669,6 +3709,119 @@ function moverDemanda(id,st){
 function excluirDemanda(id){
   if(!confirm('Excluir esta demanda?'))return;
   api('/api/crm/demandas/'+id,{method:'DELETE'}).then(function(){fecharModal();carregarDemandas()}).catch(function(e){toast(e.message,'erro')});
+}
+// ---------- Checklist da demanda (passos) ----------
+var CK_TMP=[],CK_DEM=null;
+function renderCk(){
+  var el=document.getElementById('d_ck');if(!el)return;
+  if(!CK_TMP.length){el.innerHTML='<p class="mini" style="margin:2px 0">Sem passos — adicione abaixo pra quebrar a demanda em etapas.</p>';return}
+  var h='';
+  CK_TMP.forEach(function(i,ix){
+    h+='<div class="ckrow"><label style="display:flex;gap:8px;align-items:center;margin:0;cursor:pointer;flex:1;font-size:13px;text-transform:none;letter-spacing:0">'+
+       '<input type="checkbox" style="width:auto"'+(i.ok?' checked':'')+' onchange="toggleCk('+ix+')"/>'+
+       '<span'+(i.ok?' style="opacity:.55;text-decoration:line-through"':'')+'>'+esc(i.t)+'</span></label>'+
+       '<button class="bic" title="Remover passo" onclick="delCk('+ix+')">×</button></div>';
+  });
+  el.innerHTML=h;
+}
+function ckSalvar(){
+  if(!CK_DEM)return;
+  api('/api/crm/demandas/'+CK_DEM,{method:'PATCH',body:JSON.stringify({checklist:CK_TMP})})
+    .then(function(){var d=DEMANDAS.find(function(x){return x.id===CK_DEM});if(d)d.checklist=CK_TMP.slice()})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function toggleCk(ix){if(!CK_TMP[ix])return;CK_TMP[ix].ok=!CK_TMP[ix].ok;renderCk();ckSalvar()}
+function addCk(){var i=document.getElementById('d_ckn');var t=(i&&i.value||'').trim();if(!t)return;CK_TMP.push({t:t,ok:false});if(i)i.value='';renderCk();ckSalvar()}
+function delCk(ix){CK_TMP.splice(ix,1);renderCk();ckSalvar()}
+// ---------- Rotinas (passo a passo padrão por tipo de caso) ----------
+var WFS=[],WF_TMP=[],WF_ID=null;
+function abrirRotinas(){
+  api('/api/crm/workflows').then(function(r){
+    WFS=r.workflows||[];
+    if(r.pendenteMigracao){toast('Peça ao suporte pra ativar as Rotinas (migração pendente)','erro');return}
+    var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Rotinas do escritório</h3>'+
+      '<p class="mini" style="margin-top:-6px">O passo a passo padrão de cada tipo de caso. Aplicou no cliente, todas as demandas nascem de uma vez — com prazos contados de hoje.</p>';
+    if(!WFS.length)h+='<p class="mini">Nenhuma rotina ainda. Ex.: "Aposentadoria INSS" com os passos procuração, documentos, requerimento e acompanhamento.</p>';
+    WFS.forEach(function(w,ix){
+      h+='<div style="display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linha)">'+
+        '<div style="flex:1;min-width:0"><b style="font-size:13.5px">'+esc(w.nome)+'</b><div class="mini">'+(w.itens||[]).length+' passo(s)</div></div>'+
+        '<button class="btn sm" onclick="modalAplicarRotina('+ix+')">Aplicar</button>'+
+        '<button class="btn ghost sm" onclick="modalEditarRotina('+ix+')">Editar</button>'+
+        '<button class="bic" title="Excluir rotina" onclick="excluirRotina('+ix+')">×</button></div>';
+    });
+    h+='<button class="btn" style="width:100%;margin-top:12px" onclick="modalEditarRotina(null)">+ Nova rotina</button>';
+    abrirModal(h);
+  }).catch(function(e){toast(e.message,'erro')});
+}
+function modalEditarRotina(ix){
+  var w=ix===null?null:WFS[ix];
+  WF_ID=w?w.id:null;
+  WF_TMP=w?(w.itens||[]).map(function(i){return {titulo:i.titulo,prazo_dias:(i.prazo_dias===0||i.prazo_dias)?i.prazo_dias:null,prioridade:i.prioridade||'normal'}}):[];
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+(w?'Editar rotina':'Nova rotina')+'</h3>'+
+    '<label>Nome da rotina *</label><input id="wf_nome" placeholder="Ex: Aposentadoria INSS" value="'+esc(w?w.nome:'')+'"/>'+
+    '<label>Passos — cada um vira uma demanda (prazo em dias a partir da aplicação)</label><div id="wf_itens"></div>'+
+    '<button class="btn ghost sm" style="margin-top:6px" onclick="addPassoWf()">+ Passo</button>'+
+    '<div class="erroMsg" id="wf_erro"></div>'+
+    '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarRotina()">Salvar rotina</button>';
+  abrirModal(h);
+  if(!WF_TMP.length)WF_TMP.push({titulo:'',prazo_dias:null,prioridade:'normal'});
+  renderPassosWf();
+}
+function renderPassosWf(){
+  var el=document.getElementById('wf_itens');if(!el)return;
+  var h='';
+  WF_TMP.forEach(function(p,ix){
+    h+='<div style="display:flex;gap:6px;margin:6px 0;align-items:center">'+
+      '<span class="mini" style="min-width:16px;text-align:right">'+(ix+1)+'.</span>'+
+      '<input style="flex:1;min-width:0" placeholder="O que fazer" value="'+esc(p.titulo||'')+'" oninput="WF_TMP['+ix+'].titulo=this.value"/>'+
+      '<input type="number" min="0" max="365" style="width:70px" placeholder="dias" title="Prazo em dias" value="'+((p.prazo_dias===0||p.prazo_dias)?p.prazo_dias:'')+'" oninput="WF_TMP['+ix+'].prazo_dias=this.value===\\'\\'?null:parseInt(this.value,10)"/>'+
+      '<select style="width:96px" onchange="WF_TMP['+ix+'].prioridade=this.value">'+
+        ['baixa','normal','alta','urgente'].map(function(pr){return '<option value="'+pr+'"'+((p.prioridade||'normal')===pr?' selected':'')+'>'+pr+'</option>'}).join('')+'</select>'+
+      '<button class="bic" title="Remover" onclick="WF_TMP.splice('+ix+',1);renderPassosWf()">×</button></div>';
+  });
+  el.innerHTML=h;
+}
+function addPassoWf(){WF_TMP.push({titulo:'',prazo_dias:null,prioridade:'normal'});renderPassosWf()}
+function salvarRotina(){
+  var nome=document.getElementById('wf_nome').value.trim();
+  var itens=WF_TMP.filter(function(p){return (p.titulo||'').trim()});
+  if(!nome){document.getElementById('wf_erro').textContent='Dê um nome pra rotina.';return}
+  if(!itens.length){document.getElementById('wf_erro').textContent='Adicione pelo menos um passo.';return}
+  var req=WF_ID?api('/api/crm/workflows/'+WF_ID,{method:'PATCH',body:JSON.stringify({nome:nome,itens:itens})})
+              :api('/api/crm/workflows',{method:'POST',body:JSON.stringify({nome:nome,itens:itens})});
+  req.then(function(){toast('Rotina salva');abrirRotinas()})
+     .catch(function(e){document.getElementById('wf_erro').textContent='Erro: '+e.message});
+}
+function excluirRotina(ix){
+  var w=WFS[ix];if(!w)return;
+  if(!confirm('Excluir a rotina "'+w.nome+'"? As demandas já criadas continuam.'))return;
+  api('/api/crm/workflows/'+w.id,{method:'DELETE'}).then(function(){abrirRotinas()}).catch(function(e){toast(e.message,'erro')});
+}
+function modalAplicarRotina(ix,leadId){
+  var abrir=function(){
+    if(!WFS.length){toast('Crie uma rotina primeiro: aba Demandas, botão Rotinas','erro');return}
+    var optsW=WFS.map(function(w,i){return '<option value="'+i+'"'+(i===ix?' selected':'')+'>'+esc(w.nome)+' ('+(w.itens||[]).length+' passos)</option>'}).join('');
+    var optsL='<option value="">— escolha o cliente —</option>'+LEADS.map(function(l){return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
+    var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Aplicar rotina</h3>'+
+      '<label>Rotina</label><select id="ap_wf">'+optsW+'</select>'+
+      '<label>Cliente</label><select id="ap_lead">'+optsL+'</select>'+
+      '<label>Responsável (opcional)</label><input id="ap_resp" placeholder="Quem toca — recebe aviso no celular"/>'+
+      '<div class="erroMsg" id="ap_erro"></div>'+
+      '<button class="btn" style="width:100%;margin-top:12px" onclick="aplicarRotina()">Criar as demandas</button>';
+    abrirModal(h);
+  };
+  var prontoLeads=LEADS.length?Promise.resolve():api('/api/crm/leads').then(function(r){LEADS=r.leads||[]});
+  var prontoWfs=WFS.length?Promise.resolve():api('/api/crm/workflows').then(function(r){WFS=r.workflows||[]});
+  Promise.all([prontoLeads,prontoWfs]).then(abrir).catch(function(e){toast(e.message,'erro')});
+}
+function aplicarRotina(){
+  var w=WFS[parseInt(document.getElementById('ap_wf').value,10)];
+  var lead=document.getElementById('ap_lead').value;
+  if(!w){document.getElementById('ap_erro').textContent='Escolha a rotina.';return}
+  if(!lead){document.getElementById('ap_erro').textContent='Escolha o cliente.';return}
+  api('/api/crm/workflows/'+w.id+'/aplicar',{method:'POST',body:JSON.stringify({lead_id:lead,responsavel:document.getElementById('ap_resp').value.trim()})})
+    .then(function(r){fecharModal();toast((r.criadas||0)+' demanda(s) criadas da rotina');if(typeof CASO!=='undefined'&&CASO)abrirCaso(CASO.lead.id);else carregarDemandas()})
+    .catch(function(e){document.getElementById('ap_erro').textContent='Erro: '+e.message});
 }
 
 // boot

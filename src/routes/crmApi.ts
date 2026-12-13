@@ -1671,6 +1671,43 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
 
   // ---------- Demandas (Kanban de tarefas com prazos) ----------
   const STATUS_DEMANDA = ['a_fazer', 'em_andamento', 'concluida'];
+  const PRIORIDADES = ['baixa', 'normal', 'alta', 'urgente'];
+  const normNome = (s: unknown) =>
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .trim();
+
+  /** Sanitiza o checklist vindo do cliente: até 30 itens {t, ok}. */
+  function limparChecklist(x: unknown): { t: string; ok: boolean }[] | null {
+    if (!Array.isArray(x)) return null;
+    return x
+      .slice(0, 30)
+      .map((i: any) => ({ t: String(i?.t ?? '').slice(0, 200), ok: !!i?.ok }))
+      .filter((i) => i.t.trim());
+  }
+
+  /** Push só pros aparelhos do responsável (match por nome na equipe). Nunca lança. */
+  async function avisarResponsavel(
+    u: { tenant_id: string; email?: string | null },
+    responsavel: string,
+    titulo: string,
+    prazo: string | null,
+  ): Promise<void> {
+    try {
+      const nome = String(responsavel ?? '').trim();
+      if (!nome) return;
+      const { data: membros } = await db.from('crm_usuarios').select('email, nome').eq('tenant_id', u.tenant_id);
+      const alvo = (membros ?? []).find((m) => normNome(m.nome) === normNome(nome));
+      if (!alvo?.email || alvo.email === u.email) return; // quem atribui a si mesmo já sabe
+      const p = prazo ? String(prazo).slice(0, 10) : '';
+      const quando = p ? ` · prazo ${p.slice(8, 10)}/${p.slice(5, 7)}` : '';
+      await enviarPushTenant(u.tenant_id, 'demanda', 'Demanda pra você', `${titulo}${quando}`, alvo.email);
+    } catch {
+      /* aviso é cortesia — nunca derruba a rota */
+    }
+  }
 
   app.get('/api/crm/demandas', async (req, reply) => {
     const u = await auth(req, reply);
@@ -1692,22 +1729,30 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const b = (req.body ?? {}) as any;
     if (!b.titulo?.trim()) return reply.code(400).send({ error: 'título é obrigatório' });
     if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
-    const { data, error } = await db
-      .from('crm_demandas')
-      .insert({
-        tenant_id: u.tenant_id,
-        lead_id: b.lead_id || null,
-        titulo: b.titulo.trim(),
-        descricao: b.descricao ?? '',
-        responsavel: b.responsavel ?? '',
-        prazo: b.prazo || null,
-        status: STATUS_DEMANDA.includes(b.status) ? b.status : 'a_fazer',
-        ...(['semanal', 'mensal'].includes(b.recorrencia) ? { recorrencia: b.recorrencia } : {}),
-      })
-      .select('*')
-      .single();
-    if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ demanda: data });
+    const registro: Record<string, unknown> = {
+      tenant_id: u.tenant_id,
+      lead_id: b.lead_id || null,
+      titulo: b.titulo.trim(),
+      descricao: b.descricao ?? '',
+      responsavel: b.responsavel ?? '',
+      prazo: b.prazo || null,
+      status: STATUS_DEMANDA.includes(b.status) ? b.status : 'a_fazer',
+      ...(['semanal', 'mensal'].includes(b.recorrencia) ? { recorrencia: b.recorrencia } : {}),
+      ...(PRIORIDADES.includes(b.prioridade) ? { prioridade: b.prioridade } : {}),
+      ...(limparChecklist(b.checklist) ? { checklist: limparChecklist(b.checklist) } : {}),
+    };
+    let r = await db.from('crm_demandas').insert(registro).select('*').single();
+    if (r.error && /prioridade|checklist|column/i.test(r.error.message)) {
+      // migração Demandas 2.0 ainda não rodada — salva sem os campos novos
+      delete registro.prioridade;
+      delete registro.checklist;
+      r = await db.from('crm_demandas').insert(registro).select('*').single();
+    }
+    if (r.error) return reply.code(500).send({ error: r.error.message });
+    if (registro.responsavel) {
+      await avisarResponsavel(u, String(registro.responsavel), String(registro.titulo), (registro.prazo as string) || null);
+    }
+    return reply.send({ demanda: r.data });
   });
 
   /** Próximo prazo de uma demanda recorrente (a partir do prazo atual ou de hoje). */
@@ -1736,10 +1781,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (b.titulo !== undefined && !String(b.titulo).trim()) delete patch.titulo;
     if (b.prazo !== undefined) patch.prazo = b.prazo || null;
     if (b.recorrencia !== undefined) patch.recorrencia = ['semanal', 'mensal'].includes(b.recorrencia) ? b.recorrencia : '';
+    if (b.prioridade !== undefined && PRIORIDADES.includes(b.prioridade)) patch.prioridade = b.prioridade;
+    if (b.checklist !== undefined) {
+      const ck = limparChecklist(b.checklist);
+      if (ck) patch.checklist = ck;
+    }
 
-    // Recorrência: ao CONCLUIR uma demanda recorrente, a próxima nasce sozinha.
+    // Recorrência (próxima ocorrência) e troca de responsável (push) precisam do estado atual.
     let atual: any = null;
-    if (b.status === 'concluida') {
+    if (b.status === 'concluida' || b.responsavel !== undefined) {
       const { data } = await db
         .from('crm_demandas')
         .select('*')
@@ -1749,8 +1799,24 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       atual = data;
     }
 
-    const { error } = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    let r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    if (r.error && /prioridade|checklist|column/i.test(r.error.message)) {
+      delete patch.prioridade;
+      delete patch.checklist;
+      r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    }
+    const { error } = r;
     if (error) return reply.code(500).send({ error: error.message });
+
+    // Responsável mudou? Avisa o novo no celular.
+    if (b.responsavel !== undefined && atual && normNome(b.responsavel) && normNome(b.responsavel) !== normNome(atual.responsavel)) {
+      await avisarResponsavel(
+        u,
+        String(b.responsavel),
+        String(patch.titulo ?? atual.titulo ?? ''),
+        (patch.prazo as string) ?? atual.prazo ?? null,
+      );
+    }
 
     const rec = (b.recorrencia !== undefined ? patch.recorrencia : atual?.recorrencia) as string | undefined;
     if (b.status === 'concluida' && atual && rec && ['semanal', 'mensal'].includes(rec)) {
@@ -1777,6 +1843,134 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { error } = await db.from('crm_demandas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
+  });
+
+  // ---------- Rotinas (modelos de checklist que viram demandas) ----------
+  /** Sanitiza os passos de uma rotina: até 40 itens {titulo, prazo_dias, prioridade}. */
+  function limparPassos(x: unknown): { titulo: string; prazo_dias: number | null; prioridade: string }[] {
+    if (!Array.isArray(x)) return [];
+    return x
+      .slice(0, 40)
+      .map((i: any) => {
+        const dias = Number(i?.prazo_dias);
+        return {
+          titulo: String(i?.titulo ?? '').trim().slice(0, 200),
+          prazo_dias: Number.isFinite(dias) && dias >= 0 && dias <= 365 ? Math.round(dias) : null,
+          prioridade: PRIORIDADES.includes(i?.prioridade) ? i.prioridade : 'normal',
+        };
+      })
+      .filter((i) => i.titulo);
+  }
+
+  app.get('/api/crm/workflows', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_workflows')
+      .select('*')
+      .eq('tenant_id', u.tenant_id)
+      .order('created_at', { ascending: true })
+      .limit(100);
+    if (error) {
+      if (/crm_workflows|relation|schema cache/i.test(error.message)) {
+        return reply.send({ workflows: [], pendenteMigracao: true });
+      }
+      return reply.code(500).send({ error: error.message });
+    }
+    return reply.send({ workflows: data ?? [] });
+  });
+
+  app.post('/api/crm/workflows', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const nome = String(b.nome ?? '').trim().slice(0, 120);
+    const itens = limparPassos(b.itens);
+    if (!nome) return reply.code(400).send({ error: 'dê um nome pra rotina' });
+    if (!itens.length) return reply.code(400).send({ error: 'adicione pelo menos um passo' });
+    const { data, error } = await db
+      .from('crm_workflows')
+      .insert({ tenant_id: u.tenant_id, nome, itens })
+      .select('*')
+      .single();
+    if (error) {
+      if (/crm_workflows|relation|schema cache/i.test(error.message)) {
+        return reply.code(400).send({ error: 'rode a migração 2026-12-13-demandas2.sql no Supabase' });
+      }
+      return reply.code(500).send({ error: error.message });
+    }
+    return reply.send({ workflow: data });
+  });
+
+  app.patch('/api/crm/workflows/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const patch: Record<string, unknown> = {};
+    if (b.nome !== undefined) {
+      const nome = String(b.nome).trim().slice(0, 120);
+      if (!nome) return reply.code(400).send({ error: 'dê um nome pra rotina' });
+      patch.nome = nome;
+    }
+    if (b.itens !== undefined) {
+      const itens = limparPassos(b.itens);
+      if (!itens.length) return reply.code(400).send({ error: 'adicione pelo menos um passo' });
+      patch.itens = itens;
+    }
+    const { error } = await db.from('crm_workflows').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/workflows/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { error } = await db.from('crm_workflows').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
+  /** Aplica a rotina num lead/cliente: cada passo vira uma demanda com prazo contado de hoje. */
+  app.post('/api/crm/workflows/:id/aplicar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    if (!b.lead_id) return reply.code(400).send({ error: 'escolha o cliente' });
+    if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
+    const { data: wf, error: e1 } = await db
+      .from('crm_workflows')
+      .select('*')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (e1) return reply.code(500).send({ error: e1.message });
+    if (!wf) return reply.code(404).send({ error: 'rotina não encontrada' });
+    const passos = limparPassos(wf.itens);
+    if (!passos.length) return reply.code(400).send({ error: 'a rotina está vazia' });
+    const responsavel = String(b.responsavel ?? '').trim().slice(0, 80);
+    const hoje = Date.now();
+    const linhas = passos.map((p) => ({
+      tenant_id: u.tenant_id,
+      lead_id: b.lead_id,
+      titulo: p.titulo,
+      descricao: `Rotina: ${wf.nome}`,
+      responsavel,
+      prazo: p.prazo_dias === null ? null : new Date(hoje + p.prazo_dias * 86400_000).toISOString().slice(0, 10),
+      status: 'a_fazer',
+      prioridade: p.prioridade,
+    }));
+    let r = await db.from('crm_demandas').insert(linhas);
+    if (r.error && /prioridade|column/i.test(r.error.message)) {
+      r = await db.from('crm_demandas').insert(linhas.map(({ prioridade: _p, ...resto }) => resto));
+    }
+    if (r.error) return reply.code(500).send({ error: r.error.message });
+    if (responsavel) {
+      await avisarResponsavel(u, responsavel, `Rotina "${wf.nome}": ${passos.length} demanda(s) pra você`, null);
+    }
+    return reply.send({ ok: true, criadas: passos.length });
   });
 
   // ---------- Fechamentos (honorários) ----------

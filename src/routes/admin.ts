@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
-import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
+import { relatorioAuditoria } from '../core/auditoria.js';
+import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, reativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
 import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
@@ -64,6 +65,17 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!req.url.startsWith('/admin')) return;
     if (req.url.startsWith('/admin/login')) return; // rota pública de login
 
+    // Chave só-leitura da auditoria de custo: vale APENAS para GET /admin/auditoria.
+    if (
+      req.method === 'GET' &&
+      req.url.startsWith('/admin/auditoria') &&
+      config.auditoria.apiKey &&
+      req.headers['x-auditoria-key'] === config.auditoria.apiKey
+    ) {
+      (req as any).papel = 'auditor';
+      return;
+    }
+
     const key = req.headers['x-admin-key'];
     if (key === config.adminApiKey) {
       (req as any).papel = 'dono';
@@ -91,6 +103,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
 
     reply.code(401).send({ error: 'não autorizado' });
+  });
+
+  // Auditoria de custo da IA (dono ou chave só-leitura AUDITORIA_API_KEY).
+  app.get('/admin/auditoria', async (req, reply) => {
+    const papel = (req as any).papel;
+    if (papel !== 'dono' && papel !== 'auditor') return reply.code(403).send({ error: 'somente o dono' });
+    const dias = Math.min(90, Math.max(1, Number((req.query as any)?.dias) || 7));
+    return reply.send(await relatorioAuditoria(dias));
   });
 
   // Login da equipe (e-mail + senha) — devolve token com validade de 30 dias
@@ -668,6 +688,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ err, instance }, 'Falha ao desconectar o WhatsApp da instância');
       return reply.code(500).send({ error: 'falha ao desconectar', detalhe: String(err) });
     }
+  });
+
+  // Reativar escritório excluído (cliente que voltou): o histórico, o CRM e o
+  // login continuam os mesmos. Recria o WhatsApp no Evolution e devolve o QR.
+  app.post('/admin/tenants/:instance/reativar', async (req, reply) => {
+    if ((req as any).papel !== 'dono') return reply.code(403).send({ error: 'somente o dono' });
+    const { instance } = req.params as { instance: string };
+    const tenant = await reativarTenant(instance);
+    if (!tenant) return reply.code(404).send({ error: 'escritório não encontrado' });
+    if (tenant.modo_atendimento === 'somente_crm') return reply.send({ ok: true, instrucao: 'Somente CRM: já pode entrar.' });
+    try {
+      await createInstance(instance);
+    } catch (err) {
+      logger.warn({ err, instance }, 'Instância já existia ao reativar (seguindo)');
+    }
+    const qr = await connectInstance(instance).catch(() => null);
+    logger.info({ instance, tenant: tenant.nome_escritorio }, 'Escritório reativado');
+    return reply.send({ ok: true, qrcode: qr, instrucao: 'Escaneie o QR (ou use o botão de QR no painel).' });
   });
 
   // Excluir escritório: desconecta o WhatsApp, apaga a instância no Evolution

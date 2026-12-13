@@ -40,6 +40,18 @@ export async function updateTenant(tenantId: string, patch: Partial<Tenant>): Pr
  * Desativa (soft delete) um tenant: a Júria para de atender, o escritório
  * some do painel, mas o histórico (leads, conversas) permanece no banco.
  */
+/** Reativa um escritório excluído (soft delete). Devolve null se não existir. */
+export async function reativarTenant(instance: string): Promise<Tenant | null> {
+  const { data, error } = await db
+    .from('tenants')
+    .update({ ativo: true })
+    .eq('evolution_instance', instance)
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  return data as Tenant | null;
+}
+
 export async function desativarTenant(tenantId: string): Promise<void> {
   const { error } = await db.from('tenants').update({ ativo: false }).eq('id', tenantId);
   if (error) throw error;

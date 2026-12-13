@@ -32,6 +32,7 @@ import {
 import { sendText, connectionState } from '../evolution/client.js';
 import { buildSystemPrompt } from '../agent/systemPrompt.js';
 import { gerar } from '../agent/llm.js';
+import { registrarUso } from './auditoria.js';
 import type { Tenant } from '../db/types.js';
 
 // Minutos após o último contato do lead para cada tentativa.
@@ -89,6 +90,7 @@ async function tick(): Promise<void> {
       await processar(conversa, conectadas);
     } catch (err) {
       falhouAte.set(conversa.id, Date.now() + ESPERA_APOS_FALHA_MS);
+      registrarUso({ tipo: 'falha_envio', tenant_id: conversa.tenant_id, conversa_id: conversa.id, ok: false });
       logger.error({ err, conversa: conversa.id }, 'Falha ao processar follow-up (nova tentativa em 3h)');
     }
   }
@@ -156,6 +158,7 @@ async function gerarMensagem(
       usarFerramenta: false,
       maxTokens: 1024,
       rotulo: tenant.evolution_instance,
+      auditoria: { tipo: 'followup', tenantId: tenant.id, conversaId: conversationId },
     });
     const texto = r.texto;
     if (texto) return texto;

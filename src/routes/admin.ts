@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
+import { relatorioAuditoria } from '../core/auditoria.js';
 import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
 import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
@@ -64,6 +65,17 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!req.url.startsWith('/admin')) return;
     if (req.url.startsWith('/admin/login')) return; // rota pública de login
 
+    // Chave só-leitura da auditoria de custo: vale APENAS para GET /admin/auditoria.
+    if (
+      req.method === 'GET' &&
+      req.url.startsWith('/admin/auditoria') &&
+      config.auditoria.apiKey &&
+      req.headers['x-auditoria-key'] === config.auditoria.apiKey
+    ) {
+      (req as any).papel = 'auditor';
+      return;
+    }
+
     const key = req.headers['x-admin-key'];
     if (key === config.adminApiKey) {
       (req as any).papel = 'dono';
@@ -91,6 +103,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
 
     reply.code(401).send({ error: 'não autorizado' });
+  });
+
+  // Auditoria de custo da IA (dono ou chave só-leitura AUDITORIA_API_KEY).
+  app.get('/admin/auditoria', async (req, reply) => {
+    const papel = (req as any).papel;
+    if (papel !== 'dono' && papel !== 'auditor') return reply.code(403).send({ error: 'somente o dono' });
+    const dias = Math.min(90, Math.max(1, Number((req.query as any)?.dias) || 7));
+    return reply.send(await relatorioAuditoria(dias));
   });
 
   // Login da equipe (e-mail + senha) — devolve token com validade de 30 dias

@@ -22,6 +22,11 @@ function optional(name: string, fallback: string): string {
 export const config = {
   port: Number(process.env.PORT ?? 8080),
   adminApiKey: required('ADMIN_API_KEY'),
+  // Auditoria de custo: chave SÓ-LEITURA, aceita apenas em GET /admin/auditoria.
+  auditoria: {
+    apiKey: optional('AUDITORIA_API_KEY', ''),
+    cotacaoDolar: Number(optional('COTACAO_DOLAR', '5.5')),
+  },
 
   // Qual IA responde os leads. 'gemini' (custo baixo) ou 'anthropic' (Claude).
   // Voltar para o Claude = trocar LLM_PROVIDER no .env e reiniciar. Sem deploy.

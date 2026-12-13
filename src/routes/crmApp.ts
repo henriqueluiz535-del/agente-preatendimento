@@ -3460,7 +3460,7 @@ function gerarDoc(tipo){
     LACUNA.slice(0,20)+', '+D.hoje+'.\\n\\n\\n_____________________________________\\n'+D.cliente;
   }
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('doc')+' '+titulo.charAt(0)+titulo.slice(1).toLowerCase()+'</h3>'+
-    '<p class="mini">Gerado com os dados do caso — os espaços em branco (______) são pra completar antes de assinar. Revise sempre: o documento é seu.</p>'+
+    '<p class="mini">Minuta gerada com os dados do caso — modelo de uso livre, no padrão do mercado. Os espaços (______) são pra completar, e a revisão e adequação do teor final são responsabilidade do(a) advogado(a) que assina. Nada aqui é parecer jurídico.</p>'+
     '<textarea id="docTx" rows="14" style="font-size:12.5px;line-height:1.55">'+esc(corpo)+'</textarea>'+
     '<div style="display:flex;gap:8px;margin-top:10px">'+
     '<button class="btn" style="flex:1" onclick="copiarDoc(this)">Copiar texto</button>'+
@@ -3578,11 +3578,24 @@ function lidaIntimSilenciosa(ix){
 function lidaIntim(ix,bt){if(bt)bt.disabled=true;lidaIntimSilenciosa(ix);fecharModal()}
 function demandaDaIntim(ix){
   var i=INTIM.lista[ix];if(!i)return;
-  modalNovaDemanda(null,{titulo:'Intimação '+(i.tribunal||'')+(i.processo?' · '+i.processo:''),prazo:dataISOdias(15)});
+  // Inteligência honesta: o prazo vem do PRÓPRIO teor quando ele diz
+  // ("no prazo de 15 (quinze) dias úteis"). Sem menção = campo vazio,
+  // advogado define. Nada de número inventado em prazo processual.
+  var teor=String(i.teor||'');
+  var m=teor.match(/prazos?\\s+(?:comum\\s+|legal\\s+)?de\\s+(\\d{1,3})\\s*(?:\\([^)]*\\))?\\s*dias?(\\s+[uú]teis)?/i);
+  var dias=m?parseInt(m[1],10):null;
+  var pre={titulo:'Intimação '+(i.tribunal||'')+(i.processo?' · '+i.processo:'')};
+  if(dias&&dias>0&&dias<=120){
+    pre.prazo=dataISOdias(dias);
+    pre.detalhes='Prazo de '+dias+' dia(s)'+(m[2]?' ÚTEIS':'')+' detectado no teor da intimação.'+(m[2]?' ATENÇÃO: o campo acima conta dias corridos — ajuste pela contagem útil.':'')+' Confira o termo inicial antes de protocolar.';
+  }else{
+    pre.detalhes='Não encontrei prazo expresso no teor — defina a data conforme a intimação.';
+  }
+  modalNovaDemanda(null,pre);
 }
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;
-  modalNovaDemanda(CASO,{titulo:'Processo: '+m.nome,prazo:dataISOdias(5)});
+  modalNovaDemanda(CASO,{titulo:'Processo: '+m.nome,prazo:dataISOdias(5),detalhes:'Prazo padrão de 5 dias só pra não esquecer — ajuste conforme o ato e o caso.'});
 }
 function modalNovaDemanda(leadId,pre){
   var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
@@ -3600,6 +3613,7 @@ function modalNovaDemanda(leadId,pre){
   if(pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
     var pp=document.getElementById('d_prazo');if(pp&&pre.prazo)pp.value=pre.prazo;
+    var pd=document.getElementById('d_desc');if(pd&&pre.detalhes)pd.value=pre.detalhes;
   }
 }
 function salvarNovaDemanda(){

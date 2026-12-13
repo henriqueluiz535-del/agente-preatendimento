@@ -662,8 +662,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.10';
+var VERSAO='2.6.11';
 var NOVIDADES=[
+ {v:'2.6.11',data:'13/12/2026',titulo:'⏱ Controle de prazos — nenhuma publicação fica sem resposta',itens:[
+  'Toda publicação agora pede um destino: ou vira demanda com prazo, ou alguém marca "Ciente — sem prazo". Enquanto ninguém decidir, ela fica marcada como pendente',
+  'Cobrador matinal: às 8h10 o sistema avisa no celular quantas publicações dos últimos dias ainda estão sem destino — rede de segurança pros dias corridos',
+  'Varreduras do Diário às 7h45 e às 9h20: a publicação do dia chega no seu celular antes do lote da concorrência',
+  'Movimentação com cara de prazo (sentença, decisão, despacho, citação) chega com alerta reforçado: "pode gerar prazo — confira"'
+ ]},
  {v:'2.6.10',data:'13/12/2026',titulo:'📋 Demandas 2.0 — gestão de atividades de escritório grande',itens:[
   'Prioridade na demanda (baixa, normal, alta, urgente): alta e urgente ganham cor no card e furam a fila da coluna',
   'Checklist dentro da demanda: quebre a tarefa em passos, marque o que foi feito e acompanhe o progresso (2/5) direto no quadro',
@@ -3555,6 +3561,7 @@ function carregarIntimacoes(){
   var box=document.getElementById('intimBox');if(!box)return;
   api('/api/crm/intimacoes').then(function(d){
     INTIM.config=d.config||null;INTIM.lista=d.intimacoes||[];INTIM.naoLidas=d.naoLidas||0;INTIM.pend=!!d.pendenteMigracao;
+    INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
     desenhaIntimacoes();
   }).catch(function(){});
 }
@@ -3576,7 +3583,7 @@ function desenhaIntimacoes(){
     box.innerHTML=h;return;
   }
   h+='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
-    '<h3 style="margin:0">'+ic('scale')+' Intimações <small>· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>'+(INTIM.naoLidas?' <span class="chip" style="background:var(--erro);color:#fff;border:none">'+INTIM.naoLidas+' nova(s)</span>':'')+'</h3>'+
+    '<h3 style="margin:0">'+ic('scale')+' Intimações <small>· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>'+(INTIM.naoLidas?' <span class="chip" style="background:var(--erro);color:#fff;border:none">'+INTIM.naoLidas+' nova(s)</span>':'')+(INTIM.temTrat&&INTIM.naoTratadas?' <span class="chip" style="border-color:rgba(232,163,61,.6);color:#e8a33d">'+INTIM.naoTratadas+' sem destino</span>':'')+'</h3>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" onclick="syncIntim(this)">'+ic('rfs',12)+' Verificar agora</button>'+
     '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button>'+
     '<button class="btn ghost sm" onclick="editarOabIntim()">Trocar OAB</button>'+
@@ -3589,7 +3596,7 @@ function desenhaIntimacoes(){
       if(vistos>=6)return;vistos++;
       h+='<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--linha);font-size:12.5px;cursor:pointer;align-items:baseline'+(i.lida?';opacity:.55':'')+'" onclick="abrirIntimacao('+ix+')">'+
         '<span class="mini" style="white-space:nowrap;font-variant-numeric:tabular-nums">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7):'—')+'</span>'+
-        '<span style="min-width:0;flex:1"><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip" style="font-size:9px;padding:1px 7px">nova</span>')+
+        '<span style="min-width:0;flex:1"><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip" style="font-size:9px;padding:1px 7px">nova</span>')+(INTIM.temTrat&&i.tratada===false?' <span class="chip" style="font-size:9px;padding:1px 7px;border-color:rgba(232,163,61,.6);color:#e8a33d">sem destino</span>':'')+
         '<br/><span class="mini">'+esc(i.processo||'')+(i.orgao?' · '+esc(String(i.orgao).slice(0,60)):'')+'</span></span>'+
         '<button class="btn ghost sm" style="flex-shrink:0;padding:2px 9px;font-size:10.5px" onclick="event.stopPropagation();demandaDaIntim('+ix+')">+ prazo</button></div>';
     });
@@ -3636,7 +3643,8 @@ function abrirIntimacao(ix){
     (i.link?'<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="'+esc(i.link)+'" target="_blank" rel="noopener">Abrir documento oficial</a>':'')+
     '<div style="display:flex;gap:8px;margin-top:12px">'+
     '<button class="btn" style="flex:1" onclick="fecharModal();demandaDaIntim('+ix+')">+ Criar demanda com prazo</button>'+
-    (i.lida?'':'<button class="btn ghost" style="flex:1" onclick="lidaIntim('+ix+',this)">Marcar como lida</button>')+'</div>');
+    (INTIM.temTrat&&i.tratada===false?'<button class="btn ghost" style="flex:1" title="Vista e sem prazo a cumprir — sai da lista de pendentes" onclick="tratarIntim('+ix+',this)">Ciente — sem prazo</button>':
+      (i.lida?'':'<button class="btn ghost" style="flex:1" onclick="lidaIntim('+ix+',this)">Marcar como lida</button>'))+'</div>');
   if(!i.lida)lidaIntimSilenciosa(ix);
 }
 function lidaIntimSilenciosa(ix){
@@ -3646,6 +3654,20 @@ function lidaIntimSilenciosa(ix){
   desenhaIntimacoes();
 }
 function lidaIntim(ix,bt){if(bt)bt.disabled=true;lidaIntimSilenciosa(ix);fecharModal()}
+var INTIM_TRATAR_ID=null;
+function tratarIntim(ix,bt){
+  var i=INTIM.lista[ix];if(!i)return;
+  if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  api('/api/crm/intimacoes/'+i.id+'/tratar',{method:'POST',body:'{}'})
+    .then(function(){i.tratada=true;i.lida=true;INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);fecharModal();toast('Publicação tratada — sem prazo a cumprir');desenhaIntimacoes()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ciente — sem prazo'}toast(e.message,'erro')});
+}
+function tratarIntimSilenciosa(id){
+  api('/api/crm/intimacoes/'+id+'/tratar',{method:'POST',body:'{}'}).catch(function(){});
+  for(var k=0;k<INTIM.lista.length;k++){
+    if(INTIM.lista[k].id===id&&INTIM.lista[k].tratada===false){INTIM.lista[k].tratada=true;INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);break}
+  }
+}
 function demandaDaIntim(ix){
   var i=INTIM.lista[ix];if(!i)return;
   // Inteligência honesta: o prazo vem do PRÓPRIO teor quando ele diz
@@ -3662,6 +3684,7 @@ function demandaDaIntim(ix){
     pre.detalhes='Não encontrei prazo expresso no teor — defina a data conforme a intimação.';
   }
   modalNovaDemanda(null,pre);
+  INTIM_TRATAR_ID=(INTIM.temTrat&&i.tratada===false)?i.id:null;
 }
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;
@@ -3683,7 +3706,7 @@ function modalNovaDemanda(leadId,pre){
   '<div class="erroMsg" id="d_erro"></div>'+
   '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarNovaDemanda()">Criar demanda</button>';
   abrirModal(h);
-  CK_TMP=[];CK_DEM=null;renderCk();
+  CK_TMP=[];CK_DEM=null;INTIM_TRATAR_ID=null;renderCk();
   if(pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
     var pp=document.getElementById('d_prazo');if(pp&&pre.prazo)pp.value=pre.prazo;
@@ -3698,7 +3721,7 @@ function salvarNovaDemanda(){
     lead_id:document.getElementById('d_lead').value||null};
   if(!body.titulo){document.getElementById('d_erro').textContent='Descreva a demanda.';return}
   api('/api/crm/demandas',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){fecharModal();toast('Demanda criada');
+    .then(function(){if(INTIM_TRATAR_ID){tratarIntimSilenciosa(INTIM_TRATAR_ID);INTIM_TRATAR_ID=null}fecharModal();toast('Demanda criada');
       if(CASO)abrirCaso(CASO.lead.id);else carregarDemandas()})
     .catch(function(e){document.getElementById('d_erro').textContent='Erro: '+e.message});
 }

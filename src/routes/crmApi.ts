@@ -651,16 +651,48 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (eT) return reply.send({ pendenteMigracao: true, config: null, intimacoes: [], naoLidas: 0 });
     const config = t?.oab_numero ? { oab: t.oab_numero, uf: t.oab_uf } : null;
     if (!config) return reply.send({ config: null, intimacoes: [], naoLidas: 0 });
-    const { data: ints, error } = await db
+    let r: { data: any[] | null; error: { message: string } | null } = await db
       .from('crm_intimacoes')
-      .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida')
+      .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida, tratada')
       .eq('tenant_id', u.tenant_id)
       .order('data', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(60);
-    if (error) return reply.send({ pendenteMigracao: true, config, intimacoes: [], naoLidas: 0 });
-    const naoLidas = (ints ?? []).filter((i) => !i.lida).length;
-    return reply.send({ config, intimacoes: ints ?? [], naoLidas });
+    let temTratamento = true;
+    if (r.error && /tratada|column/i.test(r.error.message)) {
+      // migração do tratamento ainda não rodou — segue sem o recurso
+      temTratamento = false;
+      r = await db
+        .from('crm_intimacoes')
+        .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida')
+        .eq('tenant_id', u.tenant_id)
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(60);
+    }
+    if (r.error) return reply.send({ pendenteMigracao: true, config, intimacoes: [], naoLidas: 0 });
+    const ints = r.data ?? [];
+    const naoLidas = ints.filter((i: any) => !i.lida).length;
+    const naoTratadas = temTratamento ? ints.filter((i: any) => i.tratada === false).length : 0;
+    return reply.send({ config, intimacoes: ints, naoLidas, naoTratadas, temTratamento });
+  });
+
+  /** Dá destino a uma publicação: virou demanda ou o advogado está ciente (sem prazo). */
+  app.post('/api/crm/intimacoes/:id/tratar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { error } = await db
+      .from('crm_intimacoes')
+      .update({ tratada: true, tratada_em: new Date().toISOString(), lida: true })
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id);
+    if (error) {
+      if (/tratada|column/i.test(error.message))
+        return reply.code(400).send({ error: 'rode a migração do tratamento de publicações no Supabase' });
+      return reply.code(500).send({ error: error.message });
+    }
+    return reply.send({ ok: true });
   });
 
   app.post('/api/crm/intimacoes/config', async (req, reply) => {

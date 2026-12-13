@@ -179,11 +179,15 @@ export async function verificarCaso(caso: {
     // anuncia a mais recente DENTRE AS NOVAS (não a mais recente do processo,
     // que pode ser uma antiga que o advogado já conhecia)
     const ultimaNova = novasLista.slice().sort((a, b) => String(b.data).localeCompare(String(a.data)))[0];
+    // Dupla verificação: movimento com cara de prazo ganha alerta reforçado.
+    const podeGerarPrazo = /senten|decis|despach|intima|cita|ac[oó]rd|julgament|embargos|publica/i.test(
+      String(ultimaNova?.nome ?? ''),
+    );
     enviarPushTenant(
       caso.tenant_id,
       'radar',
-      '⚖️ Movimentação no processo',
-      `${lead?.nome ?? 'Caso'}: ${ultimaNova?.nome ?? 'andamento novo'} — veja na pasta do caso`,
+      podeGerarPrazo ? '⚖️ Movimentação que pode gerar prazo' : '⚖️ Movimentação no processo',
+      `${lead?.nome ?? 'Caso'}: ${ultimaNova?.nome ?? 'andamento novo'}${podeGerarPrazo ? ' — confira a publicação e o prazo' : ' — veja na pasta do caso'}`,
     ).catch(() => {});
     logger.info({ lead: caso.lead_id, novas }, 'Radar: movimentação nova detectada');
   }

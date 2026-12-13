@@ -171,8 +171,44 @@ export async function rodarIntimacoes(): Promise<void> {
 }
 
 /** Liga o ciclo: primeira varredura 5min após o boot, depois a cada 12h. */
-/** Agenda uma rodada diária num horário fixo de Brasília (hora:minuto). */
-function agendarDiario(horaBRT: number, minuto: number): void {
+/**
+ * Cobrador de pendências: publicações dos últimos 7 dias que ninguém
+ * tratou (nem viraram demanda, nem foram marcadas "ciente") geram um
+ * push de cobrança — a rede de segurança contra o cansaço. Nunca lança.
+ */
+export async function cobrarPendentes(): Promise<void> {
+  try {
+    const { data: tenants } = await db
+      .from('tenants')
+      .select('id, oab_numero')
+      .not('oab_numero', 'is', null);
+    const corte = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
+    for (const t of tenants ?? []) {
+      if (!String(t.oab_numero ?? '').trim()) continue;
+      const { data: pend, error } = await db
+        .from('crm_intimacoes')
+        .select('id')
+        .eq('tenant_id', t.id)
+        .eq('tratada', false)
+        .gte('data', corte)
+        .limit(50);
+      if (error) return; // migração do tratamento ainda não rodou — sai em silêncio
+      const n = (pend ?? []).length;
+      if (!n) continue;
+      await enviarPushTenant(
+        t.id,
+        'intimacao',
+        '⚖️ Publicações aguardando tratamento',
+        `${n} publicação(ões) dos últimos dias sem demanda nem "ciente" — abra Casos ▸ Intimações e dê o destino de cada uma.`,
+      );
+    }
+  } catch (err) {
+    logger.warn({ err }, 'Falha no cobrador de publicações pendentes (seguindo normalmente)');
+  }
+}
+
+/** Agenda uma tarefa diária num horário fixo de Brasília (hora:minuto). */
+function agendarDiario(horaBRT: number, minuto: number, tarefa: () => Promise<unknown>): void {
   const proxima = (): number => {
     const agora = new Date();
     // Brasília = UTC-3 (sem horário de verão desde 2019)
@@ -183,7 +219,7 @@ function agendarDiario(horaBRT: number, minuto: number): void {
   };
   const marcar = (): void => {
     setTimeout(() => {
-      rodarIntimacoes().catch((err) => logger.error({ err }, 'Falha no ciclo matinal de intimações'));
+      tarefa().catch((err) => logger.error({ err }, 'Falha na tarefa diária de intimações'));
       marcar();
     }, proxima());
   };
@@ -200,7 +236,9 @@ export function iniciarIntimacoes(): void {
   // O diário publica a edição de manhã e os concorrentes entregam o lote ~10h.
   // Varreduras fixas às 7h45 e 9h20 (Brasília) põem a publicação no celular
   // do advogado antes disso — na percepção diária, somos os primeiros.
-  agendarDiario(7, 45);
-  agendarDiario(9, 20);
-  logger.info('Radar de intimações (DJEN) ativado — ciclo de 12h + varreduras 7h45/9h20 BRT');
+  // Às 8h10, o cobrador lembra das publicações que ninguém tratou ainda.
+  agendarDiario(7, 45, rodarIntimacoes);
+  agendarDiario(8, 10, cobrarPendentes);
+  agendarDiario(9, 20, rodarIntimacoes);
+  logger.info('Radar de intimações (DJEN) ativado — ciclo de 12h + varreduras 7h45/9h20 + cobrador 8h10 BRT');
 }

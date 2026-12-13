@@ -171,6 +171,25 @@ export async function rodarIntimacoes(): Promise<void> {
 }
 
 /** Liga o ciclo: primeira varredura 5min após o boot, depois a cada 12h. */
+/** Agenda uma rodada diária num horário fixo de Brasília (hora:minuto). */
+function agendarDiario(horaBRT: number, minuto: number): void {
+  const proxima = (): number => {
+    const agora = new Date();
+    // Brasília = UTC-3 (sem horário de verão desde 2019)
+    const alvo = new Date(agora);
+    alvo.setUTCHours(horaBRT + 3, minuto, 0, 0);
+    if (alvo.getTime() <= agora.getTime()) alvo.setUTCDate(alvo.getUTCDate() + 1);
+    return alvo.getTime() - agora.getTime();
+  };
+  const marcar = (): void => {
+    setTimeout(() => {
+      rodarIntimacoes().catch((err) => logger.error({ err }, 'Falha no ciclo matinal de intimações'));
+      marcar();
+    }, proxima());
+  };
+  marcar();
+}
+
 export function iniciarIntimacoes(): void {
   setTimeout(() => {
     rodarIntimacoes().catch((err) => logger.error({ err }, 'Falha no ciclo de intimações'));
@@ -178,5 +197,10 @@ export function iniciarIntimacoes(): void {
   setInterval(() => {
     rodarIntimacoes().catch((err) => logger.error({ err }, 'Falha no ciclo de intimações'));
   }, 12 * 60 * 60 * 1000);
-  logger.info('Radar de intimações (DJEN) ativado — ciclo de 12h');
+  // O diário publica a edição de manhã e os concorrentes entregam o lote ~10h.
+  // Varreduras fixas às 7h45 e 9h20 (Brasília) põem a publicação no celular
+  // do advogado antes disso — na percepção diária, somos os primeiros.
+  agendarDiario(7, 45);
+  agendarDiario(9, 20);
+  logger.info('Radar de intimações (DJEN) ativado — ciclo de 12h + varreduras 7h45/9h20 BRT');
 }

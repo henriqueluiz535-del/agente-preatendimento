@@ -43,15 +43,23 @@ export async function consultarDJEN(
   desdeISO: string,
   ateISO: string,
 ): Promise<IntimacaoNormalizada[]> {
-  const url =
-    `${BASE}?numeroOab=${encodeURIComponent(oab)}&ufOab=${encodeURIComponent(uf)}` +
-    `&dataDisponibilizacaoInicio=${desdeISO}&dataDisponibilizacaoFim=${ateISO}` +
-    `&itensPorPagina=100&pagina=1`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`DJEN HTTP ${res.status}`);
-  const body: any = await res.json();
-  const items: any[] = Array.isArray(body?.items) ? body.items : Array.isArray(body) ? body : [];
-  return items
+  // Pagina até 5 páginas (500 comunicações por janela): advogado de alto
+  // volume não pode perder intimação por corte na página 1.
+  const brutos: any[] = [];
+  for (let pagina = 1; pagina <= 5; pagina++) {
+    const url =
+      `${BASE}?numeroOab=${encodeURIComponent(oab)}&ufOab=${encodeURIComponent(uf)}` +
+      `&dataDisponibilizacaoInicio=${desdeISO}&dataDisponibilizacaoFim=${ateISO}` +
+      `&itensPorPagina=100&pagina=${pagina}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`DJEN HTTP ${res.status}`);
+    const body: any = await res.json();
+    const items: any[] = Array.isArray(body?.items) ? body.items : Array.isArray(body) ? body : [];
+    brutos.push(...items);
+    if (items.length < 100) break; // página incompleta = acabou
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  return brutos
     .map((it): IntimacaoNormalizada | null => {
       const id = campo(it, 'id', 'hash', 'codigo');
       if (id == null) return null;
@@ -120,7 +128,7 @@ export async function sincronizarIntimacoes(tenant: {
     .select('id, processo, tribunal');
   if (error) {
     logger.warn({ error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
-    return -1;
+    return -2;
   }
   const novas = inseridas?.length ?? 0;
 

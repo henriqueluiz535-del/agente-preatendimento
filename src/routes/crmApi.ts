@@ -698,6 +698,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .maybeSingle();
     if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre a OAB primeiro' });
     const novas = await sincronizarIntimacoes(t);
+    if (novas === -2)
+      return reply.code(400).send({ error: 'rode a migração das intimações no Supabase primeiro' });
     if (novas < 0)
       return reply
         .code(502)

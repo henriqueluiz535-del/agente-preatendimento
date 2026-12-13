@@ -17,6 +17,7 @@ export interface BrainResult {
 export async function pensar(
   tenant: Tenant,
   history: { role: 'user' | 'assistant'; content: string }[],
+  conversaId?: string,
 ): Promise<BrainResult> {
   const system = buildSystemPrompt(tenant);
 
@@ -26,6 +27,7 @@ export async function pensar(
     usarFerramenta: true,
     maxTokens: 2048,
     rotulo: tenant.evolution_instance,
+    auditoria: { tipo: 'resposta', tenantId: tenant.id, conversaId },
   });
 
   const leadAcc: RegistrarLeadInput = {};

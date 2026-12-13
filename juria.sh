@@ -12,6 +12,7 @@
 #   bash juria.sh modelo        -> alterna o modelo do Claude (haiku/sonnet)
 #   bash juria.sh chave-gemini  -> grava a chave do Gemini, testa e liga o Gemini
 #   bash juria.sh cerebro       -> alterna a IA da Júria (gemini/claude)
+#   bash juria.sh auditoria     -> custo da IA (7 dias) e chave só-leitura p/ o Claude
 #   bash juria.sh autodeploy    -> ativa a atualização automática (a cada 5 min)
 # ============================================================
 set -u
@@ -145,6 +146,26 @@ case "${1:-ajuda}" in
     esac
     aplicar_e_conferir
     ;;
+  auditoria)
+    # Cria a chave só-leitura da auditoria (se não existir) e mostra o relatório.
+    if ! grep -q '^AUDITORIA_API_KEY=.' .env; then
+      definir_env AUDITORIA_API_KEY "$(openssl rand -hex 24)"
+      aplicar_e_conferir
+    fi
+    chave=$(grep '^AUDITORIA_API_KEY=' .env | cut -d= -f2-)
+    dominio=$(grep '^DOMINIO=' .env | cut -d= -f2-)
+    echo ""
+    echo "📊 Custo da IA nos últimos 7 dias:"
+    curl -s -m 60 -H "x-auditoria-key: $chave" "http://127.0.0.1:8080/admin/auditoria?dias=7" \
+      | grep -o '"custo_total_brl":[^,]*\|"projecao_mes_brl":[^,]*\|"fonte":"[^"]*"\|"alertas":\[[^]]*\]'
+    echo ""
+    echo "🔑 Para o Claude acompanhar sozinho, cole no formulário seguro dele:"
+    echo "   Site (host): ${dominio:-<sem DOMINIO no .env>}"
+    echo "   Cabeçalho:   x-auditoria-key"
+    echo "   Chave:       $chave"
+    echo "   (Essa chave só LÊ o relatório de custo — não altera nada.)"
+    echo "   ⚠️ Não mande PRINT desta parte para ninguém (nem no chat do Claude) — só no formulário."
+    ;;
   autodeploy)
     if ! command -v crontab >/dev/null 2>&1; then
       echo "Instalando o agendador (cron)..."
@@ -157,6 +178,6 @@ case "${1:-ajuda}" in
     echo "   Acompanhe em: $PWD/autodeploy.log"
     ;;
   ajuda|*)
-    sed -n '2,16p' "$0"
+    sed -n '2,17p' "$0"
     ;;
 esac

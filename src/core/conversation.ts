@@ -39,7 +39,7 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
       (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
       (m.content.replace(/\[(arquivo|audio):[^\]]+\]/g, '').replace(/^🎙 /, '').trim() || m.content),
   }));
-  const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA);
+  const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA, conversa.id);
 
   // Responde ao lead pelo WhatsApp
   const waIdResposta = await sendText(tenant.evolution_instance, contato, reply);

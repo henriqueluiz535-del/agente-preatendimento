@@ -22,6 +22,7 @@ import {
   type Part,
 } from '@google/genai';
 import { config } from '../config.js';
+import { registrarUso } from '../core/auditoria.js';
 import { logger } from '../logger.js';
 import { registrarLeadTool, type RegistrarLeadInput } from './tools.js';
 
@@ -35,6 +36,8 @@ export interface ChamadaIA {
   maxTokens: number;
   /** Rótulo para o log (ex: nome da instância). */
   rotulo?: string;
+  /** Para a auditoria de custo (tabela uso_ia). */
+  auditoria?: { tipo: 'resposta' | 'followup'; tenantId?: string; conversaId?: string };
 }
 
 export interface RespostaIA {
@@ -70,7 +73,7 @@ export async function gerar(chamada: ChamadaIA): Promise<RespostaIA> {
 
   try {
     const r = await rodar(principal, chamada);
-    if (r.texto || !chamada.usarFerramenta) return r;
+    if (r.texto || !chamada.usarFerramenta) return auditar(chamada, r, false);
     throw new Error('Resposta vazia do provedor principal');
   } catch (err) {
     if (!config.llm.fallback || !temChave(reserva)) throw err;
@@ -78,8 +81,25 @@ export async function gerar(chamada: ChamadaIA): Promise<RespostaIA> {
       { err: String(err), principal, reserva, rotulo: chamada.rotulo },
       'IA principal falhou — refazendo no provedor reserva',
     );
-    return rodar(reserva, chamada);
+    return auditar(chamada, await rodar(reserva, chamada), true);
   }
+}
+
+function auditar(c: ChamadaIA, r: RespostaIA, reserva: boolean): RespostaIA {
+  if (c.auditoria) {
+    registrarUso({
+      tipo: c.auditoria.tipo,
+      tenant_id: c.auditoria.tenantId ?? null,
+      conversa_id: c.auditoria.conversaId ?? null,
+      instancia: c.rotulo ?? null,
+      provedor: r.provedor,
+      modelo: r.modelo,
+      chamadas: r.chamadas,
+      ...r.uso,
+      reserva,
+    });
+  }
+  return r;
 }
 
 function rodar(p: Provedor, c: ChamadaIA): Promise<RespostaIA> {

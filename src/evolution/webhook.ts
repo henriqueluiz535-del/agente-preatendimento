@@ -12,6 +12,8 @@ export interface IncomingMessage {
   anexo: string | null; // marcador "[anexo recebido...]" quando o lead envia arquivo/foto
   anuncioId: string | null; // ID do anúncio/criativo (metadados do clique)
   anuncioTitulo: string | null; // título do anúncio, quando disponível
+  quoteTexto: string | null; // texto da mensagem citada (lead respondeu uma específica)
+  quoteStanzaId: string | null; // id (WhatsApp) da mensagem citada
 }
 
 export function parseIncoming(payload: any): IncomingMessage | null {
@@ -54,8 +56,20 @@ export function parseIncoming(payload: any): IncomingMessage | null {
     msg.extendedTextMessage?.contextInfo ??
     msg.imageMessage?.contextInfo ??
     msg.videoMessage?.contextInfo ??
+    msg.audioMessage?.contextInfo ??
     msg.conversationContextInfo ??
     null;
+
+  // Resposta a uma mensagem específica (citação): guarda o trecho citado e o
+  // id da mensagem original pra mostrar o bloquinho no CRM.
+  const quoted = ctxInfo?.quotedMessage ?? null;
+  const quoteTexto: string | null = quoted
+    ? (quoted.conversation ??
+        quoted.extendedTextMessage?.text ??
+        quoted.imageMessage?.caption ??
+        (quoted.audioMessage ? '[áudio]' : quoted.imageMessage ? '[imagem]' : quoted.documentMessage ? '[documento]' : null))
+    : null;
+  const quoteStanzaId: string | null = ctxInfo?.stanzaId ? String(ctxInfo.stanzaId) : null;
   const adReply = ctxInfo?.externalAdReply ?? null;
   const anuncioId: string | null =
     (adReply?.sourceId && String(adReply.sourceId)) ||
@@ -75,5 +89,7 @@ export function parseIncoming(payload: any): IncomingMessage | null {
     anexo,
     anuncioId,
     anuncioTitulo,
+    quoteTexto: quoteTexto ? String(quoteTexto).slice(0, 500) : null,
+    quoteStanzaId,
   };
 }

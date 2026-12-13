@@ -15,6 +15,8 @@ import {
 } from '../db/repositories.js';
 import { parseIncoming } from '../evolution/webhook.js';
 import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot, foiEnviadoPeloCrm } from '../evolution/client.js';
+import { marcarEntregaPorWaId } from '../db/repositories.js';
+import { db } from '../db/client.js';
 import { transcricaoAtiva, transcreverAudio } from '../agent/transcribe.js';
 import { uploadAnexo, extensaoDoMime } from '../db/storage.js';
 import { handleLeadMessage, ativarEResponderPendente } from '../core/conversation.js';
@@ -30,6 +32,29 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
     reply.code(200).send({ ok: true });
 
     try {
+      // Ticks ✓✓: confirmações de entrega/leitura chegam como messages.update.
+      // Processadas num bloco isolado — nunca tocam o fluxo de atendimento.
+      const evento = String(payload?.event ?? '').toLowerCase().replace(/_/g, '.');
+      if (evento === 'messages.update') {
+        try {
+          const itens = Array.isArray(payload?.data) ? payload.data : [payload?.data].filter(Boolean);
+          for (const it of itens) {
+            const waId = it?.keyId ?? it?.key?.id ?? it?.messageId ?? null;
+            const bruto = it?.status ?? it?.update?.status ?? it?.ack ?? null;
+            if (!waId || bruto == null) continue;
+            const st = String(bruto).toUpperCase();
+            if (st === 'READ' || st === 'PLAYED' || st === '4' || st === '5') {
+              await marcarEntregaPorWaId(String(waId), 'lida');
+            } else if (st === 'DELIVERY_ACK' || st === '3') {
+              await marcarEntregaPorWaId(String(waId), 'entregue');
+            }
+          }
+        } catch (err) {
+          logger.warn({ err, instance }, 'Falha ao processar ticks (messages.update)');
+        }
+        return;
+      }
+
       const msg = parseIncoming(payload);
       if (!msg || msg.isGroup) return;
 
@@ -99,7 +124,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
           }
         }
         if (convManual && textoManual && !viaCrm) {
-          await addMessage(convManual.id, 'advogado', textoManual, 'celular');
+          await addMessage(convManual.id, 'advogado', textoManual, 'celular', { waId: msg.messageId });
           await touchConversa(convManual.id);
         }
 
@@ -190,6 +215,18 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         if (media) {
           texto = await transcreverAudio(media.base64, media.mimetype);
           if (texto) logger.info({ instance }, 'Áudio transcrito com sucesso');
+          // Mensagem de voz tocável no CRM: guarda o áudio original no Storage
+          // e marca a transcrição com 🎙 + [audio:...] (o marcador sai do texto
+          // antes de ir pra IA; o CRM mostra o player).
+          if (texto && media.base64.length <= 20_000_000) {
+            try {
+              const pathAudio = `${tenant.id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(media.mimetype)}`;
+              await uploadAnexo(pathAudio, media.base64, media.mimetype);
+              texto = `🎙 ${texto}[audio:${pathAudio}]`;
+            } catch (err) {
+              logger.warn({ err, instance }, 'Falha ao guardar áudio do lead (seguindo só com a transcrição)');
+            }
+          }
         }
         if (!texto) {
           await sendText(
@@ -223,10 +260,38 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
       if (marcadorAnexo) texto = texto ? `${marcadorAnexo} ${texto}` : marcadorAnexo;
 
       if (!texto) return;
-      await handleLeadMessage(tenant, msg.contato, msg.nomeContato, texto, {
-        id: msg.anuncioId,
-        titulo: msg.anuncioTitulo,
-      });
+
+      // Citação: o lead respondeu uma mensagem específica — resolve quem era
+      // o autor da mensagem citada pelo id do WhatsApp (se estiver no banco).
+      let quoteTexto: string | null = msg.quoteTexto;
+      let quoteRole: string | null = null;
+      if (msg.quoteStanzaId) {
+        try {
+          const { data: citada } = await db
+            .from('messages')
+            .select('role, content')
+            .eq('wa_id', msg.quoteStanzaId)
+            .maybeSingle();
+          if (citada) {
+            quoteRole = citada.role;
+            if (!quoteTexto) quoteTexto = String(citada.content).slice(0, 500);
+          }
+        } catch {
+          // coluna wa_id pode não existir ainda — segue com o texto do webhook
+        }
+      }
+
+      await handleLeadMessage(
+        tenant,
+        msg.contato,
+        msg.nomeContato,
+        texto,
+        {
+          id: msg.anuncioId,
+          titulo: msg.anuncioTitulo,
+        },
+        { waId: msg.messageId, quoteTexto, quoteRole: quoteRole ?? (quoteTexto ? 'advogado' : null) },
+      );
     } catch (err) {
       logger.error({ err, instance }, 'Erro ao processar webhook');
     }

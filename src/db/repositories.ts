@@ -381,16 +381,41 @@ export async function addMessage(
   role: 'user' | 'assistant' | 'advogado' | 'sistema',
   content: string,
   origem?: 'celular' | 'crm' | 'agendada' | null,
+  extra?: { waId?: string | null; quoteTexto?: string | null; quoteRole?: string | null },
 ): Promise<void> {
-  if (origem) {
-    // Coluna nova (migração v1.9): se ainda não existir, grava sem a origem.
-    const { error } = await db
-      .from('messages')
-      .insert({ conversation_id: conversationId, role, content, origem });
+  const base: Record<string, unknown> = { conversation_id: conversationId, role, content };
+  const comOrigem = origem ? { ...base, origem } : base;
+  // Colunas novas (migrações ticks/citações): se ainda não existirem, cai
+  // nos caminhos antigos sem perder a mensagem.
+  const extras: Record<string, unknown> = {};
+  if (extra?.waId) extras.wa_id = String(extra.waId);
+  if (extra?.quoteTexto) {
+    extras.quote_texto = String(extra.quoteTexto).slice(0, 500);
+    extras.quote_role = extra.quoteRole ?? 'advogado';
+  }
+  if (Object.keys(extras).length > 0) {
+    const { error } = await db.from('messages').insert({ ...comOrigem, ...extras });
     if (!error) return;
   }
-  const { error } = await db.from('messages').insert({ conversation_id: conversationId, role, content });
+  if (origem) {
+    const { error } = await db
+      .from('messages')
+      .insert(comOrigem);
+    if (!error) return;
+  }
+  const { error } = await db.from('messages').insert(base);
   if (error) throw error;
+}
+
+/**
+ * Ticks ✓✓: atualiza o status de entrega de uma mensagem enviada, a partir
+ * do evento messages.update da Evolution. Nunca rebaixa 'lida'. Silencioso
+ * se a migração dos ticks ainda não rodou.
+ */
+export async function marcarEntregaPorWaId(waId: string, status: 'entregue' | 'lida'): Promise<void> {
+  const q = db.from('messages').update({ entrega: status }).eq('wa_id', waId);
+  if (status === 'lida') await q.or('entrega.is.null,entrega.neq.lida');
+  else await q.or('entrega.is.null,entrega.eq.enviada');
 }
 
 /**

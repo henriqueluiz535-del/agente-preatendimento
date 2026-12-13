@@ -92,15 +92,34 @@ export async function sendText(
   instance: string,
   number: string,
   text: string,
-  opts: { manual?: boolean } = {},
-): Promise<void> {
+  opts: { manual?: boolean; quotedId?: string | null; quotedText?: string | null } = {},
+): Promise<string | null> {
   const texto = paraFormatoWhatsApp(text);
   if (!opts.manual) enviadosPeloBot.set(chaveEnvio(instance, number, texto), Date.now() + TTL_ENVIO_MS);
   else enviadosPeloCrm.set(chaveEnvio(instance, number, texto), Date.now() + TTL_ENVIO_MS);
-  await evoFetch(`/message/sendText/${instance}`, {
-    method: 'POST',
-    body: JSON.stringify({ number, text: texto }),
-  });
+  const corpo: any = { number, text: texto };
+  if (opts.quotedId) {
+    corpo.quoted = { key: { id: opts.quotedId }, message: { conversation: opts.quotedText || ' ' } };
+  }
+  try {
+    const r = await evoFetch(`/message/sendText/${instance}`, {
+      method: 'POST',
+      body: JSON.stringify(corpo),
+    });
+    return r?.key?.id ? String(r.key.id) : null;
+  } catch (err) {
+    // Formato de citação pode variar entre versões da Evolution: se o envio
+    // CITADO falhar, reenvia sem a citação pra mensagem nunca se perder.
+    if (corpo.quoted) {
+      logger.warn({ err, instance }, 'Envio com citação falhou — reenviando sem citar');
+      const r2 = await evoFetch(`/message/sendText/${instance}`, {
+        method: 'POST',
+        body: JSON.stringify({ number, text: texto }),
+      });
+      return r2?.key?.id ? String(r2.key.id) : null;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -111,11 +130,11 @@ export async function sendMedia(
   instance: string,
   number: string,
   opts: { mediatype: 'image' | 'video' | 'document'; mimetype: string; base64: string; fileName?: string; caption?: string },
-): Promise<void> {
+): Promise<string | null> {
   if (opts.caption?.trim()) {
     enviadosPeloCrm.set(chaveEnvio(instance, number, opts.caption.trim()), Date.now() + TTL_ENVIO_MS);
   }
-  await evoFetch(`/message/sendMedia/${instance}`, {
+  const r = await evoFetch(`/message/sendMedia/${instance}`, {
     method: 'POST',
     body: JSON.stringify({
       number,
@@ -126,15 +145,25 @@ export async function sendMedia(
       ...(opts.caption ? { caption: opts.caption } : {}),
     }),
   });
+  return r?.key?.id ? String(r.key.id) : null;
 }
 
 /** Envia áudio (voz) em base64. Marca '[áudio]' no mapa do CRM pro eco não duplicar. */
-export async function sendAudio(instance: string, number: string, base64: string): Promise<void> {
+export async function sendAudio(instance: string, number: string, base64: string): Promise<string | null> {
   enviadosPeloCrm.set(chaveEnvio(instance, number, '[áudio]'), Date.now() + TTL_ENVIO_MS);
-  await evoFetch(`/message/sendWhatsAppAudio/${instance}`, {
+  const r = await evoFetch(`/message/sendWhatsAppAudio/${instance}`, {
     method: 'POST',
     body: JSON.stringify({ number, audio: base64 }),
   });
+  return r?.key?.id ? String(r.key.id) : null;
+}
+
+/** Configuração do webhook da instância (pra conferir/ligar o evento dos ticks ✓✓). */
+export async function webhookFind(instance: string): Promise<any> {
+  return evoFetch(`/webhook/find/${instance}`, { method: 'GET' });
+}
+export async function webhookSet(instance: string, body: any): Promise<any> {
+  return evoFetch(`/webhook/set/${instance}`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /**

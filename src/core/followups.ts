@@ -96,8 +96,8 @@ async function processar(conversa: any): Promise<void> {
   const ehUltimo = n + 1 >= OFFSETS_MIN.length;
   const texto = await gerarMensagem(tenant, conversa.id, n + 1, OFFSETS_MIN.length, ehUltimo);
 
-  await sendText(tenant.evolution_instance, conversa.contato, texto);
-  await addMessage(conversa.id, 'assistant', texto);
+  const waIdFu = await sendText(tenant.evolution_instance, conversa.contato, texto);
+  await addMessage(conversa.id, 'assistant', texto, null, { waId: waIdFu });
   await registerFollowupSent(conversa.id, n + 1);
   if (ehUltimo) await setConversationStatus(conversa.id, 'encerrado');
 

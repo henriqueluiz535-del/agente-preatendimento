@@ -353,7 +353,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
-    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    const b = (req.body ?? {}) as any;
+    const texto = String(b.texto ?? '').trim();
     if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
     if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
     const { data: lead } = await db
@@ -374,15 +375,52 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
       return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
     }
+    // Responder mensagem específica (citação estilo WhatsApp)
+    const citacao = await buscarCitacao(String(b.reply_to ?? ''), lead.conversation_id);
+    let waId: string | null = null;
     try {
-      await sendText(tenant.evolution_instance, contato, texto, { manual: true });
+      waId = await sendText(tenant.evolution_instance, contato, texto, {
+        manual: true,
+        quotedId: citacao?.waId ?? null,
+        quotedText: citacao?.texto ?? null,
+      });
     } catch (err) {
       logger.error({ err }, 'Falha ao enviar resposta manual pelo CRM');
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp do escritório está conectado?' });
     }
-    await addMessage(lead.conversation_id, 'advogado', texto, 'crm');
-    return reply.send({ ok: true });
+    await addMessage(lead.conversation_id, 'advogado', texto, 'crm', {
+      waId,
+      quoteTexto: citacao?.texto ?? null,
+      quoteRole: citacao?.role ?? null,
+    });
+    return reply.send({ ok: true, quote_texto: citacao?.texto ?? null, quote_role: citacao?.role ?? null });
   });
+
+  // Busca a mensagem citada (reply_to) dentro da MESMA conversa e devolve o
+  // snapshot pro bloquinho de citação + o id do WhatsApp pro envio citado.
+  async function buscarCitacao(
+    replyTo: string,
+    conversationId: string,
+  ): Promise<{ waId: string | null; texto: string; role: string } | null> {
+    if (!replyTo) return null;
+    try {
+      const { data: m } = await db
+        .from('messages')
+        .select('*')
+        .eq('id', replyTo)
+        .eq('conversation_id', conversationId)
+        .maybeSingle();
+      if (!m) return null;
+      const texto = String(m.content ?? '')
+        .replace(/\[(arquivo|audio):[^\]]+\]/g, '')
+        .replace(/^🎙 /, '')
+        .trim()
+        .slice(0, 300);
+      return { waId: (m as any).wa_id ?? null, texto: texto || '[mensagem]', role: String(m.role) };
+    } catch {
+      return null;
+    }
+  }
 
   // ---------- Status do WhatsApp do escritório (banner na aba Conversas) ----------
   app.get('/api/crm/whats/status', async (req, reply) => {
@@ -518,9 +556,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
 
     const caption = String(rap.texto ?? '').trim();
     let registro = '';
+    let waIdRap: string | null = null;
     try {
       if (rap.tipo === 'texto') {
-        await sendText(tenant.evolution_instance, conv.contato, caption, { manual: true });
+        waIdRap = await sendText(tenant.evolution_instance, conv.contato, caption, { manual: true });
         registro = caption;
       } else {
         if (!rap.arquivo_path || !rap.arquivo_mime) return reply.code(400).send({ error: 'arquivo da mensagem rápida não encontrado' });
@@ -528,11 +567,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         if (!arq) return reply.code(502).send({ error: 'não consegui ler o arquivo guardado' });
         const base64 = arq.bytes.toString('base64');
         if (rap.tipo === 'audio') {
-          await sendAudio(tenant.evolution_instance, conv.contato, base64);
-          registro = `[áudio] ${rap.titulo}`;
+          waIdRap = await sendAudio(tenant.evolution_instance, conv.contato, base64);
+          registro = `[áudio] ${rap.titulo}[audio:${rap.arquivo_path}]`;
         } else {
           const mediatype = rap.tipo === 'imagem' ? 'image' : rap.tipo === 'video' ? 'video' : 'document';
-          await sendMedia(tenant.evolution_instance, conv.contato, {
+          waIdRap = await sendMedia(tenant.evolution_instance, conv.contato, {
             mediatype,
             mimetype: rap.arquivo_mime,
             base64,
@@ -547,7 +586,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ err, rapida: id }, 'Falha ao enviar mensagem rápida');
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
     }
-    await addMessage(cid, 'advogado', registro, 'crm');
+    await addMessage(cid, 'advogado', registro, 'crm', { waId: waIdRap });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
     return reply.send({ ok: true, registro });
   });
@@ -577,13 +616,24 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
       return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
     }
+    let waIdMic: string | null = null;
     try {
-      await sendAudio(tenant.evolution_instance, conv.contato, audio);
+      waIdMic = await sendAudio(tenant.evolution_instance, conv.contato, audio);
     } catch (err) {
       logger.error({ err, cid }, 'Falha ao enviar áudio gravado no CRM');
       return reply.code(502).send({ error: 'não consegui enviar o áudio — o WhatsApp está conectado?' });
     }
-    await addMessage(cid, 'advogado', '[áudio]', 'crm');
+    // Guarda o áudio no Storage pra ficar tocável no chat (melhor esforço)
+    let registroMic = '[áudio]';
+    try {
+      const mimeMic = String(b.mime ?? 'audio/webm');
+      const pathMic = `${u.tenant_id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(mimeMic)}`;
+      await uploadAnexo(pathMic, audio, mimeMic);
+      registroMic = `[áudio][audio:${pathMic}]`;
+    } catch (err) {
+      logger.warn({ err, cid }, 'Falha ao guardar áudio do mic no Storage (registro sem player)');
+    }
+    await addMessage(cid, 'advogado', registroMic, 'crm', { waId: waIdMic });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
     return reply.send({ ok: true });
   });
@@ -857,7 +907,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     if (ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
     const { cid } = req.params as { cid: string };
-    const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
+    const bo = (req.body ?? {}) as any;
+    const texto = String(bo.texto ?? '').trim();
     if (!texto) return reply.code(400).send({ error: 'escreva a mensagem' });
     if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
     const conv = await conversaEspelhoDoTenant(u, cid);
@@ -870,12 +921,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
       return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
     }
+    const citacaoO = await buscarCitacao(String(bo.reply_to ?? ''), cid);
+    let waIdO: string | null = null;
     try {
-      await sendText(tenant.evolution_instance, conv.contato, texto, { manual: true });
+      waIdO = await sendText(tenant.evolution_instance, conv.contato, texto, {
+        manual: true,
+        quotedId: citacaoO?.waId ?? null,
+        quotedText: citacaoO?.texto ?? null,
+      });
     } catch {
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
     }
-    await addMessage(cid, 'advogado', texto, 'crm');
+    await addMessage(cid, 'advogado', texto, 'crm', {
+      waId: waIdO,
+      quoteTexto: citacaoO?.texto ?? null,
+      quoteRole: citacaoO?.role ?? null,
+    });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
     return reply.send({ ok: true });
   });
@@ -1218,12 +1279,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
     }
     try {
-      await sendText(tenant.evolution_instance, contato, texto, { manual: true });
+      var waIdCob: string | null = null;
+      waIdCob = await sendText(tenant.evolution_instance, contato, texto, { manual: true });
     } catch (err) {
       logger.error({ err, parcela: id }, 'Falha ao enviar cobrança pelo CRM');
       return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
     }
-    await addMessage(lead.conversation_id, 'advogado', texto, 'crm');
+    await addMessage(lead.conversation_id, 'advogado', texto, 'crm', { waId: waIdCob });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', lead.conversation_id);
     logger.info({ tenant: u.tenant_id, parcela: id }, 'Cobrança de parcela enviada pelo CRM');
     return reply.send({ ok: true });

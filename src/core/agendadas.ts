@@ -62,9 +62,9 @@ async function enviar(ag: any): Promise<void> {
     logger.warn({ agendada: ag.id }, 'Mensagem agendada sem WhatsApp conectado — marcada como erro');
     return;
   }
-  await sendText(tenant.evolution_instance, ag.contato, ag.texto, { manual: true });
+  const waIdAg = await sendText(tenant.evolution_instance, ag.contato, ag.texto, { manual: true });
   if (ag.conversation_id) {
-    await addMessage(ag.conversation_id, 'advogado', ag.texto, 'agendada');
+    await addMessage(ag.conversation_id, 'advogado', ag.texto, 'agendada', { waId: waIdAg });
   }
   await db
     .from('crm_agendadas')

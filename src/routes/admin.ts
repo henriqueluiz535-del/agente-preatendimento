@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
-import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText } from '../evolution/client.js';
+import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
 import { loginEquipe, validarTokenEquipe, listarEquipe, criarMembro, removerMembro } from '../painel/equipe.js';
@@ -468,6 +468,42 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---------- Radar DataJud: disparo manual (teste/diagnóstico) ----------
+  // ---------- Ticks ✓✓: webhook da Evolution precisa mandar MESSAGES_UPDATE ----------
+  // GET: mostra a config atual do webhook da instância (conferir antes).
+  app.get('/admin/evolution/:instance/webhook', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    try {
+      const atual = await webhookFind(instance);
+      return reply.send({ atual });
+    } catch (err: any) {
+      return reply.code(502).send({ error: err?.message ?? 'falha ao consultar a Evolution' });
+    }
+  });
+  // POST: liga MESSAGES_UPDATE preservando a config atual (merge, não substitui).
+  app.post('/admin/evolution/:instance/webhook-ticks', async (req, reply) => {
+    const { instance } = req.params as { instance: string };
+    try {
+      const atual = await webhookFind(instance);
+      const base = atual?.webhook ?? atual ?? {};
+      const url = base?.url;
+      if (!url) return reply.code(400).send({ error: 'webhook atual sem URL — confira no GET', atual });
+      const eventos: string[] = Array.isArray(base?.events) ? [...base.events] : [];
+      for (const ev of ['MESSAGES_UPSERT', 'MESSAGES_UPDATE']) {
+        if (!eventos.includes(ev)) eventos.push(ev);
+      }
+      const corpo: any = { webhook: { enabled: true, url, events: eventos } };
+      if (base?.webhookByEvents !== undefined) corpo.webhook.byEvents = base.webhookByEvents;
+      if (base?.byEvents !== undefined) corpo.webhook.byEvents = base.byEvents;
+      if (base?.webhookBase64 !== undefined) corpo.webhook.base64 = base.webhookBase64;
+      if (base?.base64 !== undefined) corpo.webhook.base64 = base.base64;
+      const resultado = await webhookSet(instance, corpo);
+      logger.info({ instance, eventos }, 'Webhook da Evolution atualizado com MESSAGES_UPDATE (ticks)');
+      return reply.send({ ok: true, enviado: corpo, resultado });
+    } catch (err: any) {
+      return reply.code(502).send({ error: err?.message ?? 'falha ao configurar webhook na Evolution' });
+    }
+  });
+
   app.post('/admin/radar/rodar', async (_req, reply) => {
     rodarRadar()
       .then((r) => logger.info(r, 'Radar manual concluído'))

@@ -37,13 +37,13 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
     role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
     content:
       (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
-      (m.content.replace(/\[arquivo:[^\]]+\]/g, '').trim() || m.content),
+      (m.content.replace(/\[(arquivo|audio):[^\]]+\]/g, '').replace(/^🎙 /, '').trim() || m.content),
   }));
   const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA);
 
   // Responde ao lead pelo WhatsApp
-  await sendText(tenant.evolution_instance, contato, reply);
-  await addMessage(conversa.id, 'assistant', reply);
+  const waIdResposta = await sendText(tenant.evolution_instance, contato, reply);
+  await addMessage(conversa.id, 'assistant', reply, null, { waId: waIdResposta });
   logger.info(
     { instance: tenant.evolution_instance, contato, conversa: conversa.id },
     'Resposta enviada ao lead',
@@ -112,6 +112,7 @@ export async function handleLeadMessage(
   nomeContato: string | null,
   texto: string,
   anuncio?: { id: string | null; titulo: string | null },
+  extra?: { waId?: string | null; quoteTexto?: string | null; quoteRole?: string | null },
 ): Promise<void> {
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
 
@@ -126,7 +127,7 @@ export async function handleLeadMessage(
       conversa.espelho = false;
       conversa.status = 'ativo';
     } else {
-      await addMessage(conversa.id, 'user', texto);
+      await addMessage(conversa.id, 'user', texto, null, extra);
       await touchConversa(conversa.id);
       return;
     }
@@ -154,7 +155,7 @@ export async function handleLeadMessage(
         { conversa: conversa.id, instance: tenant.evolution_instance, contato },
         'Conversa pausada (advogado assumiu) — IA não responde',
       );
-      await addMessage(conversa.id, 'user', texto);
+      await addMessage(conversa.id, 'user', texto, null, extra);
       await touchLeadActivity(conversa.id);
       return;
     }
@@ -174,7 +175,7 @@ export async function handleLeadMessage(
   // A mensagem é registrada (aparece no painel/CRM), mas não há resposta
   // automática. Para reativar a Júria nesta conversa: #voltar.
   if (conversa.status === 'encaminhado') {
-    await addMessage(conversa.id, 'user', texto);
+    await addMessage(conversa.id, 'user', texto, null, extra);
     await touchLeadActivity(conversa.id);
     logger.info(
       { conversa: conversa.id, instance: tenant.evolution_instance, contato },
@@ -183,7 +184,7 @@ export async function handleLeadMessage(
     return;
   }
 
-  await addMessage(conversa.id, 'user', texto);
+  await addMessage(conversa.id, 'user', texto, null, extra);
   await touchLeadActivity(conversa.id); // zera o ciclo de follow-ups
   await ensureLead(conversa.id, tenant.id, nomeContato); // entra no funil do CRM ("novo")
 

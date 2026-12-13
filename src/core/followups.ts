@@ -19,8 +19,6 @@
 // ⚠️ Cuidado com exagero: mensagens proativas em excesso aumentam o risco
 // de bloqueio do número pelo WhatsApp. Ajuste OFFSETS_MIN se necessário.
 // ============================================================
-import Anthropic from '@anthropic-ai/sdk';
-import { config } from '../config.js';
 import { logger } from '../logger.js';
 import {
   listFollowupCandidates,
@@ -33,7 +31,7 @@ import {
 } from '../db/repositories.js';
 import { sendText } from '../evolution/client.js';
 import { buildSystemPrompt } from '../agent/systemPrompt.js';
-import { registrarLeadTool } from '../agent/tools.js';
+import { gerar } from '../agent/llm.js';
 import type { Tenant } from '../db/types.js';
 
 // Minutos após o último contato do lead para cada tentativa.
@@ -47,7 +45,6 @@ const ESPACO_MINIMO_MIN = 45;
 // Intervalo do verificador.
 const TICK_MS = 5 * 60 * 1000;
 
-const anthropic = new Anthropic({ apiKey: config.anthropic.apiKey });
 
 export function iniciarFollowups(): void {
   setInterval(() => {
@@ -125,23 +122,17 @@ async function gerarMensagem(
     : `O cliente está sem responder há algum tempo (tentativa ${tentativa} de ${total} de reengajamento). Escreva UMA mensagem curta (máx. 2 frases), cordial e leve, retomando o assunto da conversa e convidando a pessoa a continuar. Varie a abordagem em relação às mensagens anteriores. Não use ferramentas. Responda apenas com a mensagem.`;
 
   try {
-    const response = await anthropic.messages.create({
-      model: config.anthropic.model,
-      max_tokens: 300,
-      // Mesmo prefixo (ferramentas + system) das chamadas de conversa do tenant,
-      // para reaproveitar o MESMO cache — a instrução proíbe usar a ferramenta.
-      system: [{ type: 'text' as const, text: buildSystemPrompt(tenant), cache_control: { type: 'ephemeral' as const } }],
-      tools: [registrarLeadTool],
-      messages: [
-        ...historico.map((m) => ({ role: m.role, content: m.content })),
+    const r = await gerar({
+      system: buildSystemPrompt(tenant),
+      historico: [
+        ...historico,
         { role: 'user' as const, content: `[instrução interna da plataforma — o cliente NÃO enviou mensagem] ${instrucao}` },
       ],
+      usarFerramenta: false,
+      maxTokens: 1024,
+      rotulo: tenant.evolution_instance,
     });
-    const texto = response.content
-      .filter((b) => b.type === 'text')
-      .map((b: any) => b.text)
-      .join(' ')
-      .trim();
+    const texto = r.texto;
     if (texto) return texto;
   } catch (err) {
     logger.error({ err }, 'Falha ao gerar follow-up com IA — usando fallback');

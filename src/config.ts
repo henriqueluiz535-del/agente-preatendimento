@@ -23,9 +23,26 @@ export const config = {
   port: Number(process.env.PORT ?? 8080),
   adminApiKey: required('ADMIN_API_KEY'),
 
+  // Qual IA responde os leads. 'gemini' (custo baixo) ou 'anthropic' (Claude).
+  // Voltar para o Claude = trocar LLM_PROVIDER no .env e reiniciar. Sem deploy.
+  llm: {
+    provider: (optional('LLM_PROVIDER', 'anthropic') === 'gemini' ? 'gemini' : 'anthropic') as
+      | 'gemini'
+      | 'anthropic',
+    // Se a IA principal falhar, refaz no outro provedor (se houver chave).
+    fallback: optional('LLM_FALLBACK', 'true') !== 'false',
+  },
+
   anthropic: {
-    apiKey: required('ANTHROPIC_API_KEY'),
+    apiKey: sanitize(process.env.ANTHROPIC_API_KEY ?? ''),
     model: optional('ANTHROPIC_MODEL', 'claude-haiku-4-5'),
+  },
+
+  gemini: {
+    apiKey: sanitize(process.env.GEMINI_API_KEY ?? ''),
+    model: optional('GEMINI_MODEL', 'gemini-3.8-flash'),
+    // Raciocínio antes de responder: minimal | low | medium | high.
+    thinking: optional('GEMINI_THINKING', 'low').toLowerCase(),
   },
 
   // Transcrição de áudio (Whisper). Opcional: se não houver chave, áudios
@@ -58,3 +75,11 @@ export const config = {
     ),
   },
 };
+
+// A IA escolhida precisa ter chave — falha no boot é melhor que lead sem resposta.
+if (config.llm.provider === 'gemini' && !config.gemini.apiKey) {
+  throw new Error('LLM_PROVIDER=gemini mas GEMINI_API_KEY não está preenchida');
+}
+if (config.llm.provider === 'anthropic' && !config.anthropic.apiKey) {
+  throw new Error('LLM_PROVIDER=anthropic mas ANTHROPIC_API_KEY não está preenchida');
+}

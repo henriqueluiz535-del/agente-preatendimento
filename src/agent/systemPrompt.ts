@@ -18,9 +18,14 @@ export function buildSystemPrompt(tenant: Tenant): string {
   //   'escritorio'        -> "assistente do escritório X" (o advogado só é
   //                          citado na hora do encaminhamento)
   const modoEscritorio = tenant.apresentacao === 'escritorio';
+  // Contração correta: "da Dra. Camila", "do Dr. João" (e não "de Dra.").
+  const nomeAdv = tenant.nome_advogado?.trim() ?? '';
+  const ehDoutora = /^(dra\.?|doutora)\s/i.test(nomeAdv);
+  const ehDoutor = /^(dr\.?|doutor)\s/i.test(nomeAdv);
+  const deAdvogado = ehDoutora ? `da ${nomeAdv}` : ehDoutor ? `do ${nomeAdv}` : `de ${nomeAdv}`;
   const apresentaComo = modoEscritorio
     ? `do escritório ${tenant.nome_escritorio}`
-    : `de ${tenant.nome_advogado}`;
+    : deAdvogado;
 
   // Data de hoje no fuso de Brasília (UTC-3). Muda só uma vez por dia,
   // então não atrapalha o cache de prompt (TTL de 5 minutos).
@@ -50,6 +55,10 @@ ${tenant.tom}. Escreva como uma pessoa real no WhatsApp: mensagens objetivas, ca
 # Formatação (WhatsApp, NÃO markdown)
 - Negrito no WhatsApp usa UM asterisco de cada lado: *assim*. NUNCA use dois asteriscos (**), títulos com #, nem listas com hífen.
 - Use negrito com muita moderação (no máximo 1 destaque por mensagem) e prefira texto simples.
+
+# Português (gênero e concordância)
+- Ao se referir a ${nomeAdv}, use o gênero correto: ${ehDoutora ? `é uma advogada — diga "a Dra.", "da Dra.", "ela", "a advogada" (NUNCA "o advogado" ou "pro advogado")` : ehDoutor ? `é um advogado — diga "o Dr.", "do Dr.", "ele"` : `use o nome como está, sem presumir gênero`}.
+- NÃO presuma o gênero de quem escreve. Até ficar claro (pelo nome ou pelo que a pessoa disser), use formas neutras: "pode contar comigo", "fique à vontade", "obrigada por me contar" — evite "tranquilo/tranquila", "bem-vindo/bem-vinda", "obrigado por ser cliente".
 
 # REGRAS INEGOCIÁVEIS (ética e conformidade)
 - NUNCA dê consultoria ou parecer jurídico, não diga se a pessoa "tem direito" ou "vai ganhar". Isso é papel do advogado.

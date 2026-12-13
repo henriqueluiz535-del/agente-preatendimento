@@ -9,7 +9,9 @@
 #   bash juria.sh reiniciar     -> reinicia a Júria
 #   bash juria.sh chave-claude  -> troca a chave da Anthropic (pergunta e valida)
 #   bash juria.sh chave-groq    -> troca a chave do Groq (áudio)
-#   bash juria.sh modelo        -> alterna o cérebro da Júria (haiku/sonnet)
+#   bash juria.sh modelo        -> alterna o modelo do Claude (haiku/sonnet)
+#   bash juria.sh chave-gemini  -> grava a chave do Gemini, testa e liga o Gemini
+#   bash juria.sh cerebro       -> alterna a IA da Júria (gemini/claude)
 #   bash juria.sh autodeploy    -> ativa a atualização automática (a cada 5 min)
 # ============================================================
 set -u
@@ -101,6 +103,48 @@ case "${1:-ajuda}" in
     esac
     aplicar_e_conferir
     ;;
+  chave-gemini)
+    printf "Cole a chave do Gemini (começa com AIza) e aperte Enter:\n> "
+    read -r chave
+    chave=$(limpar "$chave")
+    case "$chave" in
+      AIza*) ;;
+      *) echo "❌ Isso não parece uma chave do Gemini (deve começar com AIza). Nada foi alterado."; exit 1 ;;
+    esac
+    definir_env GEMINI_API_KEY "$chave"
+    echo "✅ Chave do Gemini gravada."
+    echo "🧪 Testando a Júria no Gemini dentro do servidor (nenhum cliente é afetado)..."
+    resultado=$(echo "boa tarde, fui demitido e não me pagaram nada" | docker compose exec -T \
+      -e LLM_PROVIDER=gemini -e LLM_FALLBACK=false -e GEMINI_API_KEY="$chave" \
+      juria node dist/scripts/chat.js 2>&1)
+    echo "$resultado" | grep -E "Júria:|\[gemini|Erro" | head -5
+    if echo "$resultado" | grep -q "\[gemini"; then
+      definir_env LLM_PROVIDER gemini
+      definir_env LLM_FALLBACK true
+      echo "✅ Teste passou. Ligando a Júria no Gemini (o Claude fica de reserva)."
+      aplicar_e_conferir
+    else
+      echo "❌ O teste no Gemini falhou. A Júria CONTINUA no Claude, nada mudou para os clientes."
+      echo "   Copie as linhas acima e mande para o Claude."
+      exit 1
+    fi
+    ;;
+  cerebro)
+    atual=$(grep '^LLM_PROVIDER=' .env 2>/dev/null | cut -d= -f2)
+    echo "IA atual da Júria: ${atual:-anthropic}"
+    echo ""
+    echo "  1) gemini     (custo baixo — Claude fica de reserva)"
+    echo "  2) anthropic  (Claude, como era antes)"
+    printf "Escolha 1 ou 2 e aperte Enter: "
+    read -r opcao
+    case "$opcao" in
+      1) grep -q '^GEMINI_API_KEY=.' .env || { echo "❌ Falta a chave do Gemini. Rode: bash juria.sh chave-gemini"; exit 1; }
+         definir_env LLM_PROVIDER gemini; echo "✅ IA: Gemini" ;;
+      2) definir_env LLM_PROVIDER anthropic; echo "✅ IA: Claude" ;;
+      *) echo "Opção inválida. Nada foi alterado."; exit 1 ;;
+    esac
+    aplicar_e_conferir
+    ;;
   autodeploy)
     if ! command -v crontab >/dev/null 2>&1; then
       echo "Instalando o agendador (cron)..."
@@ -113,6 +157,6 @@ case "${1:-ajuda}" in
     echo "   Acompanhe em: $PWD/autodeploy.log"
     ;;
   ajuda|*)
-    sed -n '2,14p' "$0"
+    sed -n '2,16p' "$0"
     ;;
 esac

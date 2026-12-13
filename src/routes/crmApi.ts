@@ -672,6 +672,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!oab || oab.length < 2 || oab.length > 8)
       return reply.code(400).send({ error: 'número de OAB inválido' });
     if (!/^[A-Z]{2}$/.test(uf)) return reply.code(400).send({ error: 'escolha a UF da OAB' });
+    // OAB mudou? Limpa as comunicações da anterior — senão os diários misturam.
+    const { data: antes } = await db
+      .from('tenants')
+      .select('oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (antes && (antes.oab_numero !== oab || antes.oab_uf !== uf)) {
+      await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+    }
     const { error } = await db
       .from('tenants')
       .update({ oab_numero: oab, oab_uf: uf })
@@ -685,6 +694,18 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('id', u.tenant_id)
       .maybeSingle();
     if (t) sincronizarIntimacoes(t).catch(() => {});
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/intimacoes/config', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+    const { error } = await db
+      .from('tenants')
+      .update({ oab_numero: null, oab_uf: null })
+      .eq('id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
   });
 

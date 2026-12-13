@@ -3508,8 +3508,9 @@ function desenhaIntimacoes(){
   }
   h+='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'+
     '<h3 style="margin:0">'+ic('scale')+' Intimações <small>· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>'+(INTIM.naoLidas?' <span class="chip" style="background:var(--erro);color:#fff;border:none">'+INTIM.naoLidas+' nova(s)</span>':'')+'</h3>'+
-    '<div style="display:flex;gap:8px"><button class="btn ghost sm" onclick="syncIntim(this)">'+ic('rfs',12)+' Verificar agora</button>'+
-    '<button class="btn ghost sm" onclick="editarOabIntim()">Trocar OAB</button></div></div>';
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" onclick="syncIntim(this)">'+ic('rfs',12)+' Verificar agora</button>'+
+    '<button class="btn ghost sm" onclick="editarOabIntim()">Trocar OAB</button>'+
+    '<button class="btn ghost sm" style="color:var(--erro)" onclick="desativarIntim(this)">Desativar</button></div></div>';
   if(!INTIM.lista.length){
     h+='<div class="mini" style="margin-top:8px">Nenhuma comunicação encontrada nos últimos 30 dias. O radar verifica 2x por dia, sozinho.</div>';
   }else{
@@ -3537,13 +3538,19 @@ function salvarOabIntim(){
   api('/api/crm/intimacoes/config',{method:'POST',body:JSON.stringify({oab:num,uf:uf})})
     .then(function(){
       toast('Radar de intimações ativado — buscando as publicações dos últimos 30 dias…');
-      setTimeout(carregarIntimacoes,4000);
-      setTimeout(carregarIntimacoes,15000);
+      [4000,10000,20000,35000,60000].forEach(function(ms){setTimeout(carregarIntimacoes,ms)});
       carregarIntimacoes();
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
 }
 function editarOabIntim(){INTIM.config=null;desenhaIntimacoes()}
+function desativarIntim(bt){
+  if(!confirm('Desativar o radar de intimações? As comunicações carregadas serão apagadas do CRM (continuam no Diário oficial).'))return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/intimacoes/config',{method:'DELETE'})
+    .then(function(){toast('Radar de intimações desativado');INTIM.config=null;INTIM.lista=[];INTIM.naoLidas=0;desenhaIntimacoes()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
 function syncIntim(bt){
   if(bt){bt.disabled=true}
   api('/api/crm/intimacoes/sync',{method:'POST'})

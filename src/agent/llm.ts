@@ -51,11 +51,12 @@ const MAX_VOLTAS = 4;
 let _anthropic: Anthropic | null = null;
 let _gemini: GoogleGenAI | null = null;
 function anthropic(): Anthropic {
-  if (!_anthropic) _anthropic = new Anthropic({ apiKey: config.anthropic.apiKey });
+  if (!_anthropic) _anthropic = new Anthropic({ apiKey: config.anthropic.apiKey, timeout: 45_000, maxRetries: 1 });
   return _anthropic;
 }
 function gemini(): GoogleGenAI {
-  if (!_gemini) _gemini = new GoogleGenAI({ apiKey: config.gemini.apiKey });
+  if (!_gemini) // Teto de 30s: se o Gemini travar, o lead não fica esperando — cai no reserva.
+    _gemini = new GoogleGenAI({ apiKey: config.gemini.apiKey, httpOptions: { timeout: 30_000 } });
   return _gemini;
 }
 

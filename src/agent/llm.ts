@@ -83,7 +83,9 @@ export async function gerar(chamada: ChamadaIA): Promise<RespostaIA> {
 }
 
 function rodar(p: Provedor, c: ChamadaIA): Promise<RespostaIA> {
-  return p === 'gemini' ? rodarGemini(c) : rodarAnthropic(c);
+  if (p === 'anthropic') return rodarAnthropic(c);
+  // Modo JSON: mensagem + ficha numa chamada só (metade do custo).
+  return c.usarFerramenta && config.gemini.modo === 'json' ? rodarGeminiJson(c) : rodarGemini(c);
 }
 
 // ---------------------------------------------------------------- Gemini
@@ -200,6 +202,69 @@ async function rodarGemini(c: ChamadaIA): Promise<RespostaIA> {
   }
 
   return { texto: textos.join('\n\n').trim(), fichas, provedor: 'gemini', modelo, chamadas, uso };
+}
+
+// ------------------------------------------------- Gemini — uma chamada só
+// Em vez da ferramenta registrar_lead (que o Gemini costuma chamar SEM texto,
+// obrigando uma 2ª chamada), pedimos um JSON fixo: { mensagem, ficha }.
+
+const FORMATO_JSON = `
+
+# Formato da sua resposta (OBRIGATÓRIO)
+Responda SEMPRE com um JSON com dois campos:
+- "mensagem": o texto que vai para o cliente no WhatsApp (seguindo todas as regras acima).
+- "ficha": os dados da triagem que você sabe ATÉ AGORA (preencha só o que souber; omita o resto).
+REGRA DO ENCAMINHAMENTO: se na "mensagem" você disser que vai avisar, passar ou encaminhar o caso para o(a) advogado(a), "pronto_para_encaminhar" DEVE ser true nessa mesma resposta. Em risco iminente (ameaça, violência, emergência), marque true imediatamente.`;
+
+const ESQUEMA_RESPOSTA = {
+  type: 'object',
+  properties: {
+    mensagem: { type: 'string' },
+    ficha: registrarLeadTool.input_schema,
+  },
+  required: ['mensagem'],
+};
+
+async function rodarGeminiJson(c: ChamadaIA): Promise<RespostaIA> {
+  const modelo = config.gemini.model;
+  const system = c.system.replaceAll('registrar_lead', 'ficha') + FORMATO_JSON;
+  const response = await gemini().models.generateContent({
+    model: modelo,
+    contents: paraGemini(c.historico),
+    config: {
+      systemInstruction: system,
+      maxOutputTokens: c.maxTokens,
+      safetySettings: SEGURANCA,
+      thinkingConfig: { thinkingLevel: NIVEL_RACIOCINIO[config.gemini.thinking] ?? ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseJsonSchema: ESQUEMA_RESPOSTA,
+    },
+  });
+  const u = response.usageMetadata;
+  const uso = {
+    entrada: u?.promptTokenCount ?? 0,
+    cache: u?.cachedContentTokenCount ?? 0,
+    saida: u?.candidatesTokenCount ?? 0,
+    raciocinio: u?.thoughtsTokenCount ?? 0,
+  };
+  const candidato = response.candidates?.[0];
+  const bruto = (candidato?.content?.parts ?? [])
+    .filter((p) => !p.thought && p.text)
+    .map((p) => p.text)
+    .join('');
+  if (!bruto.trim()) {
+    const motivo = candidato?.finishReason ?? response.promptFeedback?.blockReason ?? 'desconhecido';
+    throw new Error(`Gemini sem conteúdo (motivo: ${motivo})`);
+  }
+  let obj: { mensagem?: unknown; ficha?: unknown };
+  try {
+    obj = JSON.parse(bruto);
+  } catch {
+    throw new Error(`Gemini devolveu JSON inválido: ${bruto.slice(0, 200)}`);
+  }
+  const texto = typeof obj.mensagem === 'string' ? obj.mensagem.trim() : '';
+  const ficha = obj.ficha && typeof obj.ficha === 'object' ? (obj.ficha as RegistrarLeadInput) : null;
+  return { texto, fichas: ficha ? [ficha] : [], provedor: 'gemini', modelo, chamadas: 1, uso };
 }
 
 // ---------------------------------------------------------------- Claude

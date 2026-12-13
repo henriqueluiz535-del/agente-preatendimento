@@ -29,7 +29,7 @@ import {
   registerFollowupSent,
   setConversationStatus,
 } from '../db/repositories.js';
-import { sendText } from '../evolution/client.js';
+import { sendText, connectionState } from '../evolution/client.js';
 import { buildSystemPrompt } from '../agent/systemPrompt.js';
 import { gerar } from '../agent/llm.js';
 import type { Tenant } from '../db/types.js';
@@ -58,20 +58,43 @@ function dentroDoHorario(): boolean {
   return horaLocal >= HORA_INICIO && horaLocal < HORA_FIM;
 }
 
+// Proteção de custo: se o envio falhar (ex.: WhatsApp do escritório
+// desconectado), NÃO tentamos de novo a cada 5 min — cada tentativa gera uma
+// mensagem nova com a IA e é cobrada. Espera 3h por conversa.
+const ESPERA_APOS_FALHA_MS = 3 * 60 * 60 * 1000;
+const falhouAte = new Map<string, number>();
+
+async function instanciaConectada(instance: string, cache: Map<string, boolean>): Promise<boolean> {
+  if (cache.has(instance)) return cache.get(instance)!;
+  let ok = false;
+  try {
+    const st = await connectionState(instance);
+    ok = (st?.instance?.state ?? st?.state) === 'open';
+  } catch {
+    ok = false;
+  }
+  if (!ok) logger.warn({ instance }, 'WhatsApp do escritório desconectado — follow-ups desta instância suspensos');
+  cache.set(instance, ok);
+  return ok;
+}
+
 async function tick(): Promise<void> {
   if (!dentroDoHorario()) return;
 
   const candidatas = await listFollowupCandidates(OFFSETS_MIN.length);
+  const conectadas = new Map<string, boolean>();
   for (const conversa of candidatas) {
+    if ((falhouAte.get(conversa.id) ?? 0) > Date.now()) continue;
     try {
-      await processar(conversa);
+      await processar(conversa, conectadas);
     } catch (err) {
-      logger.error({ err, conversa: conversa.id }, 'Falha ao processar follow-up');
+      falhouAte.set(conversa.id, Date.now() + ESPERA_APOS_FALHA_MS);
+      logger.error({ err, conversa: conversa.id }, 'Falha ao processar follow-up (nova tentativa em 3h)');
     }
   }
 }
 
-async function processar(conversa: any): Promise<void> {
+async function processar(conversa: any, conectadas: Map<string, boolean>): Promise<void> {
   const n = conversa.followups_enviados as number; // próximos = n+1
   const base = new Date(conversa.ultimo_contato_lead ?? conversa.created_at).getTime();
   const devidoEm = base + OFFSETS_MIN[n] * 60_000;
@@ -89,6 +112,8 @@ async function processar(conversa: any): Promise<void> {
 
   const tenant = await getTenantById(conversa.tenant_id);
   if (!tenant) return;
+  // Só gasta IA se o WhatsApp do escritório estiver conectado.
+  if (!(await instanciaConectada(tenant.evolution_instance, conectadas))) return;
 
   const ehUltimo = n + 1 >= OFFSETS_MIN.length;
   const texto = await gerarMensagem(tenant, conversa.id, n + 1, OFFSETS_MIN.length, ehUltimo);

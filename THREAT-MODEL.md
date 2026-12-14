@@ -77,8 +77,13 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
 - input: JSON arbitrário; eventos de mensagem (texto, mídia base64, citações), de status e de
   presença; o nome da instância na URL.
 - invariants:
-  - I1 Instância desconhecida não cria nem toca nada: o tenant vem só de
-    `getTenantByInstance`. Enforced: `src/routes/webhook.ts` `getTenantByInstance`.
+  - I1 Instância desconhecida não cria nem toca nada — inclusive no ramo
+    `messages.update` (ticks), que também resolve o tenant antes de agir e só
+    altera mensagens de conversas daquele tenant. Enforced: `src/routes/webhook.ts`
+    `getTenantByInstance`, `src/db/repositories.ts` `marcarEntregaPorWaId`.
+  - I1b O webhook só é aceito com `?k=` igual ao HMAC da instância; token errado é
+    descartado; token ausente é descartado quando `WEBHOOK_EXIGIR_TOKEN=true`.
+    Enforced: `src/evolution/client.ts` `tokenWebhookValido`.
   - I2 Conteúdo do payload vira dado (mensagem, transcrição, anexo em
     `tenant_id/anexos/…`), nunca caminho, query ou comando. Enforced: `src/routes/webhook.ts`,
     `src/db/storage.ts` `uploadAnexo`.
@@ -96,8 +101,13 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
   - I4 Senha com scrypt + salt e comparação em tempo constante; token de sessão de 24 bytes
     aleatórios com expiração de 30 dias, verificado no banco. Enforced: `src/crm/auth.ts`
     `hashSenha`/`verificarSenha`/`login`.
-  - I5 Download de anexo exige prefixo `tenant_id/` no caminho e rejeita `..`.
-    Enforced: `src/routes/crmApi.ts` rota `GET /api/crm/anexo`.
+  - I5 Download de anexo exige prefixo `tenant_id/`, rejeita `..` e `%`, e todo caminho
+    que vira URL do Storage passa por validação e codificação por segmento (a chave
+    service-role nunca sai do bucket). Enforced: `src/routes/crmApi.ts` rota
+    `GET /api/crm/anexo`, `src/db/storage.ts` `urlObjeto`.
+  - I5b Um e-mail de login pertence a um único tenant: criar/redefinir acesso nunca
+    reescreve o tenant de uma conta existente, e trocar a senha encerra as sessões.
+    Enforced: `src/crm/auth.ts` `criarUsuarioCrm`, `encerrarSessoesDoUsuario`.
   - I6 Convite e link mágico são assinados com HMAC-SHA256 (chave = `ADMIN_API_KEY`), com
     validade e comparação em tempo constante. Enforced: `src/crm/convite.ts`
     `validarConvite`/`assinar`.
@@ -110,7 +120,10 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
 - input: tudo que a API devolve é interpolado no DOM pelo cliente via `innerHTML`.
 - invariants:
   - I7 Texto não confiável (mensagens, nomes, citações, teor de intimação, comentários) passa
-    por `esc()` antes de entrar em HTML. Enforced: `src/routes/crmApp.ts` `esc`.
+    por `esc()` antes de entrar em HTML. `esc()` não protege valores dentro de string JS
+    num `onclick` (o navegador decodifica a entidade antes de rodar): ali só entram
+    valores de formato restrito (ids, caminhos `[A-Za-z0-9._/-]`). Enforced:
+    `src/routes/crmApp.ts` `esc`, `renderMsg`.
   - I8 O HTML servido não contém segredo nenhum: as chaves vivem só em `process.env` do
     servidor. Enforced: `src/config.ts` (único leitor do ambiente).
 - sinks: DOM do navegador do advogado; `localStorage` com o token de sessão.
@@ -125,11 +138,16 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
 
 ### S5 Rotas administrativas
 - paths: `src/routes/admin.ts`
-- reached by: P6; P2 só recebe 401
-- input: header `x-admin-key`; criação de tenant, convites, webhooks da Evolution, reativação.
+- reached by: P6 (chave); P5 (token de equipe, papel `operador`, com lista de ações bloqueadas); P2 só recebe 401
+- input: header `x-admin-key` ou `x-admin-token`; criação de tenant, convites, webhooks da Evolution, reativação.
 - invariants:
-  - I10 Toda rota `/admin/*` compara a chave antes de agir; `GET /admin/auditoria` aceita
-    também a chave só-leitura. Enforced: `src/routes/admin.ts`.
+  - I10 A autorização do `/admin/*` decide pela rota que o roteador casou
+    (`req.routeOptions.url`), nunca pelo texto cru de `req.url` — o roteador decodifica
+    `%XX` no caminho e ignora a query string. Chaves comparadas em tempo constante;
+    `GET /admin/auditoria` aceita também a chave só-leitura. Enforced:
+    `src/routes/admin.ts` preHandler, `segredoIgual`.
+  - I10b Nome de instância só aceita `[A-Za-z0-9_-]{1,64}` (vira caminho na Evolution
+    API). Enforced: `src/routes/admin.ts` `INSTANCIA_OK`.
 - sinks: criação/remoção de tenants, geração de convites (que viram acesso a S2), configuração
   de webhook na Evolution.
 
@@ -177,5 +195,6 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
   migrações é defesa em profundidade, não o controle primário. Enforced: `src/routes/crmApi.ts`,
   `supabase/migrations/2026-12-12-blindagem.sql`.
 
-<!-- Rascunho gerado por agente em 2026-12-13; vale como declaração do dono só depois de lido e
+<!-- Atualizado em 2026-12-14 com as correções da auditoria de segurança.
+     Rascunho gerado por agente em 2026-12-13; vale como declaração do dono só depois de lido e
      corrigido por ele. Entradas marcadas (assumed) derivam dos ativos, não de decisão declarada. -->

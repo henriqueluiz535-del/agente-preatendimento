@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { usuarioPorToken, hashSenha, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
-import { PAPEIS, ACESSOS_FIN, ehAdmin, acessoFinanceiro, ehSuporteHenriquecer } from '../crm/permissoes.js';
+import { PAPEIS, ACESSOS_FIN, AREAS, PADRAO_PAPEL, ehAdmin, acessoFinanceiro, acessosDe, limparPermissoes, ehSuporteHenriquecer } from '../crm/permissoes.js';
 import { enviarPushTenant } from '../core/push.js';
 
 async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuario | null> {
@@ -39,7 +39,7 @@ const limpa = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u00
 const soDig = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 const LIMITE_PADRAO = 20;
 
-const COLS = 'id, nome, email, telefone, papel, acesso_financeiro, ativo, foto, created_at';
+const COLS = 'id, nome, email, telefone, papel, acesso_financeiro, permissoes, ativo, foto, created_at';
 
 /** Membros do escritório (sem a conta interna de suporte da HENRIQUECER). */
 async function membros(tenantId: string): Promise<{ lista: any[]; pendente: boolean }> {
@@ -66,7 +66,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/eu', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    return reply.send({ id: u.id, nome: u.nome, email: u.email, papel: u.papel ?? 'admin', admin: ehAdmin(u), financeiro: acessoFinanceiro(u) });
+    return reply.send({ id: u.id, nome: u.nome, email: u.email, papel: u.papel ?? 'admin', admin: ehAdmin(u), financeiro: acessoFinanceiro(u), acessos: acessosDe(u), areas: AREAS, padroes: PADRAO_PAPEL });
   });
 
   app.get('/api/crm/equipe', async (req, reply) => {
@@ -77,7 +77,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     const ativos = lista.filter((m) => m.ativo !== false).length;
     // quem não é admin vê só nome e papel (pra escolher responsável, mencionar…)
     const visivel = ehAdmin(u)
-      ? lista.map((m) => ({ ...m, voce: m.id === u.id, financeiro: acessoFinanceiro(m as CrmUsuario) }))
+      ? lista.map((m) => ({ ...m, voce: m.id === u.id, financeiro: acessoFinanceiro(m as CrmUsuario), acessos: acessosDe(m as CrmUsuario) }))
       : lista.filter((m) => m.ativo !== false).map((m) => ({ id: m.id, nome: m.nome, papel: m.papel ?? 'admin', foto: m.foto ?? null, voce: m.id === u.id }));
     return reply.send({ membros: visivel, limite, ativos, admin: ehAdmin(u), pendenteMigracao: pendente });
   });
@@ -107,7 +107,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(409).send({ error: existe.tenant_id === u.tenant_id ? 'essa pessoa já está na equipe' : 'este e-mail já tem acesso em outro escritório' });
     const { data, error } = await db
       .from('crm_usuarios')
-      .insert({ tenant_id: u.tenant_id, email, senha_hash: hashSenha(senha), nome, telefone, papel, acesso_financeiro: fin, ativo: true })
+      .insert({ tenant_id: u.tenant_id, email, senha_hash: hashSenha(senha), nome, telefone, papel, acesso_financeiro: fin, permissoes: limparPermissoes(b.permissoes), ativo: true })
       .select('id')
       .single();
     if (error) {
@@ -146,6 +146,10 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
       if (ehVoce) return reply.code(400).send({ error: 'ninguém muda o próprio acesso' });
       patch.acesso_financeiro = b.acesso_financeiro;
     }
+    if (b.permissoes !== undefined) {
+      if (ehVoce) return reply.code(400).send({ error: 'ninguém muda o próprio acesso' });
+      patch.permissoes = limparPermissoes(b.permissoes);
+    }
     if (b.ativo !== undefined) {
       if (ehVoce) return reply.code(400).send({ error: 'você não pode desativar o próprio acesso' });
       patch.ativo = b.ativo === true;
@@ -171,7 +175,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     const { error } = await db.from('crm_usuarios').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     // desativou, mudou papel/acesso ou trocou senha: derruba as sessões abertas dele
-    if (patch.ativo === false || trocouSenha || patch.papel !== undefined || patch.acesso_financeiro !== undefined) {
+    if (patch.ativo === false || trocouSenha || patch.papel !== undefined || patch.acesso_financeiro !== undefined || patch.permissoes !== undefined) {
       if (!ehVoce) await encerrarSessoesDoUsuario(id);
     }
     logger.info({ tenant: u.tenant_id, por: u.email, alvo: id, campos: Object.keys(patch).filter((k) => k !== 'senha_hash') }, 'Equipe alterada');

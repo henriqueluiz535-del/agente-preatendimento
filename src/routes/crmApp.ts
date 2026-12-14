@@ -369,6 +369,16 @@ body.finro #vw-financeiro > .row .btn,body.finro #finConteudo td .btn,body.finro
 .kpis7{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}
 .kpi .kvar{min-height:14px;line-height:14px}.kpi .kvar .finvar{margin:0;font-size:10.5px}
 .kpi .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eqdots{display:inline-flex;gap:4px}.eqdots i{width:9px;height:9px;border-radius:50%;display:inline-block;border:1.5px solid var(--linha2)}
+.eqdots i.edita{background:var(--dourado);border-color:var(--dourado)}.eqdots i.ve{border-color:var(--dourado)}.eqdots i.nao{opacity:.45}
+.eqacc{border:1px solid var(--linha);border-radius:12px;padding:4px 10px;margin-top:6px}
+.eqrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--linha);font-size:13px}
+.eqrow:last-child{border-bottom:none}
+.eqseg{display:inline-flex;background:var(--sup1);border:1px solid var(--linha);border-radius:9px;padding:2px;flex-shrink:0}
+.eqseg button{background:none;border:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;padding:5px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.eqseg button.on{color:#1a1408;background:var(--dourado)}.eqseg button.on.nao{background:var(--sup3);color:var(--erro)}.eqseg button.on.ve{background:rgba(232,184,75,.25);color:var(--dourado)}
+.eqseg button:disabled{cursor:default;opacity:.7}
+@media(max-width:520px){.eqrow{flex-direction:column;align-items:flex-start}}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -797,7 +807,8 @@ var NOVIDADES=[
   'Financeiro 2.0: despesas e outras receitas com categoria, fornecedor, forma de pagamento, parcelamento e conta fixa que se lança sozinha todo mês',
   'Gráfico entrou × saiu por mês, resultado mensal (melhor e pior mês) com exportação pra planilha, fluxo de caixa das próximas semanas e painel de inadimplência com botão Cobrar',
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
-  'Nova aba Equipe (pro administrador): convide pessoas com papel de escritório — sócio, advogado, estagiário, comercial, financeiro ou secretária — e escolha quem não vê, só vê ou vê e edita o Financeiro',
+  'Nova aba Equipe (pro administrador): convide pessoas com papel de escritório — sócio, advogado, estagiário, comercial, financeiro ou secretária',
+  'Acesso por área: pra cada pessoa você escolhe, em Funil, Conversas, Casos, Intimações, Agenda, Demandas e Financeiro, se ela não vê, só vê ou vê e edita — o papel já traz um padrão e você ajusta o que quiser',
   'Na equipe: lápis edita, sino manda um aviso direto pro celular da pessoa e os três pontinhos desativam (o histórico fica) ou excluem. O plano comporta até 20 pessoas ativas',
   'Dados do escritório (CPF ou CNPJ, endereço e contato) num lugar só — base pros contratos e cobranças',
   'Menu organizado em Comercial, Escritório, Gestão e Ajuda — e o botão "Recolher barra" deixa só os ícones, pra sobrar mais tela',
@@ -3239,7 +3250,9 @@ function carregarFinanceiro(){
    .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
 }
 // =============== EQUIPE (papéis e permissões) + DADOS DO ESCRITÓRIO ===============
-var EU={admin:true,financeiro:'edita',papel:'admin'};
+var EU={admin:true,financeiro:'edita',papel:'admin',acessos:null,padroes:null};
+var AREAS_INFO=[['comercial','Funil e leads',['funil','leads']],['conversas','Conversas (WhatsApp)',['conversas']],['casos','Casos e processos',['casos']],['intimacoes','Intimações',['intimacoes']],['agenda','Agenda',['agenda']],['demandas','Demandas',['demandas']],['financeiro','Financeiro',['financeiro']]];
+var NIVEL_INFO={nao:'Não vê',ve:'Só vê',edita:'Vê e edita'};
 var EQ={membros:[],limite:20,ativos:0,pend:false,esc:null};
 var PAPEL_INFO={
   admin:['Sócio / Administrador','Vê e faz tudo, inclusive a equipe e o Financeiro'],
@@ -3254,6 +3267,8 @@ function carregarEu(){
   return api('/api/crm/eu').then(function(d){EU=d||EU;aplicarPermissoes()}).catch(function(){});
 }
 function aplicarPermissoes(){
+  var A=EU.acessos||{};
+  AREAS_INFO.forEach(function(a){a[2].forEach(function(v){var b=document.querySelector('aside .mi[data-v="'+v+'"]');if(b&&A[a[0]])b.classList.toggle('hidden',A[a[0]]==='nao'||(v==='intimacoes'&&MODS.intimacoes===false))})});
   var bf=document.querySelector('aside .mi[data-v="financeiro"]');if(bf)bf.classList.toggle('hidden',EU.financeiro==='nao');
   var be=document.querySelector('aside .mi[data-v="equipe"]');if(be)be.classList.toggle('hidden',!EU.admin);
   document.body.classList.toggle('finro',EU.financeiro==='ve');
@@ -3275,12 +3290,12 @@ function desenhaEquipe(){
   if(EQ.pend)h+='<div class="card mini" style="margin-bottom:12px">Peça pra HENRIQUECER ativar a Equipe (migração no banco). Por enquanto todos têm acesso completo, como sempre.</div>';
   h+='<div class="card eqvagas"><div class="mini">Vagas do plano</div><b>'+EQ.ativos+' de '+EQ.limite+'</b><div class="ipbar"><i style="width:'+pc+'%"></i></div>'+
     '<div class="mini">Quem foi desativado não ocupa vaga e o histórico fica guardado.</div></div>';
-  h+='<div class="card" style="padding:0;overflow:auto"><table class="eqtab"><thead><tr><th>Pessoa</th><th>Papel</th><th>Financeiro</th><th>Status</th><th></th></tr></thead><tbody>';
+  h+='<div class="card" style="padding:0;overflow:auto"><table class="eqtab"><thead><tr><th>Pessoa</th><th>Papel</th><th>Acessos</th><th>Status</th><th></th></tr></thead><tbody>';
   EQ.membros.forEach(function(m,k){
     var pi=PAPEL_INFO[m.papel||'admin']||[m.papel,''];
     var on=m.ativo!==false;
     h+='<tr style="cursor:default'+(on?'':';opacity:.55')+'"><td><div class="eqp"><span class="eqava">'+esc(iniciais(m.nome||m.email))+'</span><span><b>'+esc(m.nome||'(sem nome)')+(m.voce?' <span class="chip ipc">você</span>':'')+'</b><small>'+esc(m.email||'')+'</small></span></div></td>'+
-      '<td>'+esc(pi[0])+'</td><td>'+(m.financeiro?'<span class="chip ipc">'+esc(FIN_INFO[m.financeiro]||m.financeiro)+'</span>':'—')+'</td>'+
+      '<td>'+esc(pi[0])+'</td><td>'+pontosAcesso(m.acessos)+'</td>'+
       '<td>'+(on?'<span class="stp pago">Ativo</span>':'<span class="stp">Desativado</span>')+'</td>'+
       '<td style="white-space:nowrap;text-align:right">'+(EU.admin&&!EQ.pend?
         '<button class="bico" title="Editar" onclick="drawerMembro('+k+')">'+ic('pen',15)+'</button>'+
@@ -3303,6 +3318,10 @@ function desenhaEquipe(){
     (pode&&!(EQ.esc&&EQ.esc.pendenteMigracao)?'<div class="erroMsg" id="es_err"></div><button class="btn" style="margin-top:6px" id="es_bt" onclick="salvarEscritorio()">Salvar dados</button>':'')+
     '</div>';
   el.innerHTML=h;
+}
+function pontosAcesso(A){
+  if(!A)return '—';
+  return '<span class="eqdots">'+AREAS_INFO.map(function(a){var n=A[a[0]]||'nao';return '<i class="'+n+'" title="'+esc(a[1]+': '+NIVEL_INFO[n])+'"></i>'}).join('')+'</span>';
 }
 function fmtDoc(d){d=String(d||'');if(d.length===11)return d.replace(/(\\d{3})(\\d{3})(\\d{3})(\\d{2})/,'$1.$2.$3-$4');if(d.length===14)return d.replace(/(\\d{2})(\\d{3})(\\d{3})(\\d{4})(\\d{2})/,'$1.$2.$3/$4-$5');return d}
 function salvarEscritorio(){
@@ -3333,22 +3352,36 @@ function drawerMembro(k){
     '<label>'+(m?'Nova senha (deixe vazio pra manter)':'Senha inicial *')+'</label><input id="mb_senha" type="text" autocomplete="new-password" placeholder="mínimo 8 caracteres"/>'+
     '<label>Papel no escritório</label><select id="mb_papel" onchange="descPapel()"'+(m&&m.voce?' disabled':'')+'>'+Object.keys(PAPEL_INFO).map(function(p){return '<option value="'+p+'"'+(p===papel?' selected':'')+'>'+PAPEL_INFO[p][0]+'</option>'}).join('')+'</select>'+
     '<div class="mini" id="mb_pdesc" style="margin-top:5px"></div>'+
-    '<label>Acesso ao Financeiro</label><select id="mb_fin"'+(m&&m.voce?' disabled':'')+'>'+Object.keys(FIN_INFO).map(function(f){return '<option value="'+f+'"'+(f===fin?' selected':'')+'>'+FIN_INFO[f]+'</option>'}).join('')+'</select>'+
-    '<div class="mini" style="margin-top:5px">"Padrão do papel" segue a regra acima. O administrador sempre vê e edita. Ninguém muda o próprio acesso.</div>'+
+    '<label style="margin-top:14px">O que essa pessoa vê e edita</label><div id="mb_acc" class="eqacc"></div>'+
+    '<div class="mini" style="margin-top:6px">Ao trocar o papel, o quadro volta pro padrão dele — depois ajuste o que quiser. O administrador sempre vê e edita tudo. Ninguém muda o próprio acesso.</div>'+
     '<div class="erroMsg" id="mb_err"></div></div>'+
     '<div class="drfoot"><button class="btn ghost" onclick="fecharDrawer()">Cancelar</button><button class="btn" id="mb_bt" onclick="salvarMembro('+(m?k:'null')+')">'+(m?'Salvar':'Criar acesso')+'</button></div>';
   abrirDrawer(h);
   if(m){document.getElementById('mb_nome').value=m.nome||'';document.getElementById('mb_tel').value=m.telefone||'';document.getElementById('mb_mail').value=m.email||''}
-  descPapel();
+  MB_ACC=Object.assign({},(m&&m.acessos)||padraoPapel(papel));MB_TRAVA=!!(m&&m.voce)||papel==='admin';
+  descPapel(true);
 }
-function descPapel(){var p=(document.getElementById('mb_papel')||{}).value;var d=document.getElementById('mb_pdesc');if(d&&PAPEL_INFO[p])d.textContent=PAPEL_INFO[p][1]}
+var MB_ACC={},MB_TRAVA=false;
+function padraoPapel(p){var P=(EU.padroes&&EU.padroes[p])||null;if(P)return Object.assign({},P);var o={};AREAS_INFO.forEach(function(a){o[a[0]]=p==='admin'?'edita':'ve'});return o}
+function descPapel(inicial){
+  var p=(document.getElementById('mb_papel')||{}).value;var d=document.getElementById('mb_pdesc');if(d&&PAPEL_INFO[p])d.textContent=PAPEL_INFO[p][1];
+  if(!inicial){MB_ACC=padraoPapel(p);MB_TRAVA=p==='admin'}
+  desenhaAcc();
+}
+function desenhaAcc(){
+  var el=document.getElementById('mb_acc');if(!el)return;
+  el.innerHTML=AREAS_INFO.map(function(a){var n=MB_ACC[a[0]]||'nao';
+    return '<div class="eqrow"><span>'+a[1]+'</span><span class="eqseg">'+['nao','ve','edita'].map(function(v){
+      return '<button type="button" class="'+(n===v?'on '+v:'')+'"'+(MB_TRAVA?' disabled':'')+' onclick="MB_ACC[\\''+a[0]+'\\']=\\''+v+'\\';desenhaAcc()">'+NIVEL_INFO[v]+'</button>'}).join('')+'</span></div>'}).join('')+
+    (MB_TRAVA?'<div class="mini" style="margin-top:6px">'+((document.getElementById('mb_papel')||{}).value==='admin'?'Administrador vê e edita tudo.':'Ninguém muda o próprio acesso.')+'</div>':'');
+}
 function salvarMembro(k){
   var m=k==null?null:EQ.membros[k];
   var g=function(i){var e=document.getElementById(i);return e?e.value:''};
   var er=document.getElementById('mb_err');var bt=document.getElementById('mb_bt');
   var body={nome:g('mb_nome').trim(),telefone:g('mb_tel')};
   if(!body.nome){er.textContent='Informe o nome.';return}
-  if(!m||!m.voce){body.papel=g('mb_papel');body.acesso_financeiro=g('mb_fin')}
+  if(!m||!m.voce){body.papel=g('mb_papel');body.permissoes=MB_ACC}
   var senha=g('mb_senha');
   if(!m){body.email=g('mb_mail').trim();if(!body.email){er.textContent='Informe o e-mail.';return}if(senha.length<8){er.textContent='A senha precisa ter pelo menos 8 caracteres.';return}body.senha=senha}
   else if(senha){if(senha.length<8){er.textContent='A senha precisa ter pelo menos 8 caracteres.';return}body.senha=senha}
@@ -4692,7 +4725,7 @@ function carregarModulos(){
 }
 function aplicarModulos(){
   var b=document.querySelector('aside .mi[data-v="intimacoes"]');
-  if(b)b.classList.toggle('hidden',MODS.intimacoes===false);
+  if(b)b.classList.toggle('hidden',MODS.intimacoes===false||!!(EU.acessos&&EU.acessos.intimacoes==='nao'));
   var box=document.getElementById('intimBox');
   if(box)box.classList.toggle('hidden',MODS.intimacoes===false);
 }

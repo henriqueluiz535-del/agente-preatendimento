@@ -8,6 +8,8 @@ alter table crm_usuarios add column if not exists papel text not null default 'a
 alter table crm_usuarios add column if not exists acesso_financeiro text not null default 'padrao';
 alter table crm_usuarios add column if not exists ativo boolean not null default true;
 alter table crm_usuarios add column if not exists telefone text;
+-- acesso por área: {"casos":"ve","financeiro":"nao",…}; o que faltar segue o papel
+alter table crm_usuarios add column if not exists permissoes jsonb not null default '{}'::jsonb;
 
 do $$ begin
   alter table crm_usuarios add constraint crm_usuarios_papel_ck

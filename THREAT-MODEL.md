@@ -111,9 +111,10 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
   - I6 Convite e link mágico são assinados com HMAC-SHA256 (chave = `ADMIN_API_KEY`), com
     validade e comparação em tempo constante. Enforced: `src/crm/convite.ts`
     `validarConvite`/`assinar`.
-  - I6b Papéis dentro do escritório: Financeiro (honorários, parcelas, contratos, lançamentos,
-    relatórios) só para quem o admin liberou ("não vê / só vê / vê e edita"), conferido no
-    servidor em cada rota e mascarado nos resumos (casos, resumo do dia, painel). Gestão da
+  - I6b Papéis e acesso por área dentro do escritório (Funil, Conversas, Casos, Intimações,
+    Agenda, Demandas, Financeiro: "não vê / só vê / vê e edita"), conferido no servidor em
+    toda rota pelo `auth()` central (padrão da rota → área; GET = ler). Financeiro também
+    é mascarado nos resumos (casos, resumo do dia, painel). Gestão da
     equipe só pelo admin; ninguém muda o próprio papel/acesso nem se desativa; o tenant nunca
     fica sem admin ativo; membro desativado perde a sessão na hora. Conta sem papel = admin
     (compatível com contas antigas). Enforced: `src/crm/permissoes.ts`,

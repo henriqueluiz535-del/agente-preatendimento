@@ -7,7 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { podeVerFinanceiro, podeEditarFinanceiro, ehAdmin } from '../crm/permissoes.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
@@ -34,6 +34,17 @@ async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuari
   const usuario = await usuarioPorToken(token);
   if (!usuario) {
     reply.code(401).send({ error: 'não autorizado' });
+    return null;
+  }
+  // Permissão por área (Funil, Conversas, Casos, Intimações, Agenda, Demandas, Financeiro)
+  const rota = req.routeOptions?.url ?? '';
+  const perm = podeNaRota(usuario, rota, req.method);
+  if (!perm.ok) {
+    reply.code(403).send({
+      error: perm.area === 'admin' ? 'só o administrador do escritório muda isso' : req.method === 'GET' ? 'seu acesso não inclui esta área' : 'seu acesso a esta área é só de consulta',
+      semAcesso: true,
+      area: perm.area,
+    });
     return null;
   }
   return usuario;

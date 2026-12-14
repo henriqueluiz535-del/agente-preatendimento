@@ -35,6 +35,8 @@ export interface CrmUsuario {
   papel?: string | null;
   /** Acesso ao Financeiro: padrao (segue o papel) | nao | ve | edita. */
   acesso_financeiro?: string | null;
+  /** Ajustes por área ({casos:'ve', financeiro:'nao'…}); o que faltar segue o papel. */
+  permissoes?: Record<string, string> | null;
 }
 
 export async function criarUsuarioCrm(
@@ -103,7 +105,7 @@ export async function login(email: string, senha: string): Promise<{ token: stri
 
   return {
     token,
-    usuario: { id: data.id, tenant_id: data.tenant_id, email: data.email, nome: data.nome, papel: data.papel ?? null, acesso_financeiro: data.acesso_financeiro ?? null },
+    usuario: { id: data.id, tenant_id: data.tenant_id, email: data.email, nome: data.nome, papel: data.papel ?? null, acesso_financeiro: data.acesso_financeiro ?? null, permissoes: data.permissoes ?? null },
   };
 }
 
@@ -133,7 +135,7 @@ export async function usuarioPorToken(token: string): Promise<CrmUsuario | null>
   // Com papel/ativo (equipe); se a migração da equipe ainda não rodou, cai nas reservas abaixo.
   let { data, error } = await db
     .from('crm_sessoes')
-    .select('expira_em, crm_usuarios(id, tenant_id, email, nome, papel, acesso_financeiro, ativo, tenants(ativo))')
+    .select('expira_em, crm_usuarios(id, tenant_id, email, nome, papel, acesso_financeiro, permissoes, ativo, tenants(ativo))')
     .eq('token', token)
     .maybeSingle();
   if (error) {
@@ -159,5 +161,5 @@ export async function usuarioPorToken(token: string): Promise<CrmUsuario | null>
   if (u.tenants && u.tenants.ativo === false) return null;
   // Membro desativado pelo escritório perde o acesso na hora.
   if (u.ativo === false) return null;
-  return { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome, papel: u.papel ?? null, acesso_financeiro: u.acesso_financeiro ?? null };
+  return { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome, papel: u.papel ?? null, acesso_financeiro: u.acesso_financeiro ?? null, permissoes: u.permissoes ?? null };
 }

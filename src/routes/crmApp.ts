@@ -830,6 +830,7 @@ var NOVIDADES=[
   'Gráfico entrou × saiu por mês, resultado mensal (melhor e pior mês) com exportação pra planilha, fluxo de caixa das próximas semanas e painel de inadimplência com botão Cobrar',
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
   'Nova aba Equipe (pro administrador): convide pessoas com papel de escritório — sócio, advogado, estagiário, comercial, financeiro ou secretária',
+  'Ao criar o acesso, o sistema já monta a mensagem com link, e-mail e senha: um toque e ela vai pelo seu WhatsApp',
   'Acesso por área: pra cada pessoa você escolhe, em Funil, Conversas, Casos, Intimações, Agenda, Demandas e Financeiro, se ela não vê, só vê ou vê e edita — o papel já traz um padrão e você ajusta o que quiser',
   'Na equipe: lápis edita, sino manda um aviso direto pro celular da pessoa e os três pontinhos desativam (o histórico fica) ou excluem. O plano comporta até 20 pessoas ativas',
   'Dados do escritório (CPF ou CNPJ, endereço e contato) num lugar só — base pros contratos e cobranças',
@@ -3522,8 +3523,32 @@ function salvarMembro(k){
   else if(senha){if(senha.length<8){er.textContent='A senha precisa ter pelo menos 8 caracteres.';return}body.senha=senha}
   bt.disabled=true;
   api(m?'/api/crm/equipe/'+m.id:'/api/crm/equipe',{method:m?'PATCH':'POST',body:JSON.stringify(body)})
-    .then(function(){fecharDrawer();toast(m?'Alterações salvas':'Acesso criado — passe o e-mail e a senha pra pessoa');renderEquipe()})
+    .then(function(){fecharDrawer();renderEquipe();if(!m)modalAcessoCriado(body.nome,body.email,senha,body.telefone,false);else if(senha)modalAcessoCriado(body.nome,m.email,senha,body.telefone||m.telefone,true);else toast('Alterações salvas')})
     .catch(function(e){bt.disabled=false;er.textContent=e.message});
+}
+var ACMB={tel:''};
+function modalAcessoCriado(nome,email,senha,tel,nova){
+  ACMB.tel=String(tel||'');
+  var pn=String(nome||'').trim().split(/\\s+/)[0]||'';
+  var txt='Oi'+(pn?', '+pn:'')+'! '+(nova?'Troquei sua senha do nosso CRM.':'Criei seu acesso ao nosso CRM.')+'\\n\\nEntre por: '+location.origin+'/crm\\nE-mail: '+email+'\\nSenha: '+senha+'\\n\\nGuarde essa mensagem. Qualquer dúvida, me chama.';
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' '+(nova?'Senha trocada':'Acesso criado')+'</h3>'+
+   '<p class="mini">Mande o acesso pra pessoa pelo seu WhatsApp. A mensagem já vai pronta, e você pode editar antes.</p>'+
+   '<label>Mensagem</label><textarea id="ac_tx" rows="8">'+esc(txt)+'</textarea>'+
+   '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'+
+   '<button class="btn" style="flex:1 1 180px" onclick="waAcesso()">'+ic('chat',15)+' Mandar pelo WhatsApp</button>'+
+   '<button class="btn ghost" style="flex:1 1 120px" onclick="copiarAcesso()">Copiar</button></div>');
+}
+function waAcesso(){
+  var tx=((document.getElementById('ac_tx')||{}).value||'').trim();
+  var n=ACMB.tel.replace(/\\D/g,'');
+  if(n&&n.length<=11)n='55'+n;
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent(tx),'_blank');
+}
+function copiarAcesso(){
+  var el=document.getElementById('ac_tx');if(!el)return;
+  var ok=function(){toast('Copiado. É só colar no WhatsApp')};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(el.value).then(ok,function(){el.select();document.execCommand('copy');ok()})}
+  else{el.select();document.execCommand('copy');ok()}
 }
 function menuMembro(ev,k){
   ev.stopPropagation();fecharMenuMb();

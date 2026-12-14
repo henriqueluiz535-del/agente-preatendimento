@@ -51,9 +51,9 @@ function assinarAcesso(payload: string): string {
   return createHmac('sha256', `acesso-direto:${config.adminApiKey}`).update(payload).digest('base64url');
 }
 
-export function gerarAcessoDireto(email: string): string {
+export function gerarAcessoDireto(email: string, validadeMs: number = ACESSO_DIAS * 86_400_000): string {
   const payload = Buffer.from(
-    JSON.stringify({ m: email.trim().toLowerCase(), e: Date.now() + ACESSO_DIAS * 86_400_000 }),
+    JSON.stringify({ m: email.trim().toLowerCase(), e: Date.now() + validadeMs }),
   ).toString('base64url');
   return `${payload}.${assinarAcesso(payload)}`;
 }

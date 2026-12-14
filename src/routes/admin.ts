@@ -339,7 +339,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
     const emailInterno = `suporte+${tenant.id}@henriquecer.crm`;
     await criarUsuarioCrm(tenant.id, emailInterno, gerarSenhaAleatoria(), 'HENRIQUECER · Suporte');
-    const token = gerarAcessoDireto(emailInterno);
+    // Link da conta de SUPORTE: é aberto na hora pelo operador, então vale só 2h
+    // (um operador removido não guarda acesso de um ano a todos os escritórios).
+    const token = gerarAcessoDireto(emailInterno, 2 * 3600_000);
     const host = req.headers.host ?? 'juria.henriquecerdigital.com';
     logger.info({ instance }, 'Painel abriu o CRM do escritório (conta interna de suporte)');
     return reply.send({ link: `https://${host}/crm?acesso=${token}` });

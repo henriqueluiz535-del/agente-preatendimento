@@ -315,6 +315,36 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .finmes{display:flex;align-items:center;gap:8px}.finmes b{min-width:64px;text-align:center;text-transform:capitalize}
 #finConteudo .g2>*{min-width:0}
 @media(max-width:900px){#finConteudo .g2{grid-template-columns:1fr!important}}
+.mgrp{font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--t4,var(--muted));font-weight:800;padding:12px 10px 4px;opacity:.8}
+.mmais{display:none!important}
+.mrecolhe{display:flex;align-items:center;gap:10px;background:none;border:none;color:var(--muted);font:inherit;font-size:12px;padding:8px 10px;margin-top:6px;border-radius:9px;cursor:pointer;text-align:left}
+.mrecolhe:hover{background:rgba(244,242,236,.05);color:var(--t2)}
+.pfhint{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+.perfilbt .pfgear{margin-left:auto;color:var(--muted);flex-shrink:0}
+.perfilbt:hover .pfgear{color:var(--dourado)}
+/* barra recolhida (só computador) */
+@media(min-width:761px){
+  body.sbmini aside{width:64px;padding-left:8px;padding-right:8px}
+  body.sbmini aside .mtx,body.sbmini aside .mgrp,body.sbmini aside .marca div,body.sbmini .pfhint,body.sbmini .pfgear,body.sbmini aside .rodape b,body.sbmini aside .cargo,body.sbmini aside .sair{display:none}
+  body.sbmini aside button.mi{justify-content:center;padding-left:0;padding-right:0}
+  body.sbmini aside .mibadge{position:absolute;top:2px;right:2px;margin:0;font-size:9px;padding:0 4px}
+  body.sbmini aside .novdot{position:absolute;top:8px;right:10px;margin:0}
+  body.sbmini aside .mrecolhe{justify-content:center}
+  body.sbmini aside .mrecolhe svg{transform:scaleX(-1)}
+  body.sbmini aside .marca{justify-content:center;padding-left:0;padding-right:0}
+}
+@media(max-width:760px){
+  .mgrp,.mrecolhe,aside .mx{display:none!important}
+  .mmais{display:flex!important}
+  aside button.mi{flex:1 1 0;min-width:0;padding:7px 2px}
+  aside .mtx{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:8.5px;letter-spacing:-.1px}
+  aside .mtx[data-c]{font-size:0}aside .mtx[data-c]::after{content:attr(data-c);font-size:8.5px}
+  .pfhint,.pfgear{display:none}
+}
+.maisgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.maisgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--sup2);border:1px solid var(--linha);border-radius:12px;padding:14px 6px;color:var(--texto);font:inherit;font-size:12px;font-weight:700;cursor:pointer;position:relative}
+.maisgrid button svg{width:20px;height:20px;color:var(--dourado)}
+.maisgrid .mibadge{position:absolute;top:6px;right:6px;margin:0}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -687,19 +717,25 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 <div id="telaApp" class="app hidden">
   <aside>
     <div class="marca"><img src="/crm/icone-192.png" alt=""/><div><b><i>H</i>ENRIQUECER</b><span>CRM Jurídico</span></div></div>
-    <button class="mi on" data-v="painel" onclick="irPara('painel')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Painel de controle</button>
-    <button class="mi" data-v="funil" onclick="irPara('funil')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg>Funil</button>
-    <button class="mi" data-v="leads" onclick="irPara('leads')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Leads</button>
-    <button class="mi" data-v="casos" onclick="irPara('casos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>Casos</button>
-    <button class="mi" data-v="intimacoes" onclick="irPara('intimacoes')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/></svg>Intimações<span id="intN" class="mibadge hidden"></span></button>
-    <button class="mi" data-v="conversas" onclick="irPara('conversas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>Conversas</button>
-    <button class="mi" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Agenda</button>
-    <button class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Demandas</button>
-    <button class="mi" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Financeiro</button>
-    <button class="mi" data-v="modulos" onclick="irPara('modulos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7"/><path d="M14 17.5h7"/></svg>Módulos</button>
-    <button class="mi" data-v="suporte" onclick="irPara('suporte')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg>Suporte<span id="supDot" class="novdot hidden"></span></button>
-    <button class="mi" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Novidades<span id="novDot" class="novdot hidden"></span></button>
-    <div class="rodape"><button class="perfilbt" onclick="modalPerfil()" title="Editar perfil"><span class="avaW"><span class="ava" id="uAva">H</span><i class="dotON"></i></span><span><b id="uNome"></b><span id="uEsc" class="cargo"></span></span></button><button class="sair" onclick="sair()">Sair</button></div>
+    <button title="Painel de controle" class="mi on" data-v="painel" onclick="irPara('painel')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="mtx" data-c="Início">Painel de controle</span></button>
+    <div class="mgrp">Comercial</div>
+    <button title="Funil" class="mi mx" data-v="funil" onclick="irPara('funil')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg><span class="mtx">Funil</span></button>
+    <button title="Leads" class="mi mx" data-v="leads" onclick="irPara('leads')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="mtx">Leads</span></button>
+    <button title="Conversas" class="mi" data-v="conversas" onclick="irPara('conversas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="mtx">Conversas</span></button>
+    <div class="mgrp">Escritório</div>
+    <button title="Casos" class="mi" data-v="casos" onclick="irPara('casos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span class="mtx">Casos</span></button>
+    <button title="Intimações" class="mi" data-v="intimacoes" onclick="irPara('intimacoes')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/></svg><span class="mtx">Intimações</span><span id="intN" class="mibadge hidden"></span></button>
+    <button title="Agenda" class="mi mx" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span class="mtx">Agenda</span></button>
+    <button title="Demandas" class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="mtx">Demandas</span></button>
+    <div class="mgrp">Gestão</div>
+    <button title="Financeiro" class="mi mx" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span class="mtx">Financeiro</span></button>
+    <button title="Módulos" class="mi mx" data-v="modulos" onclick="irPara('modulos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7"/><path d="M14 17.5h7"/></svg><span class="mtx">Módulos</span></button>
+    <div class="mgrp">Ajuda</div>
+    <button title="Suporte" class="mi mx" data-v="suporte" onclick="irPara('suporte')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg><span class="mtx">Suporte</span><span id="supDot" class="novdot hidden"></span></button>
+    <button title="Novidades" class="mi mx" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="mtx">Novidades</span><span id="novDot" class="novdot hidden"></span></button>
+    <button class="mi mmais" title="Mais" onclick="abrirMais()"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span class="mtx">Mais</span><span id="maisDot" class="novdot hidden"></span></button>
+    <button class="mrecolhe" onclick="alternarBarra()" title="Recolher barra lateral"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 9 12 12 15 15"/></svg><span class="mtx">Recolher barra</span></button>
+    <div class="rodape"><button class="perfilbt" onclick="modalPerfil()" title="Editar perfil"><span class="avaW"><span class="ava" id="uAva">H</span><i class="dotON"></i></span><span><b id="uNome"></b><span id="uEsc" class="cargo"></span><small class="pfhint">Meu perfil e notificações</small></span><svg viewBox="0 0 24 24" width="14" height="14" class="pfgear" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button class="sair" onclick="sair()">Sair</button></div>
   </aside>
   <div class="conteudo">
     <div id="vw-painel"></div>
@@ -735,6 +771,9 @@ var NOVIDADES=[
   'Financeiro 2.0: despesas e outras receitas com categoria, fornecedor, forma de pagamento, parcelamento e conta fixa que se lança sozinha todo mês',
   'Gráfico entrou × saiu por mês, resultado mensal (melhor e pior mês) com exportação pra planilha, fluxo de caixa das próximas semanas e painel de inadimplência com botão Cobrar',
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
+  'Menu organizado em Comercial, Escritório, Gestão e Ajuda — e o botão "Recolher barra" deixa só os ícones, pra sobrar mais tela',
+  'No celular: os 5 atalhos mais usados na barra de baixo e o resto no botão "Mais", sem precisar arrastar',
+  'Visual mais limpo: ícones finos no lugar dos últimos emojis dos botões, e os avisos de confirmação agora aparecem no canto, sem tampar a tela',
   'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
  ]},
  {v:'2.6.11',data:'13/12/2026',titulo:'⏱ Controle de prazos — nenhuma publicação fica sem resposta',itens:[
@@ -1163,6 +1202,7 @@ function enviarComentario(alvo,id){
 }
 function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
+  var mm=document.querySelector('aside .mmais');if(mm){var dentro=document.querySelector('aside .mi.mx[data-v="'+v+'"]');mm.classList.toggle('on',!!dentro)}
   INTIM_PG=v==='intimacoes';
   ['painel','funil','leads','casos','intimacoes','conversas','agenda','demandas','financeiro','modulos','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v!=='casos')CASO=null;
@@ -1179,6 +1219,23 @@ function irPara(v){
   if(v==='suporte')renderSuporte();
   if(v==='novidades')renderNovidades();
   checarAvisos();
+}
+
+// ---------- barra lateral: recolher (computador) e "Mais" (celular) ----------
+function alternarBarra(){
+  var on=!document.body.classList.contains('sbmini');
+  document.body.classList.toggle('sbmini',on);
+  try{localStorage.setItem('crm_sbmini',on?'1':'0')}catch(e){}
+  var b=document.querySelector('.mrecolhe');if(b){b.title=on?'Abrir barra lateral':'Recolher barra lateral';var t=b.querySelector('.mtx');if(t)t.textContent=on?'Abrir barra':'Recolher barra'}
+}
+try{if(localStorage.getItem('crm_sbmini')==='1')document.body.classList.add('sbmini')}catch(e){}
+function abrirMais(){
+  var itens=[].slice.call(document.querySelectorAll('aside .mi.mx')).filter(function(b){return !b.classList.contains('hidden')});
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Mais</h3><div class="maisgrid">'+
+    itens.map(function(b){
+      var sv=b.querySelector('svg');var badge=b.querySelector('.mibadge:not(.hidden),.novdot:not(.hidden)');
+      return '<button onclick="fecharModal();irPara(\\''+b.dataset.v+'\\')">'+(sv?sv.outerHTML:'')+'<span>'+esc(b.title||b.dataset.v)+'</span>'+(badge?'<span class="mibadge">•</span>':'')+'</button>'}).join('')+'</div>';
+  abrirModal(h);
 }
 // ---------- avisos (sininho): menções @ + resposta do suporte ----------
 var AV={n:0,sup:0,t:0};
@@ -1515,6 +1572,7 @@ function tourPasso(i){
     '<button class="btn ghost sm" onclick="fecharTour()">Pular</button>'+
     '<button class="btn sm" onclick="tourPasso('+(i+1)+')">'+(i===TOUR_PASSOS.length-1?'Começar a usar':'Próximo')+'</button></div>';
   var alvo=ps.el?document.querySelector(ps.el):null;
+  if(alvo&&!alvo.offsetParent)alvo=document.querySelector('aside .mmais'); // no celular o item mora dentro do "Mais"
   var mobile=window.innerWidth<=760;
   if(alvo){
     var r=alvo.getBoundingClientRect();
@@ -3128,7 +3186,7 @@ function carregarFinanceiro(){
 }
 // =============== FINANCEIRO 2.0 (abas) ===============
 var FIN={aba:'geral',rel:null,meses:'6',lanc:[],lancPend:false,cats:null,mes:hojeISOf().slice(0,7),status:'todos',busca:'',ordem:'mes',honLead:null};
-var FIN_ABAS=[['geral','Visão geral'],['honorarios','Honorários'],['despesa','Despesas'],['receita','Outras receitas'],['resultado','Resultado mensal'],['fluxo','Fluxo de caixa'],['inad','Inadimplência']];
+var FIN_ABAS=[['geral','Visão geral'],['honorarios','Honorários'],['despesa','Despesas'],['receita','Outras receitas'],['resultado','Resultado (DRE)'],['fluxo','Fluxo de caixa'],['inad','Inadimplência']];
 var MESES_C=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var FORMAS_FIN=[['','—'],['pix','Pix'],['boleto','Boleto'],['cartao','Cartão'],['dinheiro','Dinheiro'],['transferencia','Transferência'],['debito_automatico','Débito automático'],['outro','Outro']];
 function mesRot(m){var p=String(m||'').split('-');return p.length>=2?MESES_C[(+p[1])-1]+'/'+p[0].slice(2):m}

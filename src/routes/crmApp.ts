@@ -722,7 +722,7 @@ var NOVIDADES=[
   'Triagem em lote: selecione várias publicações e marque "Ciente — sem prazo" ou "lidas" de uma vez. As que geram prazo viram demanda pelo "+ prazo", como sempre',
   'Abas Sem destino, Novas, Todas e Tratadas: o número ao lado do menu mostra quantas ainda esperam decisão',
   'Botão "Não é meu": publicação de homônimo ou de número parecido? Ignore o processo e ele para de aparecer e de avisar — dá pra desfazer quando quiser',
-  'Buscar 1 ano: traz as publicações dos últimos 12 meses do Diário pra montar a carteira inteira num dia só — e o Importar processos cria as pastas de todos de uma vez',
+  'Buscar histórico: você escolhe o período (3 meses a 3 anos) e o CRM traz as publicações do Diário pra montar a carteira inteira num dia só — e o Importar processos cria as pastas de todos de uma vez',
   'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
  ]},
  {v:'2.6.11',data:'13/12/2026',titulo:'⏱ Controle de prazos — nenhuma publicação fica sem resposta',itens:[
@@ -3823,7 +3823,7 @@ function desenhaIntimPg(){
   var h='<div class="row"><h2>Intimações'+(INTIM.config?' <small class="mini" style="font-weight:500">· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>':'')+'</h2>';
   if(INTIM.config){
     h+='<div class="ipacoes"><button class="btn ghost sm" onclick="syncIntimPg(this)">'+ic('rfs',12)+' Verificar agora</button>'+
-      '<button class="btn ghost sm" title="Publicações dos últimos 12 meses — pra migrar a carteira de uma vez" onclick="modalHistorico()">Buscar 1 ano</button>'+
+      '<button class="btn ghost sm" title="Publicações antigas do Diário — pra migrar a carteira de uma vez" onclick="modalHistorico()">Buscar histórico</button>'+
       '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button></div>';
   }
   h+='</div>';
@@ -3841,7 +3841,7 @@ function desenhaIntimPg(){
   // histórico em andamento
   if(IP.hist&&IP.hist.rodando){
     var pc=Math.round(100*(IP.hist.feitas||0)/Math.max(1,IP.hist.janelas||1));
-    h+='<div class="card iphist"><b>Buscando o histórico de 12 meses no Diário…</b> <span class="mini">'+(IP.hist.feitas||0)+' de '+(IP.hist.janelas||0)+' meses · '+(IP.hist.novas||0)+' publicação(ões) nova(s)</span>'+
+    h+='<div class="card iphist"><b>Buscando o histórico no Diário…</b> <span class="mini">'+(IP.hist.feitas||0)+' de '+(IP.hist.janelas||0)+' meses · '+(IP.hist.novas||0)+' publicação(ões) nova(s)</span>'+
       '<div class="ipbar"><i style="width:'+pc+'%"></i></div><div class="mini">Pode continuar usando o CRM — a lista atualiza sozinha quando terminar.</div></div>';
   }
   // abas de status
@@ -3963,10 +3963,12 @@ function desfazerIgnorado(k,bt){
     .then(function(r){toast('Processo de volta — '+(r.voltaram||0)+' publicação(ões) voltaram pra lista');carregarIgnorados();atualizarBadgeIntim()})
     .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
 }
-// ----- Histórico de 1 ano -----
+// ----- Histórico do Diário (período escolhido pelo escritório) -----
 function modalHistorico(){
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Buscar 1 ano de publicações</h3>'+
-    '<p style="font-size:13.5px;line-height:1.6;margin-top:6px">O CRM busca no Diário oficial as publicações da sua OAB dos <b>últimos 12 meses</b> — é o jeito de trazer a carteira inteira num dia só.</p>'+
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Buscar publicações antigas</h3>'+
+    '<p style="font-size:13.5px;line-height:1.6;margin-top:6px">O CRM busca no Diário oficial as publicações antigas da sua OAB — é o jeito de trazer a carteira inteira num dia só.</p>'+
+    '<label>Quanto tempo pra trás?</label><select id="hiMeses"><option value="3">Últimos 3 meses</option><option value="6">Últimos 6 meses</option><option value="12" selected>Último ano</option><option value="24">Últimos 2 anos</option><option value="36">Últimos 3 anos</option></select>'+
+    '<div class="mini" style="margin:4px 0 8px">O Diário nacional (DJEN) é recente: cada tribunal entrou numa data. Período antes disso simplesmente volta vazio.</div>'+
     '<ul class="novlist"><li>As dos <b>últimos 30 dias</b> entram como pendentes (pedem destino, como sempre).</li>'+
     '<li>As <b>mais antigas</b> entram como histórico já tratado — servem pra montar a carteira e a pasta de cada processo, sem enxurrada de avisos.</li>'+
     '<li>Leva alguns minutos e não dispara notificação. Depois, use <b>Importar processos</b> pra criar as pastas.</li></ul>'+
@@ -3975,8 +3977,8 @@ function modalHistorico(){
 }
 function iniciarHistoricoIntim(){
   var bt=document.getElementById('hiBt');if(bt){bt.disabled=true;bt.textContent='Iniciando…'}
-  api('/api/crm/intimacoes/historico',{method:'POST'})
-    .then(function(r){fecharModal();IP.hist=r.historico||null;toast('Buscando 12 meses no Diário — pode continuar usando o CRM');desenhaIntimPg();vigiarHistorico()})
+  api('/api/crm/intimacoes/historico',{method:'POST',body:JSON.stringify({meses:parseInt(((document.getElementById('hiMeses')||{}).value)||'12',10)})})
+    .then(function(r){fecharModal();IP.hist=r.historico||null;toast('Buscando as publicações antigas no Diário — pode continuar usando o CRM');desenhaIntimPg();vigiarHistorico()})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Buscar agora'}var er=document.getElementById('hiErr');if(er)er.textContent=e.message});
 }
 function vigiarHistorico(){

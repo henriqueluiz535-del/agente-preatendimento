@@ -207,7 +207,7 @@ export async function sincronizarIntimacoes(tenant: {
   return novas;
 }
 
-// ---------- Importação do histórico (até 1 ano) — pra migrar de uma vez ----------
+// ---------- Importação do histórico (1 a 36 meses, o escritório escolhe) — pra migrar de uma vez ----------
 export interface StatusHistorico {
   rodando: boolean;
   janelas: number;
@@ -238,7 +238,7 @@ export function iniciarHistorico(
   const oab = soDig(tenant.oab_numero);
   const uf = String(tenant.oab_uf ?? '').toUpperCase();
   if (!oab || !/^[A-Z]{2}$/.test(uf)) return null;
-  const janelas = Math.max(1, Math.min(13, Math.ceil((meses * 30.5) / 30)));
+  const janelas = Math.max(1, Math.min(37, Math.ceil((meses * 30.5) / 30)));
   const st: StatusHistorico = { rodando: true, janelas, feitas: 0, novas: 0, falhas: 0, inicio: new Date().toISOString() };
   historicos.set(tenant.id, st);
   const corteTratadas = diasAtras(30);

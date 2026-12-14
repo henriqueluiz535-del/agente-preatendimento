@@ -866,7 +866,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, voltaram: ids.length });
   });
 
-  // ---------- Histórico de 1 ano (migração de uma vez só) ----------
+  // ---------- Histórico do Diário (migração de uma vez só) ----------
   app.post('/api/crm/intimacoes/historico', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
@@ -879,7 +879,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const anterior = statusHistorico(u.tenant_id);
     if (anterior && !anterior.rodando && anterior.fim && Date.now() - Date.parse(anterior.fim) < 10 * 60_000)
       return reply.code(429).send({ error: 'o histórico acabou de ser importado — aguarde alguns minutos pra repetir' });
-    const st = iniciarHistorico({ ...t, id: u.tenant_id }, 12);
+    // o escritório escolhe o período (o Diário nacional é recente: mais antigo que isso volta vazio)
+    const meses = [3, 6, 12, 24, 36].includes(Number((req.body as any)?.meses)) ? Number((req.body as any).meses) : 12;
+    const st = iniciarHistorico({ ...t, id: u.tenant_id }, meses);
     if (!st) return reply.code(400).send({ error: 'OAB inválida' });
     return reply.send({ ok: true, historico: st });
   });

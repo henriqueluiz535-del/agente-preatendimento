@@ -53,11 +53,12 @@ export async function consultarDJEN(
   uf: string,
   desdeISO: string,
   ateISO: string,
+  maxPaginas = 5,
 ): Promise<IntimacaoNormalizada[]> {
   // Pagina até 5 páginas (500 comunicações por janela): advogado de alto
   // volume não pode perder intimação por corte na página 1.
   const brutos: any[] = [];
-  for (let pagina = 1; pagina <= 5; pagina++) {
+  for (let pagina = 1; pagina <= maxPaginas; pagina++) {
     const url =
       `${BASE}?numeroOab=${encodeURIComponent(oab)}&ufOab=${encodeURIComponent(uf)}` +
       `&dataDisponibilizacaoInicio=${desdeISO}&dataDisponibilizacaoFim=${ateISO}` +
@@ -92,6 +93,54 @@ export async function consultarDJEN(
       };
     })
     .filter((x): x is IntimacaoNormalizada => x !== null);
+}
+
+// ---------- "Não é meu": processos que o escritório mandou ignorar ----------
+const soDig = (v: unknown): string => String(v ?? '').replace(/\D/g, '');
+
+/** A migração da página de Intimações (coluna `ignorada`) já rodou? Cache de 10 min. */
+let colIgnorada: { ok: boolean; em: number } | null = null;
+export async function temColunaIgnorada(): Promise<boolean> {
+  if (colIgnorada && Date.now() - colIgnorada.em < 10 * 60_000) return colIgnorada.ok;
+  const { error } = await db.from('crm_intimacoes').select('ignorada').limit(1);
+  colIgnorada = { ok: !error, em: Date.now() };
+  return colIgnorada.ok;
+}
+
+/** Dígitos dos processos ignorados do escritório (vazio se a tabela não existe). */
+export async function processosIgnorados(tenantId: string): Promise<Set<string>> {
+  const { data, error } = await db
+    .from('crm_processos_ignorados')
+    .select('processo_digitos')
+    .eq('tenant_id', tenantId)
+    .limit(5000);
+  if (error) return new Set();
+  return new Set((data ?? []).map((r: any) => String(r.processo_digitos)));
+}
+
+/** Monta as linhas pro banco: marca ignoradas e, no histórico, já tratadas. */
+async function montarLinhas(
+  tenantId: string,
+  itens: IntimacaoNormalizada[],
+  opts: { historicoAntesDe?: string } = {},
+): Promise<Record<string, unknown>[]> {
+  const comIgn = await temColunaIgnorada();
+  const ign = comIgn ? await processosIgnorados(tenantId) : new Set<string>();
+  return itens.map((i) => {
+    const l: Record<string, unknown> = { tenant_id: tenantId, ...i };
+    if (comIgn) l.ignorada = ign.has(soDig(i.processo));
+    // Histórico antigo (importação de 1 ano) entra como já tratado: prazo
+    // de publicação com mais de 30 dias já correu — não pode virar uma
+    // enxurrada de "sem destino" no dia da migração.
+    // (todas as linhas com as mesmas colunas: no upsert em lote, coluna
+    // ausente numa linha viraria NULL e quebraria o NOT NULL)
+    if (comIgn) {
+      const antigo = !!(opts.historicoAntesDe && i.data && i.data < opts.historicoAntesDe);
+      l.tratada = antigo;
+      l.lida = antigo;
+    }
+    return l;
+  });
 }
 
 function diasAtras(n: number): string {
@@ -132,7 +181,7 @@ export async function sincronizarIntimacoes(tenant: {
   }
   if (!itens.length) return 0;
 
-  const linhas = itens.map((i) => ({ tenant_id: tenant.id, ...i }));
+  const linhas = await montarLinhas(tenant.id, itens);
   const { data: inseridas, error } = await db
     .from('crm_intimacoes')
     .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
@@ -141,10 +190,13 @@ export async function sincronizarIntimacoes(tenant: {
     logger.warn({ error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
     return -2;
   }
-  const novas = inseridas?.length ?? 0;
+  // processo marcado "não é meu" entra no banco (dá pra desfazer), mas não avisa ninguém
+  const ign = (await temColunaIgnorada()) ? await processosIgnorados(tenant.id) : new Set<string>();
+  const valem = (inseridas ?? []).filter((x: any) => !ign.has(soDig(x.processo)));
+  const novas = valem.length;
 
   if (novas > 0 && !primeiraSync) {
-    const ex = inseridas![0];
+    const ex = valem[0];
     enviarPushTenant(
       tenant.id,
       'intimacao',
@@ -153,6 +205,75 @@ export async function sincronizarIntimacoes(tenant: {
     ).catch(() => {});
   }
   return novas;
+}
+
+// ---------- Importação do histórico (até 1 ano) — pra migrar de uma vez ----------
+export interface StatusHistorico {
+  rodando: boolean;
+  janelas: number;
+  feitas: number;
+  novas: number;
+  falhas: number;
+  inicio: string;
+  fim?: string;
+}
+const historicos = new Map<string, StatusHistorico>();
+
+export function statusHistorico(tenantId: string): StatusHistorico | null {
+  return historicos.get(tenantId) ?? null;
+}
+
+/**
+ * Busca as publicações da OAB nos últimos `meses` em janelas de 30 dias
+ * (o DJEN responde melhor em janelas curtas). Sem push: é carga de
+ * migração. Publicações com mais de 30 dias entram como já tratadas.
+ * Roda em background; acompanhe por statusHistorico().
+ */
+export function iniciarHistorico(
+  tenant: { id: string; oab_numero?: string | null; oab_uf?: string | null },
+  meses = 12,
+): StatusHistorico | null {
+  const atual = historicos.get(tenant.id);
+  if (atual?.rodando) return atual;
+  const oab = soDig(tenant.oab_numero);
+  const uf = String(tenant.oab_uf ?? '').toUpperCase();
+  if (!oab || !/^[A-Z]{2}$/.test(uf)) return null;
+  const janelas = Math.max(1, Math.min(13, Math.ceil((meses * 30.5) / 30)));
+  const st: StatusHistorico = { rodando: true, janelas, feitas: 0, novas: 0, falhas: 0, inicio: new Date().toISOString() };
+  historicos.set(tenant.id, st);
+  const corteTratadas = diasAtras(30);
+  (async () => {
+    for (let j = 0; j < janelas; j++) {
+      const ate = diasAtras(j * 30);
+      const desde = diasAtras(j * 30 + 29);
+      try {
+        const itens = await consultarDJEN(oab, uf, desde, ate, 10);
+        if (itens.length) {
+          const linhas = await montarLinhas(tenant.id, itens, { historicoAntesDe: corteTratadas });
+          const { data, error } = await db
+            .from('crm_intimacoes')
+            .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
+            .select('id');
+          if (error) st.falhas++;
+          else st.novas += data?.length ?? 0;
+        }
+      } catch (err) {
+        st.falhas++;
+        logger.warn({ err, tenant: tenant.id, desde, ate }, 'Histórico DJEN: janela falhou (segue nas próximas)');
+      }
+      st.feitas++;
+      await new Promise((r) => setTimeout(r, 1500)); // educação com a API pública
+    }
+    st.rodando = false;
+    st.fim = new Date().toISOString();
+    logger.info({ tenant: tenant.id, novas: st.novas, falhas: st.falhas }, 'Histórico de intimações importado');
+  })().catch((err) => {
+    st.rodando = false;
+    st.falhas++;
+    st.fim = new Date().toISOString();
+    logger.error({ err, tenant: tenant.id }, 'Falha no histórico de intimações');
+  });
+  return st;
 }
 
 let rodando = false;
@@ -196,13 +317,14 @@ export async function cobrarPendentes(): Promise<void> {
     const corte = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
     for (const t of tenants ?? []) {
       if (!String(t.oab_numero ?? '').trim()) continue;
-      const { data: pend, error } = await db
+      let qp = db
         .from('crm_intimacoes')
         .select('id')
         .eq('tenant_id', t.id)
         .eq('tratada', false)
-        .gte('data', corte)
-        .limit(50);
+        .gte('data', corte);
+      if (await temColunaIgnorada()) qp = qp.eq('ignorada', false);
+      const { data: pend, error } = await qp.limit(50);
       if (error) return; // migração do tratamento ainda não rodou — sai em silêncio
       const n = (pend ?? []).length;
       if (!n) continue;

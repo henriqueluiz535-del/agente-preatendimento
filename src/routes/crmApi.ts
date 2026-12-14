@@ -1,5 +1,10 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { sincronizarIntimacoes } from '../core/intimacoes.js';
+import {
+  sincronizarIntimacoes,
+  temColunaIgnorada,
+  iniciarHistorico,
+  statusHistorico,
+} from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
@@ -659,30 +664,230 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (eT) return reply.send({ pendenteMigracao: true, config: null, intimacoes: [], naoLidas: 0 });
     const config = t?.oab_numero ? { oab: t.oab_numero, uf: t.oab_uf } : null;
     if (!config) return reply.send({ config: null, intimacoes: [], naoLidas: 0 });
-    let r: { data: any[] | null; error: { message: string } | null } = await db
-      .from('crm_intimacoes')
-      .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida, tratada')
-      .eq('tenant_id', u.tenant_id)
-      .order('data', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(60);
+
+    // Filtros da página de Intimações (a caixinha da aba Casos não manda nada)
+    const qs = (req.query ?? {}) as Record<string, string | undefined>;
+    const STATUS = ['todas', 'sem_destino', 'novas', 'tratadas', 'ignoradas'];
+    const status = STATUS.includes(String(qs.status)) ? String(qs.status) : 'todas';
+    const limite = Math.min(200, Math.max(1, parseInt(String(qs.limite ?? '60'), 10) || 60));
+    const offset = Math.min(100_000, Math.max(0, parseInt(String(qs.offset ?? '0'), 10) || 0));
+    const dataOk = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null);
+    const de = dataOk(qs.de);
+    const ate = dataOk(qs.ate);
+    const tribunal = String(qs.tribunal ?? '').trim().slice(0, 30);
+    // busca: só letras, números e pontuação de processo — vira ilike seguro no PostgREST
+    const q = String(qs.q ?? '')
+      .replace(/[^\p{L}\p{N} .\-/]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+
+    const comIgn = await temColunaIgnorada();
+    const COLS = 'id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida, tratada';
+    const montar = (cols: string, comTrat: boolean) => {
+      let qb = db
+        .from('crm_intimacoes')
+        .select(cols, { count: 'exact' })
+        .eq('tenant_id', u.tenant_id);
+      if (comIgn) qb = status === 'ignoradas' ? qb.eq('ignorada', true) : qb.eq('ignorada', false);
+      if (status === 'sem_destino' && comTrat) qb = qb.eq('tratada', false);
+      if (status === 'tratadas' && comTrat) qb = qb.eq('tratada', true);
+      if (status === 'novas') qb = qb.eq('lida', false);
+      if (de) qb = qb.gte('data', de);
+      if (ate) qb = qb.lte('data', ate);
+      if (tribunal) qb = qb.eq('tribunal', tribunal);
+      if (q) {
+        const dig = q.replace(/\D/g, '');
+        // nº de processo digitado sem máscara: casa pelos dígitos com curingas
+        const proc = dig.length >= 7 ? dig.split('').join('%') : q;
+        qb = qb.or(`processo.ilike.%${proc}%,teor.ilike.%${q}%,orgao.ilike.%${q}%`);
+      }
+      return qb
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limite - 1);
+    };
+    let r: any = await montar(COLS, true);
     let temTratamento = true;
     if (r.error && /tratada|column/i.test(r.error.message)) {
       // migração do tratamento ainda não rodou — segue sem o recurso
       temTratamento = false;
-      r = await db
-        .from('crm_intimacoes')
-        .select('id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida')
-        .eq('tenant_id', u.tenant_id)
-        .order('data', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(60);
+      r = await montar(COLS.replace(', tratada', ''), false);
     }
     if (r.error) return reply.send({ pendenteMigracao: true, config, intimacoes: [], naoLidas: 0 });
     const ints = r.data ?? [];
-    const naoLidas = ints.filter((i: any) => !i.lida).length;
-    const naoTratadas = temTratamento ? ints.filter((i: any) => i.tratada === false).length : 0;
-    return reply.send({ config, intimacoes: ints, naoLidas, naoTratadas, temTratamento });
+
+    // Contadores do escritório inteiro (não só da página carregada)
+    const contar = async (campo: 'lida' | 'tratada') => {
+      let qc = db
+        .from('crm_intimacoes')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', u.tenant_id)
+        .eq(campo, false);
+      if (comIgn) qc = qc.eq('ignorada', false);
+      const { count } = await qc;
+      return count ?? 0;
+    };
+    const [naoLidas, naoTratadas] = await Promise.all([
+      contar('lida'),
+      temTratamento ? contar('tratada') : Promise.resolve(0),
+    ]);
+
+    // lista de tribunais pro filtro (só quando a página pede)
+    let tribunais: string[] | undefined;
+    if (qs.tribunais === '1') {
+      const vistos = new Set<string>();
+      for (let de = 0; de < 10_000; de += 1000) {
+        const { data: tr } = await db
+          .from('crm_intimacoes')
+          .select('tribunal')
+          .eq('tenant_id', u.tenant_id)
+          .not('tribunal', 'is', null)
+          .order('id')
+          .range(de, de + 999);
+        (tr ?? []).forEach((x: any) => vistos.add(String(x.tribunal)));
+        if ((tr ?? []).length < 1000) break;
+      }
+      tribunais = [...vistos].sort();
+    }
+    const hist = statusHistorico(u.tenant_id);
+    return reply.send({
+      config,
+      intimacoes: ints,
+      total: r.count ?? ints.length,
+      naoLidas,
+      naoTratadas,
+      temTratamento,
+      temIgnorar: comIgn,
+      tribunais,
+      historico: hist,
+    });
+  });
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  /** Ações em lote na página de Intimações: "ciente" ou "lida" em várias de uma vez. */
+  app.post('/api/crm/intimacoes/lote', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const ids: string[] = (Array.isArray(b.ids) ? b.ids : [])
+      .map((x: unknown) => String(x))
+      .filter((x: string) => UUID_RE.test(x))
+      .slice(0, 500);
+    if (!ids.length) return reply.code(400).send({ error: 'escolha pelo menos uma publicação' });
+    const acao = String(b.acao ?? '');
+    let patch: Record<string, unknown>;
+    if (acao === 'ciente') patch = { tratada: true, tratada_em: new Date().toISOString(), lida: true };
+    else if (acao === 'lida') patch = { lida: true };
+    else if (acao === 'nao_lida') patch = { lida: false };
+    else return reply.code(400).send({ error: 'ação inválida' });
+    const { data, error } = await db
+      .from('crm_intimacoes')
+      .update(patch)
+      .eq('tenant_id', u.tenant_id)
+      .in('id', ids)
+      .select('id');
+    if (error) {
+      if (/tratada|column/i.test(error.message))
+        return reply.code(400).send({ error: 'rode a migração do tratamento de publicações no Supabase' });
+      return reply.code(500).send({ error: error.message });
+    }
+    return reply.send({ ok: true, alteradas: data?.length ?? 0 });
+  });
+
+  // ---------- "Não é meu": ignorar um processo (homônimo, número parecido…) ----------
+  app.get('/api/crm/intimacoes/ignorados', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db
+      .from('crm_processos_ignorados')
+      .select('id, processo, motivo, created_at')
+      .eq('tenant_id', u.tenant_id)
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (error) return reply.send({ pendenteMigracao: true, ignorados: [] });
+    return reply.send({ ignorados: data ?? [] });
+  });
+
+  app.post('/api/crm/intimacoes/ignorar', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const processo = String(b.processo ?? '').trim().slice(0, 40);
+    const dig = processo.replace(/\D/g, '');
+    if (dig.length < 7) return reply.code(400).send({ error: 'publicação sem número de processo — use "Ciente"' });
+    const motivo = String(b.motivo ?? '').trim().slice(0, 200) || null;
+    if (!(await temColunaIgnorada()))
+      return reply.code(400).send({ error: 'peça pra HENRIQUECER rodar a migração da página de Intimações' });
+    const { error } = await db
+      .from('crm_processos_ignorados')
+      .upsert(
+        { tenant_id: u.tenant_id, processo, processo_digitos: dig, motivo, criado_por: u.email ?? null },
+        { onConflict: 'tenant_id,processo_digitos' },
+      );
+    if (error) return reply.code(500).send({ error: error.message });
+    // marca as publicações já recebidas desse processo (mesmos dígitos, qualquer máscara)
+    const { data: alvo } = await db
+      .from('crm_intimacoes')
+      .select('id, processo')
+      .eq('tenant_id', u.tenant_id)
+      .ilike('processo', `%${dig.split('').join('%')}%`)
+      .limit(2000);
+    const ids = (alvo ?? []).filter((x: any) => String(x.processo ?? '').replace(/\D/g, '') === dig).map((x: any) => x.id);
+    if (ids.length) await db.from('crm_intimacoes').update({ ignorada: true }).eq('tenant_id', u.tenant_id).in('id', ids);
+    logger.info({ tenant: u.tenant_id, processo, n: ids.length }, 'Processo ignorado nas intimações');
+    return reply.send({ ok: true, ocultadas: ids.length });
+  });
+
+  app.delete('/api/crm/intimacoes/ignorados/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'id inválido' });
+    const { data: row } = await db
+      .from('crm_processos_ignorados')
+      .select('processo_digitos')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!row) return reply.code(404).send({ error: 'não encontrado' });
+    await db.from('crm_processos_ignorados').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    const dig = String(row.processo_digitos);
+    const { data: alvo } = await db
+      .from('crm_intimacoes')
+      .select('id, processo')
+      .eq('tenant_id', u.tenant_id)
+      .eq('ignorada', true)
+      .ilike('processo', `%${dig.split('').join('%')}%`)
+      .limit(2000);
+    const ids = (alvo ?? []).filter((x: any) => String(x.processo ?? '').replace(/\D/g, '') === dig).map((x: any) => x.id);
+    if (ids.length) await db.from('crm_intimacoes').update({ ignorada: false }).eq('tenant_id', u.tenant_id).in('id', ids);
+    return reply.send({ ok: true, voltaram: ids.length });
+  });
+
+  // ---------- Histórico de 1 ano (migração de uma vez só) ----------
+  app.post('/api/crm/intimacoes/historico', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data: t } = await db
+      .from('tenants')
+      .select('id, oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre a OAB primeiro' });
+    const anterior = statusHistorico(u.tenant_id);
+    if (anterior && !anterior.rodando && anterior.fim && Date.now() - Date.parse(anterior.fim) < 10 * 60_000)
+      return reply.code(429).send({ error: 'o histórico acabou de ser importado — aguarde alguns minutos pra repetir' });
+    const st = iniciarHistorico({ ...t, id: u.tenant_id }, 12);
+    if (!st) return reply.code(400).send({ error: 'OAB inválida' });
+    return reply.send({ ok: true, historico: st });
+  });
+
+  app.get('/api/crm/intimacoes/historico', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    return reply.send({ historico: statusHistorico(u.tenant_id) });
   });
 
   /** Dá destino a uma publicação: virou demanda ou o advogado está ciente (sem prazo). */
@@ -784,12 +989,26 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/intimacoes/processos', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const { data: ints, error } = await db
-      .from('crm_intimacoes')
-      .select('processo, tribunal, data')
-      .eq('tenant_id', u.tenant_id)
-      .not('processo', 'is', null)
-      .limit(2000);
+    // O Supabase devolve no máximo 1000 linhas por chamada: pagina até 10 mil
+    // (um ano de publicações de escritório grande cabe folgado).
+    const comIgnP = await temColunaIgnorada();
+    const ints: any[] = [];
+    let error: { message: string } | null = null;
+    for (let de = 0; de < 10_000; de += 1000) {
+      let qi = db
+        .from('crm_intimacoes')
+        .select('processo, tribunal, data')
+        .eq('tenant_id', u.tenant_id)
+        .not('processo', 'is', null);
+      if (comIgnP) qi = qi.eq('ignorada', false); // "não é meu" não vira caso
+      const pg = await qi.order('data', { ascending: false }).order('id').range(de, de + 999);
+      if (pg.error) {
+        error = pg.error;
+        break;
+      }
+      ints.push(...(pg.data ?? []));
+      if ((pg.data ?? []).length < 1000) break;
+    }
     if (error) return reply.code(500).send({ error: error.message });
     const { data: casos } = await db
       .from('crm_casos')
@@ -810,7 +1029,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       }
       mapa.set(dig, m);
     }
-    const processos = [...mapa.values()].sort((a, b) => b.ultima.localeCompare(a.ultima)).slice(0, 100);
+    const processos = [...mapa.values()].sort((a, b) => b.ultima.localeCompare(a.ultima)).slice(0, 500);
     return reply.send({ processos });
   });
 
@@ -1584,6 +1803,52 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { error } = await db.from('crm_eventos').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
+  });
+
+  // ---------- Módulos do escritório (liga/desliga o que aparece no menu) ----------
+  // Cada escritório escolhe o que usa: desligado, o módulo some do menu e
+  // não incomoda quem não precisa. `pronto: false` = chega em breve (só vitrine).
+  const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
+    { id: 'intimacoes', padrao: true, pronto: true },
+    { id: 'aviso_cliente', padrao: false, pronto: false },
+    { id: 'assinatura', padrao: false, pronto: false },
+    { id: 'inpi', padrao: false, pronto: false },
+    { id: 'asaas', padrao: false, pronto: false },
+  ];
+  const lerModulos = (salvo: unknown): Record<string, boolean> => {
+    const obj = salvo && typeof salvo === 'object' ? (salvo as Record<string, unknown>) : {};
+    const out: Record<string, boolean> = {};
+    for (const m of MODULOS) out[m.id] = m.pronto ? (typeof obj[m.id] === 'boolean' ? (obj[m.id] as boolean) : m.padrao) : false;
+    return out;
+  };
+
+  app.get('/api/crm/modulos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db.from('tenants').select('modulos').eq('id', u.tenant_id).maybeSingle();
+    return reply.send({
+      modulos: lerModulos(error ? null : (data as any)?.modulos),
+      catalogo: MODULOS.map((m) => ({ id: m.id, pronto: m.pronto })),
+      pendenteMigracao: !!error,
+    });
+  });
+
+  app.patch('/api/crm/modulos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const id = String(b.id ?? '');
+    const mod = MODULOS.find((m) => m.id === id);
+    if (!mod) return reply.code(400).send({ error: 'módulo desconhecido' });
+    if (!mod.pronto) return reply.code(400).send({ error: 'esse módulo chega em breve' });
+    const { data, error } = await db.from('tenants').select('modulos').eq('id', u.tenant_id).maybeSingle();
+    if (error) return reply.code(400).send({ error: 'peça pra HENRIQUECER rodar a migração dos módulos' });
+    const atual = lerModulos((data as any)?.modulos);
+    atual[id] = b.ligado === true;
+    const { error: e2 } = await db.from('tenants').update({ modulos: atual }).eq('id', u.tenant_id);
+    if (e2) return reply.code(500).send({ error: e2.message });
+    logger.info({ tenant: u.tenant_id, modulo: id, ligado: atual[id], por: u.email }, 'Módulo do CRM alterado');
+    return reply.send({ ok: true, modulos: atual });
   });
 
   // ---------- Perfil (nome e foto do usuário) ----------

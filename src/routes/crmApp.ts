@@ -257,6 +257,55 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .evm.nc,.ev.nc{background:rgba(255,107,94,.15);color:var(--erro);text-decoration:line-through;opacity:1}
 .ev.nc{border-left-color:var(--erro)}
 .dotleg{width:9px;height:9px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:4px}
+.mibadge{margin-left:auto;background:rgba(232,163,61,.18);color:#e8a33d;border:1px solid rgba(232,163,61,.45);font-size:10px;font-weight:800;padding:0 6px;border-radius:9px;line-height:16px}
+@media(max-width:760px){.mibadge{position:absolute;top:2px;right:6px;margin:0}}
+/* página de intimações */
+.ipacoes{display:flex;gap:8px;flex-wrap:wrap}
+.ipabas{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 12px;border-bottom:1px solid var(--linha)}
+.ipabas button{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;cursor:pointer;margin-bottom:-1px}
+.ipabas button.on{color:var(--texto);border-bottom-color:var(--dourado)}
+.ipn{display:inline-block;background:var(--sup1);border:1px solid var(--linha);border-radius:9px;font-size:10.5px;padding:0 6px;margin-left:3px;color:var(--t2)}
+.ipn.am{background:rgba(232,163,61,.16);border-color:rgba(232,163,61,.5);color:#e8a33d}
+.ipfiltros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ipfiltros>input{flex:1;min-width:220px}
+.ipfiltros select{max-width:190px}
+.ipdt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:0}
+.ipdt input{max-width:150px}
+.iplote{position:sticky;top:8px;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--sup3);border:1px solid var(--dourado);border-radius:var(--r3,12px);padding:9px 12px;margin-bottom:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.iplote b{font-size:13px;margin-right:auto}
+.iphead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--linha);font-size:12.5px}
+.iphead label{display:flex;gap:7px;align-items:center;margin:0;font-size:12.5px;color:var(--t2)}
+.iprow{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--linha);align-items:flex-start}
+.iprow:last-of-type{border-bottom:none}
+.iprow.lida .ipcorpo{opacity:.72}
+.ipdata{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;min-width:44px;line-height:1.15}
+.ipdata small{display:block;font-size:10px;color:var(--muted);font-weight:500}
+.ipcorpo{flex:1;min-width:0;cursor:pointer;font-size:13px}
+.ipcorpo:hover b{color:var(--dourado)}
+.ipteor{font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5;overflow-wrap:anywhere}
+.ipbts{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;max-width:240px}
+.ipbts .btn{padding:4px 10px;font-size:11.5px}
+.ipnm{color:var(--muted)}
+.chip.ipc{font-size:9.5px;padding:1px 7px}
+.chip.ipc.am{border-color:rgba(232,163,61,.6);color:#e8a33d}
+.iphist{margin-bottom:12px;border-color:rgba(232,184,75,.45)}
+.ipbar{height:6px;border-radius:4px;background:var(--sup1);overflow:hidden;margin:8px 0 6px}
+.ipbar i{display:block;height:100%;background:var(--dourado);transition:width .4s}
+@media(max-width:760px){.ipacoes{width:100%}.ipacoes .btn{flex:1;justify-content:center}.iprow{flex-wrap:wrap}.ipbts{max-width:none;width:100%;justify-content:flex-start;padding-left:30px}.ipfiltros>input{min-width:100%}}
+/* módulos */
+.modgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.modc{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--linha);border-radius:var(--r3,12px);padding:14px 16px}
+.modc b{font-size:14px}
+.modc p{margin:4px 0 0;line-height:1.5}
+.modc.breve{opacity:.7}
+.modi{width:38px;height:38px;border-radius:10px;background:rgba(232,184,75,.1);color:var(--dourado);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sw{position:relative;width:40px;height:23px;flex-shrink:0;margin:0;cursor:pointer}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw i{position:absolute;inset:0;background:var(--sup1);border:1px solid var(--linha2);border-radius:20px;transition:.2s}
+.sw i::after{content:'';position:absolute;width:17px;height:17px;left:2px;top:2px;border-radius:50%;background:var(--muted);transition:.2s}
+.sw input:checked+i{background:rgba(232,184,75,.25);border-color:var(--dourado)}
+.sw input:checked+i::after{transform:translateX(17px);background:var(--dourado)}
+.sw input:disabled+i{opacity:.5}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -633,10 +682,12 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <button class="mi" data-v="funil" onclick="irPara('funil')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></svg>Funil</button>
     <button class="mi" data-v="leads" onclick="irPara('leads')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Leads</button>
     <button class="mi" data-v="casos" onclick="irPara('casos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>Casos</button>
+    <button class="mi" data-v="intimacoes" onclick="irPara('intimacoes')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/></svg>Intimações<span id="intN" class="mibadge hidden"></span></button>
     <button class="mi" data-v="conversas" onclick="irPara('conversas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>Conversas</button>
     <button class="mi" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Agenda</button>
     <button class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Demandas</button>
     <button class="mi" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Financeiro</button>
+    <button class="mi" data-v="modulos" onclick="irPara('modulos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7"/><path d="M14 17.5h7"/></svg>Módulos</button>
     <button class="mi" data-v="suporte" onclick="irPara('suporte')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg>Suporte<span id="supDot" class="novdot hidden"></span></button>
     <button class="mi" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Novidades<span id="novDot" class="novdot hidden"></span></button>
     <div class="rodape"><button class="perfilbt" onclick="modalPerfil()" title="Editar perfil"><span class="avaW"><span class="ava" id="uAva">H</span><i class="dotON"></i></span><span><b id="uNome"></b><span id="uEsc" class="cargo"></span></span></button><button class="sair" onclick="sair()">Sair</button></div>
@@ -646,6 +697,8 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div id="vw-funil" class="hidden"></div>
     <div id="vw-leads" class="hidden"></div>
     <div id="vw-casos" class="hidden"></div>
+    <div id="vw-intimacoes" class="hidden"></div>
+    <div id="vw-modulos" class="hidden"></div>
     <div id="vw-conversas" class="hidden"></div>
     <div id="vw-agenda" class="hidden"></div>
     <div id="vw-demandas" class="hidden"></div>
@@ -662,8 +715,16 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.6.11';
+var VERSAO='2.7.0';
 var NOVIDADES=[
+ {v:'2.7.0',data:'15/12/2026',titulo:'⚖️ Intimações com página própria + Módulos',itens:[
+  'Nova aba Intimações no menu: todas as publicações da sua OAB numa tela só, sem limite — com busca por processo, parte ou palavra do teor, filtro por tribunal e por período',
+  'Triagem em lote: selecione várias publicações e marque "Ciente — sem prazo" ou "lidas" de uma vez. As que geram prazo viram demanda pelo "+ prazo", como sempre',
+  'Abas Sem destino, Novas, Todas e Tratadas: o número ao lado do menu mostra quantas ainda esperam decisão',
+  'Botão "Não é meu": publicação de homônimo ou de número parecido? Ignore o processo e ele para de aparecer e de avisar — dá pra desfazer quando quiser',
+  'Buscar 1 ano: traz as publicações dos últimos 12 meses do Diário pra montar a carteira inteira num dia só — e o Importar processos cria as pastas de todos de uma vez',
+  'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
+ ]},
  {v:'2.6.11',data:'13/12/2026',titulo:'⏱ Controle de prazos — nenhuma publicação fica sem resposta',itens:[
   'Toda publicação agora pede um destino: ou vira demanda com prazo, ou alguém marca "Ciente — sem prazo". Enquanto ninguém decidir, ela fica marcada como pendente',
   'Cobrador matinal: às 8h10 o sistema avisa no celular quantas publicações dos últimos dias ainda estão sem destino — rede de segurança pros dias corridos',
@@ -978,6 +1039,8 @@ function iniciar(){
   }).catch(function(){});
   api('/api/crm/origens').then(function(d){ORIGENS=d.origens}).catch(function(){});
   atualizarNovDot();
+  carregarModulos();
+  atualizarBadgeIntim();
   irPara('painel');
   // tour das novidades: abre sozinho só quando muda versão GRANDE (x.y) —
   // ajuste pequeno (x.y.Z) não interrompe ninguém
@@ -1088,12 +1151,15 @@ function enviarComentario(alvo,id){
 }
 function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
-  ['painel','funil','leads','casos','conversas','agenda','demandas','financeiro','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  INTIM_PG=v==='intimacoes';
+  ['painel','funil','leads','casos','intimacoes','conversas','agenda','demandas','financeiro','modulos','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v!=='casos')CASO=null;
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
   if(v==='leads')carregarLeads().then(renderLeads);
   if(v==='casos')carregarLeads().then(renderCasos);
+  if(v==='intimacoes')carregarLeads().then(renderIntimPg);
+  if(v==='modulos')renderModulos();
   if(v==='conversas')carregarLeads().then(renderConversas);
   if(v==='agenda')renderAgenda();
   if(v==='demandas')carregarDemandas();
@@ -1403,6 +1469,8 @@ var TOUR_I=0;
 var TOUR_PASSOS=[
  {t:'Bem-vindo ✨',p:'Seu CRM ganhou funções novas. Este tour de 30 segundos mostra onde está cada coisa — pode pular quando quiser.'},
  {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
+ {el:'aside .mi[data-v="intimacoes"]',t:'Intimações — página nova',p:'Todas as publicações da sua OAB numa tela só, com busca, filtros e triagem em lote. O número ao lado mostra quantas ainda esperam destino. E o botão "Não é meu" some com publicação de homônimo.'},
+ {el:'aside .mi[data-v="modulos"]',t:'Módulos',p:'Ligue e desligue o que aparece no seu menu. É por aqui que chegam os próximos módulos: assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
  {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. E com o número do processo salvo, o radar avisa quando ele se movimentar (consulta pública do CNJ). ⚖️'},
@@ -3527,6 +3595,7 @@ function importarProcessosIntim(){
     if(!IMPP.length){toast('Nenhum processo novo nas publicações — os que apareceram já estão vigiados.');return}
     var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Importar processos das intimações</h3>'+
       '<p class="mini" style="margin-top:-6px">Estes processos apareceram nas publicações da sua OAB e ainda não têm pasta no CRM. Cada um vira um caso com o radar de andamentos ligado. Dê o nome do cliente — dá pra renomear depois.</p>'+
+      '<div style="display:flex;gap:8px;margin:4px 0 6px"><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=true});renderImp()">Marcar todos ('+IMPP.length+')</button><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=false});renderImp()">Desmarcar todos</button></div>'+
       '<div id="impLista" style="max-height:340px;overflow:auto"></div>'+
       '<div class="erroMsg" id="impErr"></div>'+
       '<button class="btn" style="width:100%;margin-top:12px" id="impBt" onclick="confirmarImportacao()">Criar casos e vigiar</button>';
@@ -3552,17 +3621,26 @@ function atualizaImpBt(){
 function confirmarImportacao(){
   var itens=IMPP.filter(function(p){return p.sel}).map(function(p){return {processo:p.processo,nome:p.nome.trim()}});
   if(!itens.length)return;
-  var bt=document.getElementById('impBt');bt.disabled=true;bt.textContent='Criando…';
-  api('/api/crm/intimacoes/processos/importar',{method:'POST',body:JSON.stringify({itens:itens})})
-    .then(function(r){fecharModal();toast((r.criados||0)+' caso(s) criados — o radar de andamentos já está de olho');renderCasos()})
-    .catch(function(e){bt.disabled=false;atualizaImpBt();var ee=document.getElementById('impErr');if(ee)ee.textContent='Erro: '+e.message});
+  var bt=document.getElementById('impBt');bt.disabled=true;
+  // o servidor aceita 50 por vez: manda em lotes, um depois do outro
+  var lotes=[];for(var k=0;k<itens.length;k+=50)lotes.push(itens.slice(k,k+50));
+  var criados=0,feitos=0;
+  function proximo(){
+    if(feitos>=lotes.length){fecharModal();toast(criados+' caso(s) criados — o radar de andamentos já está de olho');if(!INTIM_PG)renderCasos();return}
+    bt.textContent='Criando… '+Math.min(itens.length,(feitos+1)*50)+' de '+itens.length;
+    api('/api/crm/intimacoes/processos/importar',{method:'POST',body:JSON.stringify({itens:lotes[feitos]})})
+      .then(function(r){criados+=(r.criados||0);feitos++;proximo()})
+      .catch(function(e){bt.disabled=false;atualizaImpBt();var ee=document.getElementById('impErr');if(ee)ee.textContent='Erro: '+e.message+(criados?' ('+criados+' caso(s) já criados antes do erro)':'')});
+  }
+  proximo();
 }
 function carregarIntimacoes(){
   var box=document.getElementById('intimBox');if(!box)return;
   api('/api/crm/intimacoes').then(function(d){
     INTIM.config=d.config||null;INTIM.lista=d.intimacoes||[];INTIM.naoLidas=d.naoLidas||0;INTIM.pend=!!d.pendenteMigracao;
     INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
-    desenhaIntimacoes();
+    if(d.temIgnorar)IP.temIgn=true;
+    desenhaIntimacoes();aplicarModulos();pintarBadgeIntim();
   }).catch(function(){});
 }
 function desenhaIntimacoes(){
@@ -3600,23 +3678,25 @@ function desenhaIntimacoes(){
         '<br/><span class="mini">'+esc(i.processo||'')+(i.orgao?' · '+esc(String(i.orgao).slice(0,60)):'')+'</span></span>'+
         '<button class="btn ghost sm" style="flex-shrink:0;padding:2px 9px;font-size:10.5px" onclick="event.stopPropagation();demandaDaIntim('+ix+')">+ prazo</button></div>';
     });
-    if(INTIM.lista.length>6)h+='<div class="mini" style="margin-top:7px">Mostrando 6 de '+INTIM.lista.length+' — clique numa intimação pra ver o teor completo.</div>';
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap"><span class="mini">'+(INTIM.lista.length>6?'Mostrando 6 das mais recentes':'Clique numa intimação pra ver o teor completo')+'</span>'+
+      '<button class="btn sm" onclick="irPara(\\'intimacoes\\')">Ver todas e triar'+(INTIM.temTrat&&INTIM.naoTratadas?' ('+INTIM.naoTratadas+' sem destino)':'')+'</button></div>';
   }
   h+='<div class="mini" style="margin-top:9px;opacity:.75">Fonte: DJEN/CNJ (comunicações oficiais) · confira sempre o teor no documento oficial</div></div>';
   box.innerHTML=h;
 }
-function salvarOabIntim(){
-  var num=((document.getElementById('oabNum')||{}).value||'').trim();
-  var uf=((document.getElementById('oabUf')||{}).value||'').trim();
-  var er=document.getElementById('oabErr');var bt=document.getElementById('oabBt');
+function salvarOabIntim(px){
+  px=px||'';
+  var num=((document.getElementById('oabNum'+px)||{}).value||'').trim();
+  var uf=((document.getElementById('oabUf'+px)||{}).value||'').trim();
+  var er=document.getElementById('oabErr'+px);var bt=document.getElementById('oabBt'+px);
   if(!num){if(er)er.textContent='Informe o número da OAB.';return}
   if(!uf){if(er)er.textContent='Escolha a UF.';return}
   if(bt){bt.disabled=true;bt.textContent='Ativando…'}
   api('/api/crm/intimacoes/config',{method:'POST',body:JSON.stringify({oab:num,uf:uf})})
     .then(function(){
       toast('Radar de intimações ativado — buscando as publicações dos últimos 30 dias…');
-      [4000,10000,20000,35000,60000].forEach(function(ms){setTimeout(carregarIntimacoes,ms)});
-      carregarIntimacoes();
+      [4000,10000,20000,35000,60000].forEach(function(ms){setTimeout(function(){carregarIntimacoes();if(INTIM_PG)renderIntimPg()},ms)});
+      carregarIntimacoes();if(INTIM_PG)renderIntimPg();
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
 }
@@ -3635,7 +3715,7 @@ function syncIntim(bt){
     .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
 }
 function abrirIntimacao(ix){
-  var i=INTIM.lista[ix];if(!i)return;
+  var i=listaIntim()[ix];if(!i)return;
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' '+esc(i.tribunal||'Intimação')+(i.tipo?' · '+esc(i.tipo):'')+'</h3>'+
     '<div class="mini" style="margin:4px 0 10px">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'/'+i.data.slice(0,4)+' · ':'')+esc(i.orgao||'')+(i.classe?' · '+esc(i.classe):'')+'</div>'+
     (i.processo?'<label>Processo</label><input value="'+esc(i.processo)+'" readonly onclick="this.select()"/>':'')+
@@ -3644,32 +3724,36 @@ function abrirIntimacao(ix){
     '<div style="display:flex;gap:8px;margin-top:12px">'+
     '<button class="btn" style="flex:1" onclick="fecharModal();demandaDaIntim('+ix+')">+ Criar demanda com prazo</button>'+
     (INTIM.temTrat&&i.tratada===false?'<button class="btn ghost" style="flex:1" title="Vista e sem prazo a cumprir — sai da lista de pendentes" onclick="tratarIntim('+ix+',this)">Ciente — sem prazo</button>':
-      (i.lida?'':'<button class="btn ghost" style="flex:1" onclick="lidaIntim('+ix+',this)">Marcar como lida</button>'))+'</div>');
+      (i.lida?'':'<button class="btn ghost" style="flex:1" onclick="lidaIntim('+ix+',this)">Marcar como lida</button>'))+'</div>'+
+    (IP.temIgn&&i.processo?'<button class="btn ghost sm" style="width:100%;margin-top:8px;color:var(--muted)" title="Homônimo ou número parecido" onclick="naoEMeu('+ix+')">Não é meu — ignorar este processo</button>':''));
   if(!i.lida)lidaIntimSilenciosa(ix);
 }
 function lidaIntimSilenciosa(ix){
-  var i=INTIM.lista[ix];if(!i||i.lida)return;
+  var i=listaIntim()[ix];if(!i||i.lida)return;
   i.lida=true;INTIM.naoLidas=Math.max(0,INTIM.naoLidas-1);
   api('/api/crm/intimacoes/'+i.id+'/lida',{method:'POST',body:JSON.stringify({lida:true})}).catch(function(){});
-  desenhaIntimacoes();
+  redesenhaIntim();
 }
 function lidaIntim(ix,bt){if(bt)bt.disabled=true;lidaIntimSilenciosa(ix);fecharModal()}
 var INTIM_TRATAR_ID=null;
 function tratarIntim(ix,bt){
-  var i=INTIM.lista[ix];if(!i)return;
+  var i=listaIntim()[ix];if(!i)return;
   if(bt){bt.disabled=true;bt.textContent='Salvando…'}
   api('/api/crm/intimacoes/'+i.id+'/tratar',{method:'POST',body:'{}'})
-    .then(function(){i.tratada=true;i.lida=true;INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);fecharModal();toast('Publicação tratada — sem prazo a cumprir');desenhaIntimacoes()})
+    .then(function(){i.tratada=true;i.lida=true;INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);fecharModal();toast('Publicação tratada — sem prazo a cumprir');redesenhaIntim()})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ciente — sem prazo'}toast(e.message,'erro')});
 }
 function tratarIntimSilenciosa(id){
   api('/api/crm/intimacoes/'+id+'/tratar',{method:'POST',body:'{}'}).catch(function(){});
-  for(var k=0;k<INTIM.lista.length;k++){
-    if(INTIM.lista[k].id===id&&INTIM.lista[k].tratada===false){INTIM.lista[k].tratada=true;INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);break}
-  }
+  var achou=false;
+  [INTIM.lista,IP.lista].forEach(function(L){
+    for(var k=0;k<L.length;k++){if(L[k].id===id&&L[k].tratada===false){L[k].tratada=true;L[k].lida=true;achou=true}}
+  });
+  if(achou)INTIM.naoTratadas=Math.max(0,INTIM.naoTratadas-1);
+  redesenhaIntim();
 }
 function demandaDaIntim(ix){
-  var i=INTIM.lista[ix];if(!i)return;
+  var i=listaIntim()[ix];if(!i)return;
   // Inteligência honesta: o prazo vem do PRÓPRIO teor quando ele diz
   // ("no prazo de 15 (quinze) dias úteis"). Sem menção = campo vazio,
   // advogado define. Nada de número inventado em prazo processual.
@@ -3685,6 +3769,282 @@ function demandaDaIntim(ix){
   }
   modalNovaDemanda(null,pre);
   INTIM_TRATAR_ID=(INTIM.temTrat&&i.tratada===false)?i.id:null;
+}
+// ---------- Página de Intimações (v2.7) — triagem do volume todo ----------
+var INTIM_PG=false;
+var IP={status:'sem_destino',q:'',tribunal:'',de:'',ate:'',offset:0,lista:[],total:0,sel:{},tribunais:[],temIgn:false,hist:null,ign:null,carregando:false};
+var IP_BUSCA_T=null,IP_HIST_T=null;
+function listaIntim(){return INTIM_PG?IP.lista:INTIM.lista}
+function redesenhaIntim(){desenhaIntimacoes();if(INTIM_PG)desenhaIntimPg();pintarBadgeIntim()}
+function pintarBadgeIntim(){
+  var b=document.getElementById('intN');if(!b)return;
+  var n=INTIM.temTrat?(INTIM.naoTratadas||0):0;
+  b.textContent=n>99?'99+':String(n);b.classList.toggle('hidden',!n);
+}
+function atualizarBadgeIntim(){
+  api('/api/crm/intimacoes?limite=1').then(function(d){
+    if(!d||!d.config)return;
+    INTIM.naoLidas=d.naoLidas||0;INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
+    pintarBadgeIntim();
+  }).catch(function(){});
+}
+function renderIntimPg(){
+  var el=document.getElementById('vw-intimacoes');if(!el)return;
+  IP.offset=0;IP.sel={};IP.lista=[];IP.ign=null;
+  el.innerHTML='<div class="row"><h2>Intimações</h2></div>'+skl();
+  carregarIntimPg(true);
+}
+function qsIntimPg(extra){
+  var p=['status='+encodeURIComponent(IP.status==='ignorados'?'todas':IP.status),'limite=50','offset='+IP.offset];
+  if(IP.q)p.push('q='+encodeURIComponent(IP.q));
+  if(IP.tribunal)p.push('tribunal='+encodeURIComponent(IP.tribunal));
+  if(IP.de)p.push('de='+IP.de);
+  if(IP.ate)p.push('ate='+IP.ate);
+  if(extra)p.push(extra);
+  return '/api/crm/intimacoes?'+p.join('&');
+}
+function carregarIntimPg(primeira){
+  if(IP.carregando)return;IP.carregando=true;
+  api(qsIntimPg(primeira?'tribunais=1':'')).then(function(d){
+    IP.carregando=false;
+    INTIM.config=d.config||null;INTIM.pend=!!d.pendenteMigracao;
+    INTIM.naoLidas=d.naoLidas||0;INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
+    IP.temIgn=!!d.temIgnorar;
+    if(d.tribunais)IP.tribunais=d.tribunais;
+    IP.lista=IP.offset?IP.lista.concat(d.intimacoes||[]):(d.intimacoes||[]);
+    IP.total=d.total||IP.lista.length;
+    IP.hist=d.historico||null;
+    if(IP.hist&&IP.hist.rodando)vigiarHistorico();
+    desenhaIntimPg();pintarBadgeIntim();
+  }).catch(function(e){IP.carregando=false;var el=document.getElementById('vw-intimacoes');if(el)el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function desenhaIntimPg(){
+  var el=document.getElementById('vw-intimacoes');if(!el||!INTIM_PG)return;
+  var h='<div class="row"><h2>Intimações'+(INTIM.config?' <small class="mini" style="font-weight:500">· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>':'')+'</h2>';
+  if(INTIM.config){
+    h+='<div class="ipacoes"><button class="btn ghost sm" onclick="syncIntimPg(this)">'+ic('rfs',12)+' Verificar agora</button>'+
+      '<button class="btn ghost sm" title="Publicações dos últimos 12 meses — pra migrar a carteira de uma vez" onclick="modalHistorico()">Buscar 1 ano</button>'+
+      '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button></div>';
+  }
+  h+='</div>';
+  if(INTIM.pend){el.innerHTML=h+'<div class="card">Peça pra HENRIQUECER ativar o radar (migração das intimações no banco).</div>';return}
+  if(!INTIM.config){
+    el.innerHTML=h+'<div class="card"><h3>'+ic('scale')+' Radar de intimações <small>· DJEN/CNJ</small></h3>'+
+      '<div class="mini" style="margin:6px 0 10px">Cadastre a OAB do escritório e o CRM vigia o Diário de Justiça Eletrônico Nacional: cada publicação no seu nome aparece aqui, avisa no celular e pede um destino — vira demanda com prazo ou "ciente".</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+      '<input id="oabNumP" placeholder="Número da OAB" inputmode="numeric" style="max-width:170px"/>'+
+      '<select id="oabUfP" style="max-width:110px"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select>'+
+      '<button class="btn" onclick="salvarOabIntim(\\'P\\')" id="oabBtP">Ativar radar</button></div>'+
+      '<div class="erroMsg" id="oabErrP"></div></div>';
+    return;
+  }
+  // histórico em andamento
+  if(IP.hist&&IP.hist.rodando){
+    var pc=Math.round(100*(IP.hist.feitas||0)/Math.max(1,IP.hist.janelas||1));
+    h+='<div class="card iphist"><b>Buscando o histórico de 12 meses no Diário…</b> <span class="mini">'+(IP.hist.feitas||0)+' de '+(IP.hist.janelas||0)+' meses · '+(IP.hist.novas||0)+' publicação(ões) nova(s)</span>'+
+      '<div class="ipbar"><i style="width:'+pc+'%"></i></div><div class="mini">Pode continuar usando o CRM — a lista atualiza sozinha quando terminar.</div></div>';
+  }
+  // abas de status
+  var abas=[['sem_destino','Sem destino',INTIM.temTrat?INTIM.naoTratadas:null],['novas','Novas',INTIM.naoLidas],['todas','Todas',null],['tratadas','Tratadas',null],['ignorados','Não é meu',null]];
+  if(!INTIM.temTrat)abas=abas.filter(function(a){return a[0]!=='sem_destino'&&a[0]!=='tratadas'});
+  if(!IP.temIgn)abas=abas.filter(function(a){return a[0]!=='ignorados'});
+  h+='<div class="ipabas">'+abas.map(function(a){
+    return '<button class="'+(IP.status===a[0]?'on':'')+'" onclick="mudarAbaIntim(\\''+a[0]+'\\')">'+a[1]+(a[2]?' <span class="ipn'+(a[0]==='sem_destino'?' am':'')+'">'+a[2]+'</span>':'')+'</button>'}).join('')+'</div>';
+  if(IP.status==='ignorados'){el.innerHTML=h+'<div id="ipIgn" class="card">'+skl()+'</div>';carregarIgnorados();return}
+  // filtros
+  h+='<div class="ipfiltros">'+
+    '<input id="ipQ" placeholder="Buscar por nº do processo, nome da parte ou palavra do teor" value="'+esc(IP.q)+'" oninput="buscarIntimPg(this.value)"/>'+
+    '<select onchange="IP.tribunal=this.value;recarregarIntimPg()"><option value="">Todos os tribunais</option>'+IP.tribunais.map(function(t){return '<option'+(t===IP.tribunal?' selected':'')+'>'+esc(t)+'</option>'}).join('')+'</select>'+
+    '<label class="ipdt">de <input type="date" value="'+esc(IP.de)+'" onchange="IP.de=this.value;recarregarIntimPg()"/></label>'+
+    '<label class="ipdt">até <input type="date" value="'+esc(IP.ate)+'" onchange="IP.ate=this.value;recarregarIntimPg()"/></label>'+
+    (IP.q||IP.tribunal||IP.de||IP.ate?'<button class="btn ghost sm" onclick="limparFiltrosIntim()">Limpar filtros</button>':'')+
+    '</div>';
+  // barra de lote
+  var nsel=Object.keys(IP.sel).length;
+  h+='<div class="iplote'+(nsel?'':' hidden')+'" id="ipLote"><b id="ipLoteN">'+nsel+' selecionada(s)</b>'+
+    (INTIM.temTrat?'<button class="btn sm" onclick="loteIntim(\\'ciente\\',this)" title="Vistas e sem prazo a cumprir">Ciente — sem prazo</button>':'')+
+    '<button class="btn ghost sm" onclick="loteIntim(\\'lida\\',this)">Marcar como lidas</button>'+
+    '<button class="btn ghost sm" onclick="IP.sel={};desenhaIntimPg()">Limpar seleção</button></div>';
+  // lista
+  if(!IP.lista.length){
+    var msg=IP.status==='sem_destino'?['Tudo com destino','Nenhuma publicação esperando decisão. Cada nova que chegar aparece aqui até alguém criar a demanda ou marcar "ciente".']:
+      (IP.q||IP.tribunal||IP.de||IP.ate)?['Nada encontrado','Nenhuma publicação com esses filtros.']:['Nenhuma publicação aqui','O radar confere o Diário às 7h45, 9h20 e a cada 12h — sozinho.'];
+    h+='<div class="card">'+vz(msg[0],msg[1])+'</div>';
+    el.innerHTML=h;return;
+  }
+  var todasSel=IP.lista.length&&IP.lista.every(function(i){return IP.sel[i.id]});
+  h+='<div class="card iplista"><div class="iphead"><label><input type="checkbox" style="width:auto"'+(todasSel?' checked':'')+' onchange="selTodasIntim(this.checked)"/> Selecionar as '+IP.lista.length+' carregadas</label>'+
+    '<span class="mini">'+IP.lista.length+' de '+IP.total+'</span></div>';
+  IP.lista.forEach(function(i,ix){
+    var sd=INTIM.temTrat&&i.tratada===false;
+    var teor=String(i.teor||'');
+    h+='<div class="iprow'+(i.lida?' lida':'')+'">'+
+      '<input type="checkbox" style="width:auto;margin-top:3px"'+(IP.sel[i.id]?' checked':'')+' onchange="selIntim(\\''+i.id+'\\',this.checked)"/>'+
+      '<div class="ipdata">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'<small>'+i.data.slice(0,4)+'</small>':'—')+'</div>'+
+      '<div class="ipcorpo" onclick="abrirIntimacao('+ix+')">'+
+        '<div><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip ipc">nova</span>')+(sd?' <span class="chip ipc am">sem destino</span>':'')+'</div>'+
+        '<div class="mini">'+esc(i.processo||'sem nº de processo')+(i.orgao?' · '+esc(String(i.orgao).slice(0,70)):'')+'</div>'+
+        (teor?'<div class="ipteor">'+esc(teor.slice(0,220))+(teor.length>220?'…':'')+'</div>':'')+
+      '</div>'+
+      '<div class="ipbts">'+
+        '<button class="btn sm" onclick="demandaDaIntim('+ix+')">+ prazo</button>'+
+        (sd?'<button class="btn ghost sm" onclick="tratarIntim('+ix+',this)">Ciente</button>':'')+
+        (IP.temIgn&&i.processo?'<button class="btn ghost sm ipnm" title="Homônimo ou número parecido: some daqui e não avisa mais" onclick="naoEMeu('+ix+')">Não é meu</button>':'')+
+      '</div></div>';
+  });
+  if(IP.lista.length<IP.total)h+='<button class="btn ghost" style="width:100%;margin-top:10px" onclick="maisIntimPg(this)">Carregar mais ('+(IP.total-IP.lista.length)+' restantes)</button>';
+  h+='<div class="mini" style="margin-top:10px;opacity:.75">Fonte: DJEN/CNJ (comunicações oficiais) · confira sempre o teor no documento oficial</div></div>';
+  el.innerHTML=h;
+}
+function mudarAbaIntim(a){IP.status=a;IP.offset=0;IP.sel={};if(a==='ignorados'){desenhaIntimPg();return}recarregarIntimPg()}
+function recarregarIntimPg(){IP.offset=0;IP.sel={};carregarIntimPg(false)}
+function maisIntimPg(bt){if(bt){bt.disabled=true;bt.textContent='Carregando…'}IP.offset=IP.lista.length;carregarIntimPg(false)}
+function buscarIntimPg(v){
+  clearTimeout(IP_BUSCA_T);
+  IP_BUSCA_T=setTimeout(function(){
+    IP.q=String(v||'').trim();recarregarIntimPg();
+    setTimeout(function(){var i=document.getElementById('ipQ');if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}},350);
+  },450);
+}
+function limparFiltrosIntim(){IP.q='';IP.tribunal='';IP.de='';IP.ate='';recarregarIntimPg()}
+function selIntim(id,on){
+  if(on)IP.sel[id]=1;else delete IP.sel[id];
+  var n=Object.keys(IP.sel).length;
+  var b=document.getElementById('ipLote');if(b)b.classList.toggle('hidden',!n);
+  var t=document.getElementById('ipLoteN');if(t)t.textContent=n+' selecionada(s)';
+}
+function selTodasIntim(on){IP.lista.forEach(function(i){if(on)IP.sel[i.id]=1;else delete IP.sel[i.id]});desenhaIntimPg()}
+function loteIntim(acao,bt){
+  var ids=Object.keys(IP.sel);if(!ids.length)return;
+  if(acao==='ciente'&&!confirm('Marcar '+ids.length+' publicação(ões) como "ciente — sem prazo"?\\n\\nUse só pras que não geram prazo. As que geram, crie a demanda pelo "+ prazo".'))return;
+  if(bt){bt.disabled=true}
+  api('/api/crm/intimacoes/lote',{method:'POST',body:JSON.stringify({ids:ids,acao:acao})})
+    .then(function(r){IP.sel={};toast((r.alteradas||0)+' publicação(ões) '+(acao==='ciente'?'tratadas':'marcadas como lidas'));recarregarIntimPg()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function syncIntimPg(bt){
+  if(bt)bt.disabled=true;
+  api('/api/crm/intimacoes/sync',{method:'POST'})
+    .then(function(d){toast(d.novas?(d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');renderIntimPg()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+// ----- "Não é meu" -----
+function naoEMeu(ix){
+  var i=listaIntim()[ix];if(!i||!i.processo)return;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Não é meu</h3>'+
+    '<p class="mini" style="margin-top:-2px">O processo <b>'+esc(i.processo)+'</b> sai da sua lista e as próximas publicações dele não avisam mais ninguém. Dá pra desfazer quando quiser, na aba "Não é meu".</p>'+
+    '<label>Motivo (opcional)</label><input id="nmMot" placeholder="Ex: homônimo — outro Francisco"/>'+
+    '<div class="erroMsg" id="nmErr"></div>'+
+    '<button class="btn" style="width:100%;margin-top:12px" id="nmBt" onclick="confirmarNaoEMeu('+ix+')">Ignorar este processo</button>');
+}
+function confirmarNaoEMeu(ix){
+  var i=listaIntim()[ix];if(!i)return;
+  var bt=document.getElementById('nmBt');if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  var mot=((document.getElementById('nmMot')||{}).value||'').trim();
+  api('/api/crm/intimacoes/ignorar',{method:'POST',body:JSON.stringify({processo:i.processo,motivo:mot})})
+    .then(function(r){fecharModal();toast('Processo ignorado — '+(r.ocultadas||0)+' publicação(ões) saíram da lista');if(INTIM_PG)recarregarIntimPg();else carregarIntimacoes()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ignorar este processo'}var er=document.getElementById('nmErr');if(er)er.textContent=e.message});
+}
+function carregarIgnorados(){
+  api('/api/crm/intimacoes/ignorados').then(function(d){
+    IP.ign=d.ignorados||[];
+    var box=document.getElementById('ipIgn');if(!box)return;
+    if(!IP.ign.length){box.innerHTML=vz('Nenhum processo ignorado','Quando aparecer publicação que não é sua (homônimo, número parecido), use "Não é meu" nela — o processo vem pra cá e para de avisar.');return}
+    box.innerHTML='<div class="mini" style="margin-bottom:8px">Publicações destes processos continuam guardadas, mas não aparecem nem avisam. "Desfazer" traz tudo de volta.</div>'+
+      IP.ign.map(function(g,k){
+        return '<div class="iprow" style="align-items:center"><div class="ipcorpo" style="cursor:default"><b>'+esc(g.processo)+'</b><div class="mini">'+(g.motivo?esc(g.motivo)+' · ':'')+'desde '+new Date(g.created_at).toLocaleDateString('pt-BR')+'</div></div>'+
+          '<div class="ipbts"><button class="btn ghost sm" onclick="desfazerIgnorado('+k+',this)">Desfazer</button></div></div>'}).join('');
+  }).catch(function(e){var box=document.getElementById('ipIgn');if(box)box.innerHTML='<i>'+esc(e.message)+'</i>'});
+}
+function desfazerIgnorado(k,bt){
+  var g=(IP.ign||[])[k];if(!g)return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/intimacoes/ignorados/'+encodeURIComponent(g.id),{method:'DELETE'})
+    .then(function(r){toast('Processo de volta — '+(r.voltaram||0)+' publicação(ões) voltaram pra lista');carregarIgnorados();atualizarBadgeIntim()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+// ----- Histórico de 1 ano -----
+function modalHistorico(){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Buscar 1 ano de publicações</h3>'+
+    '<p style="font-size:13.5px;line-height:1.6;margin-top:6px">O CRM busca no Diário oficial as publicações da sua OAB dos <b>últimos 12 meses</b> — é o jeito de trazer a carteira inteira num dia só.</p>'+
+    '<ul class="novlist"><li>As dos <b>últimos 30 dias</b> entram como pendentes (pedem destino, como sempre).</li>'+
+    '<li>As <b>mais antigas</b> entram como histórico já tratado — servem pra montar a carteira e a pasta de cada processo, sem enxurrada de avisos.</li>'+
+    '<li>Leva alguns minutos e não dispara notificação. Depois, use <b>Importar processos</b> pra criar as pastas.</li></ul>'+
+    '<div class="erroMsg" id="hiErr"></div>'+
+    '<button class="btn" style="width:100%;margin-top:12px" id="hiBt" onclick="iniciarHistoricoIntim()">Buscar agora</button>');
+}
+function iniciarHistoricoIntim(){
+  var bt=document.getElementById('hiBt');if(bt){bt.disabled=true;bt.textContent='Iniciando…'}
+  api('/api/crm/intimacoes/historico',{method:'POST'})
+    .then(function(r){fecharModal();IP.hist=r.historico||null;toast('Buscando 12 meses no Diário — pode continuar usando o CRM');desenhaIntimPg();vigiarHistorico()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Buscar agora'}var er=document.getElementById('hiErr');if(er)er.textContent=e.message});
+}
+function vigiarHistorico(){
+  clearTimeout(IP_HIST_T);
+  IP_HIST_T=setTimeout(function(){
+    api('/api/crm/intimacoes/historico').then(function(d){
+      IP.hist=d.historico||null;
+      if(IP.hist&&IP.hist.rodando){if(INTIM_PG)desenhaIntimPg();vigiarHistorico();return}
+      if(IP.hist){toast('Histórico pronto: '+(IP.hist.novas||0)+' publicação(ões) trazidas'+(IP.hist.falhas?' ('+IP.hist.falhas+' mês(es) sem resposta do Diário — tente de novo mais tarde)':''),IP.hist.falhas?'erro':'')}
+      if(INTIM_PG)renderIntimPg();
+    }).catch(function(){vigiarHistorico()});
+  },4000);
+}
+// ---------- Módulos do escritório ----------
+var MODS={intimacoes:true};var MOD_CAT=[];var MOD_PEND=false;
+var MOD_INFO={
+  intimacoes:['scale','Intimações (DJEN)','Publicações da sua OAB no Diário oficial com controle de prazos: cada publicação pede um destino — vira demanda ou "ciente".'],
+  aviso_cliente:['msg','Aviso de andamento ao cliente','Quando o processo anda, o cliente recebe a novidade no WhatsApp em linguagem simples. Você aprova antes de enviar.'],
+  assinatura:['pen','Assinatura eletrônica','Contrato gerado e assinado dentro do CRM: código de confirmação no WhatsApp do cliente e registro de provas no PDF.'],
+  inpi:['tag','Marcas no INPI','Vigia a revista semanal do INPI e avisa cada despacho dos processos de marca do escritório.'],
+  asaas:['din','Cobrança Asaas','Boleto e Pix gerados no Financeiro, baixa automática quando o cliente paga e lembretes pelo WhatsApp do escritório — sem pagar aviso ao Asaas.']
+};
+var MOD_SVG={
+  scale:'<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/>',
+  msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+  pen:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  tag:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
+  din:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'
+};
+function carregarModulos(){
+  return api('/api/crm/modulos').then(function(d){
+    MODS=d.modulos||MODS;MOD_CAT=d.catalogo||[];MOD_PEND=!!d.pendenteMigracao;aplicarModulos();
+  }).catch(function(){});
+}
+function aplicarModulos(){
+  var b=document.querySelector('aside .mi[data-v="intimacoes"]');
+  if(b)b.classList.toggle('hidden',MODS.intimacoes===false);
+  var box=document.getElementById('intimBox');
+  if(box)box.classList.toggle('hidden',MODS.intimacoes===false);
+}
+function renderModulos(){
+  var el=document.getElementById('vw-modulos');if(!el)return;
+  el.innerHTML='<div class="row"><h2>Módulos</h2></div>'+skl();
+  carregarModulos().then(desenhaModulos);
+}
+function desenhaModulos(){
+  var el=document.getElementById('vw-modulos');if(!el)return;
+  var h='<div class="row"><h2>Módulos</h2></div>'+
+    '<p class="mini" style="margin:-6px 0 16px;max-width:640px">Cada escritório usa o CRM do seu jeito: ligue só o que faz sentido pra sua área. Módulo desligado some do menu — liga de volta quando quiser, nada se perde.</p>';
+  if(MOD_PEND)h+='<div class="card mini" style="margin-bottom:12px">Peça pra HENRIQUECER ativar os módulos (migração no banco) — por enquanto vale o padrão.</div>';
+  h+='<div class="modgrid">';
+  var cat=MOD_CAT.length?MOD_CAT:[{id:'intimacoes',pronto:true}];
+  cat.forEach(function(m){
+    var inf=MOD_INFO[m.id];if(!inf)return;
+    var on=!!MODS[m.id];
+    h+='<div class="modc'+(m.pronto?'':' breve')+'"><div class="modi"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(MOD_SVG[inf[0]]||'')+'</svg></div>'+
+      '<div style="flex:1;min-width:0"><b>'+esc(inf[1])+'</b><p class="mini">'+esc(inf[2])+'</p></div>'+
+      (m.pronto?'<label class="sw" title="'+(on?'Desligar':'Ligar')+'"><input type="checkbox"'+(on?' checked':'')+(MOD_PEND?' disabled':'')+' onchange="mudarModulo(\\''+m.id+'\\',this.checked,this)"/><i></i></label>':'<span class="chip ipc">Em breve</span>')+
+      '</div>';
+  });
+  h+='</div>';
+  el.innerHTML=h;
+}
+function mudarModulo(id,on,inp){
+  if(inp)inp.disabled=true;
+  api('/api/crm/modulos',{method:'PATCH',body:JSON.stringify({id:id,ligado:on})})
+    .then(function(d){MODS=d.modulos||MODS;aplicarModulos();desenhaModulos();toast((MOD_INFO[id]||['',id])[1]+(on?' ligado — já está no menu':' desligado — saiu do menu'))})
+    .catch(function(e){if(inp){inp.disabled=false;inp.checked=!on}toast(e.message,'erro')});
 }
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;

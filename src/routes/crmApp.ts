@@ -773,6 +773,8 @@ var NOVIDADES=[
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
   'Menu organizado em Comercial, Escritório, Gestão e Ajuda — e o botão "Recolher barra" deixa só os ícones, pra sobrar mais tela',
   'No celular: os 5 atalhos mais usados na barra de baixo e o resto no botão "Mais", sem precisar arrastar',
+  'Painel com seta e porcentagem em relação ao período anterior: leads novos, compromissos realizados, vendas e conversão — subiu ou caiu, você vê na hora',
+  'Tecla Esc fecha qualquer janela aberta',
   'Visual mais limpo: ícones finos no lugar dos últimos emojis dos botões, e os avisos de confirmação agora aparecem no canto, sem tampar a tela',
   'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
  ]},
@@ -1474,6 +1476,8 @@ document.addEventListener('keydown',function(ev){
     var app=document.getElementById('telaApp');
     if(app&&!app.classList.contains('hidden')){ev.preventDefault();if(BUSCA.aberta)fecharBusca();else abrirBusca()}
   }
+  // Esc fecha a janela aberta (sem atrapalhar a busca, que trata o próprio Esc)
+  if(ev.key==='Escape'&&!(typeof BUSCA!=='undefined'&&BUSCA.aberta)){var md=document.getElementById('modal');if(md&&md.innerHTML)fecharModal()}
 });
 // Mensagem com anexo salvo: extrai o [arquivo:...] e vira botão de download
 function renderMsg(content){
@@ -1707,6 +1711,13 @@ function verLeadsDoDia(dia){
   if(LEADS.length)mostrar();
   else carregarLeads().then(mostrar).catch(function(){toast('Não consegui carregar os leads.','erro')});
 }
+function qsAnterior(dias){
+  var p2=function(n){return(n<10?'0':'')+n};var iso=function(t){var d=new Date(t);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+  var D=864e5;
+  if(dias==='pers'&&PR.de&&PR.ate){var a=Date.parse(PR.de+'T12:00:00'),b=Date.parse(PR.ate+'T12:00:00');var n=Math.round((b-a)/D)+1;return 'de='+iso(a-n*D)+'&ate='+iso(a-D)}
+  var n2=dias==='pers'?30:(Number(dias)||7);var hoje=Date.now();
+  return 'de='+iso(hoje-2*n2*D)+'&ate='+iso(hoje-n2*D-D);
+}
 function renderPainel(dias){
   var el=document.getElementById('vw-painel');
   el.innerHTML=skl();
@@ -1714,9 +1725,10 @@ function renderPainel(dias){
   Promise.all([
     api('/api/crm/dashboard?'+qs),
     api('/api/crm/resumo-dia').catch(function(){return null}),
-    api('/api/crm/dashboard?dias=14').catch(function(){return null})
+    api('/api/crm/dashboard?dias=14').catch(function(){return null}),
+    api('/api/crm/dashboard?'+qsAnterior(dias)).catch(function(){return null})
   ]).then(function(rs){
-    var d=rs[0];var R=rs[1];var d14=rs[2];
+    var d=rs[0];var R=rs[1];var d14=rs[2];var dA=rs[3];
     var k=d.kpis,h='';
     var nm=nomeCurto();
     var dataLonga=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
@@ -1743,6 +1755,16 @@ function renderPainel(dias){
     h+=semanaHtml(d14);
     h+='<div class="kpis">';
     var conv=k.leads_novos>0?Math.round(k.fechadas/k.leads_novos*100)+'%':'—';
+    // seta e % sobre o período anterior (mesmo tamanho, logo antes)
+    var kA=dA&&dA.kpis;
+    var vs=function(atual,ant,emPontos){
+      if(!kA||ant==null)return '';
+      if(emPontos){var dp=Math.round(atual-ant);if(!dp)return '<span class="finvar">= período anterior</span>';return '<span class="finvar '+(dp>0?'up':'dn')+'">'+(dp>0?'▲ ':'▼ ')+Math.abs(dp)+' p.p. vs anterior</span>'}
+      if(!ant)return atual?'<span class="finvar up">▲ novo no período</span>':'';
+      var p=Math.round((atual-ant)/ant*100);if(!p)return '<span class="finvar">= período anterior</span>';
+      return '<span class="finvar '+(p>0?'up':'dn')+'">'+(p>0?'▲ ':'▼ ')+Math.abs(p)+'% vs anterior</span>'};
+    var convN=k.leads_novos>0?k.fechadas/k.leads_novos*100:0;var convA=kA&&kA.leads_novos>0?kA.fechadas/kA.leads_novos*100:null;
+    var TR={'Leads novos':vs(k.leads_novos,kA&&kA.leads_novos),'Compromissos realizados':vs(k.reunioes_realizadas,kA&&kA.reunioes_realizadas),'Vendas fechadas':vs(k.fechadas,kA&&kA.fechadas),'Conversão em venda':convA==null?'':vs(convN,convA,true)};
     [[k.leads_novos,'Leads novos',"irPara('leads')"],
      [k.em_triagem,'Em triagem','verTriagem()'],
      [k.reunioes_agendadas,'Compromissos agendados',"irPara('agenda')"],
@@ -1750,7 +1772,7 @@ function renderPainel(dias){
      [k.fechadas,'Vendas fechadas',"irPara('casos')"],
      [conv,'Conversão em venda',"irPara('funil')"],
      [k.tempo_medio_min+'min','Tempo médio triagem','']].forEach(function(x){
-      h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+'><div class="n">'+x[0]+'</div><div class="l">'+x[1]+'</div></div>'});
+      h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+'><div class="n">'+x[0]+'</div><div class="l">'+x[1]+(TR[x[1]]||'')+'</div></div>'});
     h+='</div>';
     // gráfico + reuniões
     var max=Math.max.apply(null,d.serie.map(function(s){return s.total}).concat([1]));

@@ -150,6 +150,10 @@ produto em execução: `automacoes/` (Apps Script), `docs/`, vídeos e scripts d
 - reached by: P6 (chave); P5 (token de equipe, papel `operador`, com lista de ações bloqueadas); P2 só recebe 401
 - input: header `x-admin-key` ou `x-admin-token`; criação de tenant, convites, webhooks da Evolution, reativação.
 - invariants:
+  - I9c O painel da agência só baixa arquivos da pasta de SUPORTE do escritório
+    (`<tenant>/suporte/…`, reporte de problema); anexos e documentos dos clientes do
+    escritório nunca são servidos ao painel. Enforced: `src/routes/admin.ts`
+    `GET /admin/suporte/:tenantId/arquivo` (regex do caminho + `urlObjeto`).
   - I10 A autorização do `/admin/*` decide pela rota que o roteador casou
     (`req.routeOptions.url`), nunca pelo texto cru de `req.url` — o roteador decodifica
     `%XX` no caminho e ignora a query string. Chaves comparadas em tempo constante;

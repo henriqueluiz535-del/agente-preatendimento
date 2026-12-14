@@ -3156,10 +3156,14 @@ function finAviso(){
 }
 function grafMeses(lista){
   var W=640,H=210,pb=26,pt=14,n=lista.length||1;
-  var max=1;lista.forEach(function(m){max=Math.max(max,m.entrou,m.saiu)});
+  var max=1;lista.forEach(function(m){max=Math.max(max,m.entrou,m.saiu,m.acumulado||0)});
   var gw=(W-20)/n,bw=Math.min(26,gw/3);
   var s='<svg viewBox="0 0 '+W+' '+H+'" class="fingraf" role="img" aria-label="Entrou e saiu por mês">';
   [0.25,0.5,0.75,1].forEach(function(f){var y=H-pb-(H-pb-pt)*f;s+='<line x1="10" x2="'+(W-10)+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--linha)"/>'});
+  // resultado acumulado: linha dourada por cima das barras (negativo encosta no zero)
+  var pts=lista.map(function(m,i){var x=10+gw*i+gw/2;var v=Math.max(0,m.acumulado||0);return x+','+(H-pb-(H-pb-pt)*v/max)}).join(' ');
+  if(lista.length>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:var(--dourado);stroke-width:2.5;stroke-linejoin:round"/>';
+  lista.forEach(function(m,i){var x=10+gw*i+gw/2;var v=Math.max(0,m.acumulado||0);s+='<circle cx="'+x+'" cy="'+(H-pb-(H-pb-pt)*v/max)+'" r="3.5" style="fill:var(--dourado)"><title>'+mesRot(m.mes)+' · acumulado '+brl(m.acumulado||0)+'</title></circle>'});
   lista.forEach(function(m,i){
     var x=10+gw*i+gw/2;
     var he=(H-pb-pt)*m.entrou/max,hs=(H-pb-pt)*m.saiu/max;
@@ -3183,12 +3187,12 @@ function desenhaFinGeral(){
     '<div class="kpi" style="cursor:pointer" onclick="FIN.aba=\\'inad\\';renderFinanceiro()"><div class="n din" style="color:var(--erro)">'+brl(r.inadimplencia.total)+'</div><div class="l">Em atraso · '+r.inadimplencia.clientes+' cliente(s)</div></div></div>';
   h+='<div class="g2" style="display:grid;grid-template-columns:2fr 1fr;gap:14px">'+
     '<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Entrou × saiu por mês</h3>'+selMesesFin()+'</div>'+grafMeses(r.mesAMes)+
-    '<div class="mini"><span class="dotleg" style="background:var(--ok)"></span>Entrou <span class="dotleg" style="background:var(--erro);margin-left:10px"></span>Saiu · passe o mouse nas barras pra ver o valor</div></div>'+
+    '<div class="mini"><span class="dotleg" style="background:var(--ok)"></span>Entrou <span class="dotleg" style="background:var(--erro);margin-left:10px"></span>Saiu <span class="dotleg" style="background:var(--dourado);margin-left:10px"></span>Resultado acumulado · passe o mouse pra ver os valores</div></div>'+
     '<div class="card"><h3 style="margin:0 0 10px">Para onde foi o dinheiro</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+'</div></div>';
   c.innerHTML=h;
 }
 function selMesesFin(){
-  return '<select style="max-width:150px;width:auto" onchange="FIN.meses=this.value;carregarRelatorio()">'+[['3','3 meses'],['6','6 meses'],['12','12 meses'],['ano','Este ano']].map(function(o){return '<option value="'+o[0]+'"'+(FIN.meses===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>';
+  return '<select style="max-width:150px" onchange="FIN.meses=this.value;carregarRelatorio()">'+[['3','3 meses'],['6','6 meses'],['12','12 meses'],['ano','Este ano']].map(function(o){return '<option value="'+o[0]+'"'+(FIN.meses===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>';
 }
 function barrasCat(lista,vazio){
   if(!lista||!lista.length)return '<div class="mini">'+vazio+'</div>';
@@ -3202,15 +3206,22 @@ function desenhaResultado(){
   if(FIN.ordem==='melhor')L.sort(function(a,b){return b.resultado-a.resultado});
   else if(FIN.ordem==='pior')L.sort(function(a,b){return a.resultado-b.resultado});
   else L.reverse();
-  var h=finAviso()+'<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+selMesesFin()+
-    '<select style="max-width:210px;width:auto" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
+  var T=r.totais;var mg=T.entrou>0?Math.round(T.resultado/T.entrou*1000)/10:null;
+  var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
+    '<div class="kpi"><div class="n din" style="color:'+(T.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(T.resultado)+'</div><div class="l">Resultado do período'+(mg!=null?' · margem '+String(mg).replace('.',',')+'%':'')+'</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(T.entrou)+'</div><div class="l">Receita recebida</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(T.saiu)+'</div><div class="l">Despesa paga</div></div></div>'+
+    '<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+selMesesFin()+
+    '<select style="max-width:190px" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
     '<button class="btn ghost sm" onclick="exportarResultado()">Exportar planilha (CSV)</button></div>';
-  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Resultado</th><th>A receber (aberto)</th><th>A pagar (aberto)</th></tr></thead><tbody>';
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Resultado</th><th>Margem</th><th>Acumulado</th><th>A receber (aberto)</th><th>A pagar (aberto)</th></tr></thead><tbody>';
   L.forEach(function(m){
     h+='<tr style="cursor:default"><td><b>'+mesRot(m.mes)+'</b></td><td style="color:var(--ok)">'+brl(m.entrou)+'</td><td style="color:var(--erro)">'+brl(m.saiu)+'</td>'+
-      '<td style="font-weight:800;color:'+(m.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(m.resultado)+'</td><td class="mini">'+brl(m.aReceber)+'</td><td class="mini">'+brl(m.aPagar)+'</td></tr>';
+      '<td style="font-weight:800;color:'+(m.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(m.resultado)+'</td>'+
+      '<td>'+(m.margem==null?'<span class="mini">—</span>':String(m.margem).replace('.',',')+'%')+'</td><td style="font-weight:700">'+brl(m.acumulado)+'</td>'+
+      '<td class="mini">'+brl(m.aReceber)+'</td><td class="mini">'+brl(m.aPagar)+'</td></tr>';
   });
-  h+='<tr style="cursor:default;border-top:2px solid var(--linha2)"><td><b>Total</b></td><td style="color:var(--ok);font-weight:800">'+brl(r.totais.entrou)+'</td><td style="color:var(--erro);font-weight:800">'+brl(r.totais.saiu)+'</td><td style="font-weight:800;color:'+(r.totais.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(r.totais.resultado)+'</td><td></td><td></td></tr>';
+  h+='<tr style="cursor:default;border-top:2px solid var(--linha2)"><td><b>Total</b></td><td style="color:var(--ok);font-weight:800">'+brl(r.totais.entrou)+'</td><td style="color:var(--erro);font-weight:800">'+brl(r.totais.saiu)+'</td><td style="font-weight:800;color:'+(r.totais.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(r.totais.resultado)+'</td><td>'+(mg!=null?String(mg).replace('.',',')+'%':'')+'</td><td></td><td></td><td></td></tr>';
   h+='</tbody></table></div>';
   h+='<div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px"><div class="card"><h3 style="margin:0 0 10px">Receitas por categoria</h3>'+barrasCat(r.categoriasReceita,'Nada recebido no período.')+'</div>'+
     '<div class="card"><h3 style="margin:0 0 10px">Despesas por categoria</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+'</div></div>';
@@ -3224,9 +3235,9 @@ function baixarCSV(nome,linhas){
 function numBR(v){return (Number(v)||0).toFixed(2).replace('.',',')}
 function exportarResultado(){
   var r=FIN.rel;if(!r)return;
-  var L=[['Mês','Entrou','Saiu','Resultado','A receber (aberto)','A pagar (aberto)']];
-  r.mesAMes.forEach(function(m){L.push([m.mes,numBR(m.entrou),numBR(m.saiu),numBR(m.resultado),numBR(m.aReceber),numBR(m.aPagar)])});
-  L.push(['Total',numBR(r.totais.entrou),numBR(r.totais.saiu),numBR(r.totais.resultado),'','']);
+  var L=[['Mês','Entrou','Saiu','Resultado','Margem (%)','Acumulado','A receber (aberto)','A pagar (aberto)']];
+  r.mesAMes.forEach(function(m){L.push([m.mes,numBR(m.entrou),numBR(m.saiu),numBR(m.resultado),m.margem==null?'':String(m.margem).replace('.',','),numBR(m.acumulado),numBR(m.aReceber),numBR(m.aPagar)])});
+  L.push(['Total',numBR(r.totais.entrou),numBR(r.totais.saiu),numBR(r.totais.resultado),'','','','']);
   baixarCSV('resultado-mensal-'+r.hoje+'.csv',L);
 }
 function desenhaFluxo(){
@@ -3238,6 +3249,7 @@ function desenhaFluxo(){
     '<div class="kpi"><div class="n din" style="color:'+((f.semanas.length&&f.semanas[f.semanas.length-1].saldo>=0)?'var(--ok)':'var(--erro)')+'">'+brl(f.semanas.length?f.semanas[f.semanas.length-1].saldo:0)+'</div><div class="l">Saldo previsto em 3 meses</div></div></div>';
   var max=1;f.semanas.forEach(function(s){max=Math.max(max,Math.abs(s.saldo))});
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Semana</th><th>Vai entrar</th><th>Vai sair</th><th>Saldo acumulado</th><th style="width:30%"></th></tr></thead><tbody>';
+  if(f.atrasadoReceber||f.atrasadoPagar)h+='<tr style="cursor:default;background:rgba(255,107,94,.05)"><td><b>Vencido em aberto</b></td><td style="color:var(--ok)">'+brl(f.atrasadoReceber)+'</td><td style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</td><td colspan="2" class="mini">já venceu e ainda não foi pago — não entra no saldo abaixo</td></tr>';
   f.semanas.forEach(function(s){
     var p=Math.round(Math.abs(s.saldo)/max*100);
     h+='<tr style="cursor:default"><td>'+dataBR(s.de).slice(0,5)+' – '+dataBR(s.ate).slice(0,5)+'</td><td style="color:var(--ok)">'+brl(s.entra)+'</td><td style="color:var(--erro)">'+brl(s.sai)+'</td>'+
@@ -3249,19 +3261,36 @@ function desenhaFluxo(){
 function desenhaInad(){
   var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
   var I=r.inadimplencia;
+  var T=r.totais;
   var h='<div class="kpis" style="margin-bottom:14px">'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(I.total)+'</div><div class="l">Total em atraso</div></div>'+
-    '<div class="kpi"><div class="n">'+I.clientes+'</div><div class="l">Cliente(s) devendo</div></div>'+
-    '<div class="kpi"><div class="n">'+I.parcelas+'</div><div class="l">Cobrança(s) vencida(s)</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(T.faturado)+'</div><div class="l">Faturado no período</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(I.total)+'</div><div class="l">Vencido em aberto · '+I.clientes+' cliente(s)</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(I.totalAberto||0)+'</div><div class="l">Total em aberto (hoje)</div></div>'+
     '<div class="kpi"><div class="n">'+String(I.taxaMesAtual).replace('.',',')+'%</div><div class="l">Inadimplência do mês</div></div></div>';
+  // quanto tempo está vencido + inadimplência por mês
+  var maxI=1;(I.idade||[]).forEach(function(f){maxI=Math.max(maxI,f.valor)});
+  var idadeH=(I.idade||[]).map(function(f,k){var p=Math.round(f.valor/maxI*100);
+    return '<div class="fincat"><div><span>'+esc(f.faixa)+'</span><b><small class="mini" style="font-weight:500;margin-right:6px">'+f.qtd+' cobrança(s)</small>'+brl(f.valor)+'</b></div><i><u style="width:'+p+'%'+(k===4&&f.valor?';background:var(--erro)':'')+'"></u></i></div>'}).join('');
+  var porMesH=r.mesAMes.map(function(m){var p=Math.min(100,m.inadPct||0);
+    return '<div class="fincat"><div><span>'+mesRot(m.mes)+' <small class="mini">'+brl(m.vencidoAberto)+' de '+brl(m.faturado)+'</small></span><b>'+String(m.inadPct||0).replace('.',',')+'%</b></div><i><u style="width:'+p+'%;background:'+(p>30?'var(--erro)':p>10?'#e8a33d':'var(--ok)')+'"></u></i></div>'}).join('');
+  h+='<div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">'+
+    '<div class="card"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">Quanto tempo está vencido</h3><span class="mini">foto de hoje</span></div>'+idadeH+'</div>'+
+    '<div class="card"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">Inadimplência por mês</h3><span style="display:flex;gap:6px;align-items:center">'+selMesesFin()+'<button class="btn ghost sm" onclick="exportarInad()">CSV</button></span></div>'+porMesH+'</div></div>';
   if(!I.lista.length){c.innerHTML=h+'<div class="card">'+vz('Ninguém em atraso','Todos os clientes estão em dia. Quando uma parcela vencer sem pagamento, ela aparece aqui.')+'</div>';return}
-  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Cliente</th><th>Em atraso</th><th>Cobranças</th><th>Atraso</th><th></th></tr></thead><tbody>';
+  h+='<h3 style="margin:4px 0 10px">Quem está devendo</h3><div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Cliente</th><th>Em atraso</th><th>Cobranças</th><th>Atraso</th><th></th></tr></thead><tbody>';
   I.lista.forEach(function(d,k){
     var cor=d.diasAtraso>60?'var(--erro)':d.diasAtraso>15?'#e8a33d':'var(--t2)';
     h+='<tr style="cursor:default"><td><b>'+esc(d.cliente)+'</b></td><td style="font-weight:800;color:var(--erro)">'+brl(d.valor)+'</td><td>'+d.qtd+'</td><td style="color:'+cor+';font-weight:700">'+d.diasAtraso+' dia(s)</td>'+
       '<td style="text-align:right;white-space:nowrap">'+(d.lead?'<button class="btn ghost sm" onclick="cobrarDevedor('+k+')">Cobrar</button> <button class="btn ghost sm" onclick="FIN.honLead=\\''+esc(d.lead)+'\\';FIN.aba=\\'honorarios\\';renderFinanceiro()">Ver parcelas</button>':'')+'</td></tr>';
   });
   c.innerHTML=h+'</tbody></table></div>';
+}
+function exportarInad(){
+  var r=FIN.rel;if(!r)return;
+  var L=[['Mês','Faturado','Vencido em aberto','Inadimplência (%)']];
+  r.mesAMes.forEach(function(m){L.push([m.mes,numBR(m.faturado),numBR(m.vencidoAberto),String(m.inadPct||0).replace('.',',')])});
+  L.push(['Total',numBR(r.totais.faturado),numBR(r.totais.vencidoAberto),'']);
+  baixarCSV('inadimplencia-'+r.hoje+'.csv',L);
 }
 function cobrarDevedor(k){
   var d=FIN.rel&&FIN.rel.inadimplencia.lista[k];if(!d||!d.lead)return;
@@ -3352,7 +3381,7 @@ function modalLanc(tipo,id){
     '<div class="duo"><div><label>Valor (R$) *</label><input id="fl_val" inputmode="decimal" placeholder="0,00"/></div><div><label>Vencimento *</label><input id="fl_venc" type="date"/></div></div>'+
     '<div class="duo"><div><label>Categoria</label><select id="fl_cat" onchange="if(this.value===\\'__nova\\')novaCatFin(\\''+tipo+'\\')">'+optsCat(tipo,l&&l.categoria)+'</select></div>'+
     '<div><label>Forma de pagamento</label><select id="fl_forma">'+FORMAS_FIN.map(function(f){return '<option value="'+f[0]+'"'+(l&&l.forma===f[0]?' selected':'')+'>'+f[1]+'</option>'}).join('')+'</select></div></div>'+
-    (desp?'<label>Fornecedor</label><input id="fl_quem" maxlength="120" placeholder="Ex.: Imobiliária Central"/>':
+    (desp?'<label>Fornecedor</label><input id="fl_quem" maxlength="120" list="fl_forn" autocomplete="off" placeholder="Ex.: Imobiliária Central"/><datalist id="fl_forn">'+((FIN.cats&&FIN.cats.fornecedores)||[]).map(function(f){return '<option value="'+esc(f)+'">'}).join('')+'</datalist>':
       '<div class="duo"><div><label>Cliente (opcional)</label><select id="fl_lead"><option value="">—</option>'+LEADS.map(function(x){return '<option value="'+x.id+'"'+(l&&l.lead_id===x.id?' selected':'')+'>'+esc(x.nome||'(sem nome)')+'</option>'}).join('')+'</select></div><div><label>Ou quem pagou</label><input id="fl_quem" maxlength="120"/></div></div>');
   if(!ed){
     h+='<label>Repetição</label><select id="fl_rep" onchange="document.getElementById(\\'fl_nbox\\').classList.toggle(\\'hidden\\',this.value!==\\'parc\\')"><option value="uma">Só uma vez</option><option value="parc">Parcelado</option><option value="mes">Todo mês (conta fixa)</option></select>'+

@@ -139,7 +139,19 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
       .eq('tenant_id', u.tenant_id)
       .order('nome')
       .limit(500);
-    return reply.send({ padrao: CATEGORIAS_PADRAO, proprias: error ? [] : data ?? [], pendenteMigracao: !!error });
+    let fornecedores: string[] = [];
+    if (!error) {
+      const { data: fs } = await db
+        .from('crm_lancamentos')
+        .select('contraparte')
+        .eq('tenant_id', u.tenant_id)
+        .eq('tipo', 'despesa')
+        .not('contraparte', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      fornecedores = [...new Set((fs ?? []).map((x: any) => String(x.contraparte)))].slice(0, 300).sort();
+    }
+    return reply.send({ padrao: CATEGORIAS_PADRAO, proprias: error ? [] : data ?? [], fornecedores, pendenteMigracao: !!error });
   });
 
   app.post('/api/crm/fin/categorias', async (req, reply) => {
@@ -401,7 +413,7 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
     // Mês a mês (caixa realizado + previsto)
     const chaves: string[] = [];
     for (let m = ini.slice(0, 7); m < fimMes.slice(0, 7); m = somarMeses(`${m}-01`, 1).slice(0, 7)) chaves.push(m);
-    const porMes = new Map(chaves.map((k) => [k, { mes: k, entrou: 0, saiu: 0, aReceber: 0, aPagar: 0 }]));
+    const porMes = new Map(chaves.map((k) => [k, { mes: k, entrou: 0, saiu: 0, aReceber: 0, aPagar: 0, faturado: 0, vencidoAberto: 0 }]));
     const catDesp = new Map<string, number>();
     const catRec = new Map<string, number>();
     for (const m of movs) {
@@ -414,6 +426,13 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
         const mapa = m.tipo === 'receita' ? catRec : catDesp;
         mapa.set(m.categoria, (mapa.get(m.categoria) ?? 0) + m.valor);
       }
+      if (m.tipo === 'receita' && m.venc >= ini && m.venc < fimMes) {
+        const g = porMes.get(m.venc.slice(0, 7));
+        if (g) {
+          g.faturado += m.valor;
+          if (!m.pago && m.venc < hoje) g.vencidoAberto += m.valor;
+        }
+      }
       if (!m.pago && m.venc >= ini && m.venc < fimMes) {
         const g = porMes.get(m.venc.slice(0, 7));
         if (g) {
@@ -422,8 +441,14 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
         }
       }
     }
+    let acumulado0 = 0;
     const mesAMes = [...porMes.values()].map((g) => ({
       ...g,
+      faturado: dinheiro(g.faturado),
+      vencidoAberto: dinheiro(g.vencidoAberto),
+      inadPct: g.faturado > 0 ? Math.round((g.vencidoAberto / g.faturado) * 1000) / 10 : 0,
+      margem: g.entrou > 0 ? Math.round(((g.entrou - g.saiu) / g.entrou) * 1000) / 10 : null,
+      acumulado: dinheiro((acumulado0 += g.entrou - g.saiu)),
       entrou: dinheiro(g.entrou),
       saiu: dinheiro(g.saiu),
       resultado: dinheiro(g.entrou - g.saiu),
@@ -446,6 +471,22 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
       if (m.venc < d.maisAntiga) d.maisAntiga = m.venc;
       devedores.set(k, d);
     }
+    // Quanto tempo está vencido (foto de hoje, independe do período)
+    const faixas = [
+      { faixa: 'A vencer', min: -Infinity, max: 0 },
+      { faixa: 'Vencido 1–15 dias', min: 1, max: 15 },
+      { faixa: 'Vencido 16–30 dias', min: 16, max: 30 },
+      { faixa: 'Vencido 31–60 dias', min: 31, max: 60 },
+      { faixa: 'Vencido há mais de 60 dias', min: 61, max: Infinity },
+    ].map((f) => ({ ...f, qtd: 0, valor: 0 }));
+    for (const m of movs) {
+      if (m.tipo !== 'receita' || m.pago) continue;
+      const atraso = Math.round((Date.parse(hoje) - Date.parse(m.venc)) / 86400_000);
+      const f = faixas.find((x) => atraso >= x.min && atraso <= x.max) ?? faixas[0];
+      f.qtd++;
+      f.valor += m.valor;
+    }
+    const idade = faixas.map((f) => ({ faixa: f.faixa, qtd: f.qtd, valor: dinheiro(f.valor) }));
     const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400_000);
     const inadimplentes = [...devedores.values()]
       .map((d) => ({ ...d, valor: dinheiro(d.valor), diasAtraso: diasEntre(d.maisAntiga, hoje) }))
@@ -490,6 +531,8 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
         entrou: dinheiro(mesAMes.reduce((s, g) => s + g.entrou, 0)),
         saiu: dinheiro(mesAMes.reduce((s, g) => s + g.saiu, 0)),
         resultado: dinheiro(mesAMes.reduce((s, g) => s + g.resultado, 0)),
+        faturado: dinheiro(mesAMes.reduce((s, g) => s + g.faturado, 0)),
+        vencidoAberto: dinheiro(mesAMes.reduce((s, g) => s + g.vencidoAberto, 0)),
       },
       categoriasDespesa: ordenar(catDesp),
       categoriasReceita: ordenar(catRec),
@@ -498,6 +541,8 @@ export async function crmFinanceiroRoutes(app: FastifyInstance): Promise<void> {
         parcelas: vencidoQtd,
         clientes: devedores.size,
         taxaMesAtual: venceuMes > 0 ? Math.round((naoPagoMes / venceuMes) * 1000) / 10 : 0,
+        totalAberto: dinheiro(idade.reduce((s, f) => s + f.valor, 0)),
+        idade,
         lista: inadimplentes,
       },
       fluxo: { semanas, atrasadoReceber: dinheiro(vencidoTotal), atrasadoPagar },

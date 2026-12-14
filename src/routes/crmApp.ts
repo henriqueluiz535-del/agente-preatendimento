@@ -527,6 +527,35 @@ tbody tr{transition:background .12s ease}
 .leadc.pri-baixa{border-left:3px solid rgba(150,160,180,.35)}
 .prib{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border-radius:999px;margin:5px 4px 0 0}
 .prib.u{background:rgba(255,107,94,.14);color:var(--erro);border:1px solid rgba(255,107,94,.35)}
+.prib.cf{background:rgba(232,184,75,.16);color:var(--dourado);border:1px solid rgba(232,184,75,.45)}
+.prib.ag{background:var(--sup2);color:var(--muted);border:1px solid var(--linha)}
+.lockb{display:inline-flex;align-items:center;justify-content:center;width:18px;height:17px;border-radius:6px;margin:5px 4px 0 0;background:var(--sup2);color:var(--muted);vertical-align:bottom}
+.deb{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin:5px 4px 0 0;background:var(--sup2);color:var(--muted)}
+.pqwrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.pq{background:var(--sup1);border:1px solid var(--linha);color:var(--texto);font:inherit;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px;cursor:pointer}
+.pq.on{background:rgba(232,184,75,.16);border-color:rgba(232,184,75,.6);color:var(--dourado)}
+.lqwrap{position:relative}
+.lqres{display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:220px;overflow:auto}
+.lqres:empty{display:none}
+.lqres button{text-align:left;background:var(--sup1);border:1px solid var(--linha);color:var(--texto);font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;cursor:pointer}
+.lqres button:hover{border-color:rgba(232,184,75,.5)}
+.lqres small{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+.lqvz{font-size:12px;color:var(--muted);padding:4px 2px}
+.dhtit{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+.dhres{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:7px 10px;border-radius:8px;margin-bottom:8px}
+.dhres.atr{background:rgba(255,107,94,.1);color:var(--erro);border:1px solid rgba(255,107,94,.3)}
+.dhres.ok{background:rgba(62,207,142,.08);color:var(--ok);border:1px solid rgba(62,207,142,.3)}
+.dhl{border-left:2px solid var(--linha);margin-left:5px;padding-left:0}
+.dhi{position:relative;display:flex;gap:10px;padding:5px 0 7px 14px;font-size:12.5px;color:var(--texto);line-height:1.45}
+.dhi>i{position:absolute;left:-6px;top:10px;width:10px;height:10px;border-radius:50%;background:var(--sup3);border:2px solid var(--bg)}
+.dhi.c>i{background:var(--azul)}.dhi.ok>i{background:var(--ok)}.dhi.v>i{background:var(--erro)}.dhi.dv>i{background:#e8a33d}
+.dhi.v{color:var(--erro);font-weight:700}
+.dhi small{color:var(--muted);font-size:11px;white-space:nowrap}
+.dhi p{margin:3px 0 0;padding:7px 10px;background:var(--sup1);border:1px solid var(--linha);border-radius:4px 10px 10px 10px;white-space:pre-wrap;word-break:break-word}
+.dhi.c{padding-right:26px}.dhi .cmtx{position:absolute;right:0;top:4px}
+.dmfoot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.dmfoot .btn{flex:1 1 auto;white-space:nowrap}
+.grrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--linha);border-radius:9px;margin-bottom:6px}
+.grrow small{display:block;color:var(--muted);font-size:11.5px}
 .prib.a2{background:rgba(232,163,61,.12);color:#e8a33d;border:1px solid rgba(232,163,61,.35)}
 .ckchip{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--linha);color:var(--muted);margin:5px 4px 0 0}
 .ckchip.full{color:var(--ok);border-color:rgba(62,207,142,.4)}
@@ -831,6 +860,10 @@ var NOVIDADES=[
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
   'Nova aba Equipe (pro administrador): convide pessoas com papel de escritório — sócio, advogado, estagiário, comercial, financeiro ou secretária',
   'Ao criar o acesso, o sistema já monta a mensagem com link, e-mail e senha: um toque e ela vai pelo seu WhatsApp',
+  'Demandas com dono: escolha pra quem vai (uma ou várias pessoas, ou um grupo como "Superendividamento") e se só quem está nela vê',
+  'Quem recebe marca "feita" e a demanda sai do quadro dele; ela fica em "Para conferir" pra quem passou até ser conferida e encerrada (ou devolvida pra ajustar)',
+  'Histórico da demanda: quem passou e quando, cada comentário, mudança de prazo, quando foi feita e se foi depois do prazo. Comentou, todo mundo da demanda é avisado',
+  'Vincular cliente na demanda agora é por busca: nome, nome do WhatsApp, telefone, nº do processo ou observação',
   'Acesso por área: pra cada pessoa você escolhe, em Funil, Conversas, Casos, Intimações, Agenda, Demandas e Financeiro, se ela não vê, só vê ou vê e edita — o papel já traz um padrão e você ajusta o que quiser',
   'Na equipe: lápis edita, sino manda um aviso direto pro celular da pessoa e os três pontinhos desativam (o histórico fica) ou excluem. O plano comporta até 20 pessoas ativas',
   'Dados do escritório (CPF ou CNPJ, endereço e contato) num lugar só — base pros contratos e cobranças',
@@ -2681,6 +2714,7 @@ function tickHtml(m){
 function rotuloQuote(role){return role==='user'?'Cliente':role==='assistant'?'Júria':'Você'}
 // ---------- ícones SVG da interface (emoji fica pra push e conversa) ----------
 var IC={
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
  down:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
  users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
  pin:'<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>',
@@ -3400,7 +3434,7 @@ var PAPEL_INFO={
 };
 var FIN_INFO={padrao:'Padrão do papel',nao:'Não vê',ve:'Só vê',edita:'Vê e edita'};
 function carregarEu(){
-  return api('/api/crm/eu').then(function(d){EU=d||EU;aplicarPermissoes()}).catch(function(){});
+  return api('/api/crm/eu').then(function(d){EU=d||EU;aplicarPermissoes();carregarTime().catch(function(){})}).catch(function(){});
 }
 function aplicarPermissoes(){
   var A=EU.acessos||{};
@@ -4268,17 +4302,200 @@ function excluirEvento(id){
 }
 
 // =============== DEMANDAS ===============
-var DEMANDAS=[]; var DM={modo:'quadro',resp:'',minhas:false};
+var DEMANDAS=[]; var DM={modo:'quadro',resp:'',minhas:false,d3:false,eu:'',admin:false};
+// ---------- Demandas com dono: pra quem, grupos, quem vê, feita → conferida, histórico ----------
+var TIME=[],GRUPOS=[],ENV_TMP=[],GRUPO_TMP='',LEADQ_SEL='';
+function euId(){return DM.eu||(EU&&EU.id)||''}
+function souCriador(d){return !!d.criado_por&&d.criado_por===euId()}
+function envolvidosDe(d){return Array.isArray(d.envolvidos)?d.envolvidos:[]}
+function paraConferir(d){return d.status==='feita'&&(souCriador(d)||(!d.criado_por&&DM.admin))}
+function nomeTime(id){var m=TIME.find(function(x){return x.id===id});return m?String(m.nome||'').split(/\\s+/)[0]:''}
+function carregarTime(){
+  return Promise.all([api('/api/crm/time').catch(function(){return {membros:[]}}),api('/api/crm/grupos').catch(function(){return {grupos:[]}})])
+    .then(function(r){TIME=r[0].membros||[];if(r[0].eu)DM.eu=r[0].eu;if(r[0].d3!==undefined)DM.d3=!!r[0].d3;if(r[0].admin!==undefined)DM.admin=!!r[0].admin;GRUPOS=r[1].grupos||[]});
+}
+function usaPraQuem(){return DM.d3&&TIME.length>1}
+function praQuemHtml(d){
+  if(!usaPraQuem())return '<label>Responsável</label><input id="d_resp" placeholder="Ex: Dra. Ana" value="'+esc(d?d.responsavel||'':'')+'"/>';
+  var vis=d?(d.visibilidade||'todos'):'envolvidos';
+  var h='<label>Pra quem</label><div class="pqwrap" id="d_pq"></div>';
+  if(GRUPOS.length){
+    h+='<div class="duo"><div><label>Ou um grupo</label><select id="d_grp" onchange="GRUPO_TMP=this.value;pintarPraQuem()"><option value="">— nenhum —</option>'+
+      GRUPOS.map(function(g){return '<option value="'+g.id+'"'+(GRUPO_TMP===g.id?' selected':'')+'>'+esc(g.nome)+'</option>'}).join('')+'</select></div>';
+  }else h+='<div class="duo"><div><label>Grupo</label><button class="btn ghost sm" style="width:100%" onclick="abrirGrupos()">+ Criar grupo</button></div>';
+  h+='<div><label>Quem vê</label><select id="d_vis"><option value="envolvidos"'+(vis==='envolvidos'?' selected':'')+'>Só quem está nela</option><option value="todos"'+(vis==='todos'?' selected':'')+'>Todo o escritório</option></select></div></div>'+
+    '<p class="mini" style="margin:4px 0 0">"Só quem está nela": quem passou, quem recebeu e o administrador. Quem você citar com @ nos comentários também passa a ver.</p>';
+  return h;
+}
+function pintarPraQuem(){
+  var el=document.getElementById('d_pq');if(!el)return;
+  var doGrupo=[];
+  if(GRUPO_TMP){var g=GRUPOS.find(function(x){return x.id===GRUPO_TMP});if(g&&Array.isArray(g.membros))doGrupo=g.membros}
+  el.innerHTML=TIME.map(function(m){
+    var on=ENV_TMP.indexOf(m.id)>-1||doGrupo.indexOf(m.id)>-1;
+    var trav=doGrupo.indexOf(m.id)>-1;
+    return '<button type="button" class="pq'+(on?' on':'')+'"'+(trav?' title="Faz parte do grupo escolhido"':'')+' onclick="alternarPq(\\''+m.id+'\\')">'+(on?ic('check',12)+' ':'')+esc(String(m.nome||'').split(/\\s+/).slice(0,2).join(' '))+(m.id===euId()?' (eu)':'')+'</button>';
+  }).join('');
+}
+function alternarPq(id){var i=ENV_TMP.indexOf(id);if(i>-1)ENV_TMP.splice(i,1);else ENV_TMP.push(id);pintarPraQuem()}
+function camposPraQuem(body){
+  if(!usaPraQuem()){var r=document.getElementById('d_resp');body.responsavel=r?r.value.trim():'';return body}
+  body.envolvidos=ENV_TMP.slice();body.grupo_id=GRUPO_TMP||null;
+  var v=document.getElementById('d_vis');body.visibilidade=v?v.value:'todos';
+  return body;
+}
+// ---- busca de cliente: nome, telefone, nº do processo ou observações ----
+function leadBuscaHtml(sel){
+  LEADQ_SEL=sel||'';
+  var l=sel?LEADS.find(function(x){return x.id===sel}):null;
+  return '<label>Cliente / lead vinculado</label><div class="lqwrap"><input id="d_leadq" autocomplete="off" placeholder="Busque por nome, telefone, nº do processo ou observação" value="'+esc(l?(l.nome||''):'')+'" oninput="buscarLeadDem(this.value)" onfocus="buscarLeadDem(this.value)"/>'+
+    '<input type="hidden" id="d_lead" value="'+esc(sel||'')+'"/><div id="d_leadr" class="lqres"></div></div>';
+}
+function procNum(l){var c=l&&l.crm_casos;if(Array.isArray(c))c=c[0];return c&&c.numero_processo?String(c.numero_processo):''}
+function buscarLeadDem(q){
+  var box=document.getElementById('d_leadr');if(!box)return;
+  var hid=document.getElementById('d_lead');
+  var t=normB(String(q||'').trim());
+  if(!t){if(hid)hid.value='';box.innerHTML='';return}
+  if(hid){var atual=LEADS.find(function(x){return x.id===hid.value});if(!atual||normB(atual.nome||'')!==t)hid.value=''}
+  var dig=t.replace(/\\D/g,'');
+  var res=LEADS.filter(function(l){
+    var c=l.conversations||{};
+    var tx=normB([l.nome,c.nome_contato,l.notas,l.resumo_caso,l.area_juridica].join(' '));
+    if(tx.indexOf(t)>-1)return true;
+    if(dig.length>=4){var tel=String(c.contato||l.telefone||'').replace(/\\D/g,'');var pr=procNum(l).replace(/\\D/g,'');if(tel.indexOf(dig)>-1||pr.indexOf(dig)>-1)return true}
+    return false;
+  }).slice(0,8);
+  if(!res.length){box.innerHTML='<div class="lqvz">Ninguém com "'+esc(q)+'". Tente o telefone, o nº do processo ou outro nome.</div>';return}
+  box.innerHTML=res.map(function(l){
+    var c=l.conversations||{};var extra=[];
+    if(c.nome_contato&&normB(c.nome_contato)!==normB(l.nome||''))extra.push('WhatsApp: '+c.nome_contato);
+    if(procNum(l))extra.push('Proc. '+procNum(l));
+    else if(c.contato)extra.push(String(c.contato).replace(/@.*/,''));
+    return '<button type="button" onclick="escolherLeadDem(\\''+l.id+'\\')"><b>'+esc(l.nome||'(sem nome)')+'</b>'+(extra.length?'<small>'+esc(extra.join(' · '))+'</small>':'')+'</button>';
+  }).join('');
+}
+function escolherLeadDem(id){
+  var l=LEADS.find(function(x){return x.id===id});if(!l)return;
+  document.getElementById('d_lead').value=id;document.getElementById('d_leadq').value=l.nome||'';
+  document.getElementById('d_leadr').innerHTML='';
+}
+// ---- histórico (linha do tempo) ----
+function dtHist(iso){return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
+function histHtml(id){
+  return '<h3 class="dhtit">Histórico</h3><div id="dHist" class="mini">Carregando…</div>'+
+    '<div class="cmtform"><input id="cmtTxt" placeholder="Comente aqui… quem está na demanda é avisado. Use @nome pra chamar mais alguém" onkeydown="if(event.key===\\'Enter\\')comentarDem(\\''+id+'\\')"/>'+
+    '<button class="btn sm" onclick="comentarDem(\\''+id+'\\')">Enviar</button></div>';
+}
+function carregarHist(id){
+  api('/api/crm/demandas/'+id+'/historico').then(function(r){
+    var box=document.getElementById('dHist');if(!box)return;
+    var d=r.demanda||{};var it=[];
+    if(!r.d3||!(r.eventos||[]).some(function(e){return e.tipo==='criada'}))
+      it.push({em:d.created_at,tipo:'criada',autor:d.criado_por_nome||'',texto:'Demanda criada'+(d.responsavel?' · responsável: '+d.responsavel:'')});
+    (r.eventos||[]).forEach(function(e){it.push({em:e.created_at,tipo:e.tipo,autor:e.autor_nome,texto:e.texto})});
+    (r.comentarios||[]).forEach(function(c){it.push({em:c.created_at,tipo:'comentario',autor:c.autor,texto:c.texto,id:c.id,autor_id:c.autor_id})});
+    var fim=d.feita_em||d.concluida_em;
+    if(d.prazo){
+      var pz=String(d.prazo).slice(0,10);
+      var venceu=(fim?String(fim).slice(0,10):hojeISOf())>pz;
+      if(venceu)it.push({em:pz+'T23:59:00',tipo:'prazo_venceu',autor:'',texto:'Prazo venceu ('+pz.slice(8,10)+'/'+pz.slice(5,7)+')'});
+    }
+    it.sort(function(a,b){return String(a.em)<String(b.em)?-1:1});
+    var res='';
+    if(d.prazo&&fim){
+      var dias=Math.round((new Date(String(fim).slice(0,10)+'T12:00:00')-new Date(String(d.prazo).slice(0,10)+'T12:00:00'))/86400000);
+      res=dias>0?'<div class="dhres atr">'+ic('alerta',13)+' Feita '+dias+' dia'+(dias>1?'s':'')+' depois do prazo</div>':'<div class="dhres ok">'+ic('check',13)+' Feita dentro do prazo</div>';
+    }else if(d.prazo&&String(d.prazo).slice(0,10)<hojeISOf()&&d.status!=='concluida'){
+      res='<div class="dhres atr">'+ic('alerta',13)+' Prazo vencido e ainda não feita</div>';
+    }
+    box.innerHTML=res+'<div class="dhl">'+it.map(function(x){
+      if(x.tipo==='comentario'){
+        var meu=x.autor_id?x.autor_id===euId():false;
+        var apaga=(meu||DM.admin)?'<button class="bico cmtx" title="Apagar comentário" onclick="apagarCmtDem(\\''+x.id+'\\',\\''+id+'\\')">'+ic('x',12)+'</button>':'';
+        return '<div class="dhi c">'+apaga+'<i></i><div><b>'+esc(x.autor||'—')+'</b> <small>'+dtHist(x.em)+'</small><p>'+esc(x.texto)+'</p></div></div>';
+      }
+      var cls=x.tipo==='prazo_venceu'?' v':(x.tipo==='feita'||x.tipo==='conferida'||x.tipo==='concluida'?' ok':(x.tipo==='devolvida'?' dv':''));
+      var qdo=x.tipo==='prazo_venceu'?String(x.em).slice(8,10)+'/'+String(x.em).slice(5,7):dtHist(x.em);
+      return '<div class="dhi'+cls+'"><i></i><div>'+(x.autor?'<b>'+esc(x.autor)+'</b> ':'')+esc(x.texto)+' <small>'+qdo+'</small></div></div>';
+    }).join('')+'</div>'+(!r.d3?'<p class="mini" style="opacity:.7">O histórico completo (quem passou, quando mudou o prazo, quando foi feita) começa a ser gravado depois da atualização do banco.</p>':'');
+  }).catch(function(e){var box=document.getElementById('dHist');if(box)box.innerHTML='<i>'+esc(e.message)+'</i>'});
+}
+function comentarDem(id){
+  var inp=document.getElementById('cmtTxt');var t=(inp.value||'').trim();if(!t)return;
+  inp.value='';
+  api('/api/crm/comentarios',{method:'POST',body:JSON.stringify({texto:t,demanda_id:id})})
+    .then(function(){carregarHist(id)}).catch(function(e){toast(e.message,'erro')});
+}
+function apagarCmtDem(cid,id){
+  if(!confirm('Apagar este comentário?'))return;
+  api('/api/crm/comentarios/'+encodeURIComponent(cid),{method:'DELETE'}).then(function(){carregarHist(id)}).catch(function(e){toast(e.message,'erro')});
+}
+// ---- feita / conferir / devolver ----
+function aposMover(r,st){
+  fecharModal();carregarDemandas();
+  if(r&&r.status==='feita'&&st!=='feita'){
+    toast('Marcada como feita. Foi pra quem passou conferir');
+  }else if(r&&r.status==='concluida'&&st==='concluida')toast('Demanda encerrada');
+}
+function devolverDemanda(id){
+  var m=prompt('O que precisa ajustar? (a pessoa recebe esse recado)');
+  if(m===null)return;
+  api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify({status:'em_andamento',motivo:m})})
+    .then(function(){fecharModal();carregarDemandas();toast('Devolvida pra ajustar')})
+    .catch(function(e){toast(e.message,'erro')});
+}
+// ---- grupos de trabalho ----
+function abrirGrupos(){
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('users')+' Grupos de trabalho</h3>'+
+    '<p class="mini">Ex.: "Superendividamento" com o João e a Fábia. Na demanda, escolha o grupo e todo mundo dele recebe.</p><div id="grLista">';
+  if(!GRUPOS.length)h+='<p class="mini" style="opacity:.7">Nenhum grupo ainda.</p>';
+  GRUPOS.forEach(function(g){
+    h+='<div class="grrow"><div><b>'+esc(g.nome)+'</b><small>'+esc((g.membros||[]).map(nomeTime).filter(Boolean).join(', ')||'—')+'</small></div>'+
+      '<div style="display:flex;gap:4px"><button class="bico" title="Editar grupo" onclick="editarGrupo(\\''+g.id+'\\')">'+ic('pen',14)+'</button>'+
+      '<button class="bico" title="Excluir grupo" onclick="excluirGrupo(\\''+g.id+'\\')">'+ic('x',14)+'</button></div></div>';
+  });
+  h+='</div><label>Novo grupo</label><input id="gr_nome" placeholder="Ex: Superendividamento"/><div class="pqwrap" id="gr_pq"></div>'+
+    '<div class="erroMsg" id="gr_err"></div><button class="btn" id="gr_bt" style="width:100%;margin-top:10px" onclick="criarGrupo()">Criar grupo</button>';
+  abrirModal(h);GR_TMP=[];GR_EDIT='';pintarGrPq();
+}
+var GR_TMP=[],GR_EDIT='';
+function editarGrupo(id){
+  var g=GRUPOS.find(function(x){return x.id===id});if(!g)return;
+  GR_EDIT=id;GR_TMP=(g.membros||[]).slice();
+  document.getElementById('gr_nome').value=g.nome||'';pintarGrPq();
+  var bt=document.getElementById('gr_bt');if(bt)bt.textContent='Salvar grupo';
+  document.getElementById('gr_nome').focus();
+}
+function pintarGrPq(){
+  var el=document.getElementById('gr_pq');if(!el)return;
+  el.innerHTML=TIME.map(function(m){var on=GR_TMP.indexOf(m.id)>-1;
+    return '<button type="button" class="pq'+(on?' on':'')+'" onclick="alternarGr(\\''+m.id+'\\')">'+(on?ic('check',12)+' ':'')+esc(String(m.nome||'').split(/\\s+/).slice(0,2).join(' '))+'</button>'}).join('');
+}
+function alternarGr(id){var i=GR_TMP.indexOf(id);if(i>-1)GR_TMP.splice(i,1);else GR_TMP.push(id);pintarGrPq()}
+function criarGrupo(){
+  var n=(document.getElementById('gr_nome').value||'').trim();var er=document.getElementById('gr_err');
+  if(!n){er.textContent='Dê um nome ao grupo.';return}
+  if(!GR_TMP.length){er.textContent='Escolha pelo menos uma pessoa.';return}
+  api(GR_EDIT?'/api/crm/grupos/'+GR_EDIT:'/api/crm/grupos',{method:GR_EDIT?'PATCH':'POST',body:JSON.stringify({nome:n,membros:GR_TMP})})
+    .then(function(){return carregarTime()}).then(function(){toast(GR_EDIT?'Grupo salvo':'Grupo criado');abrirGrupos()})
+    .catch(function(e){er.textContent=e.message});
+}
+function excluirGrupo(id){
+  if(!confirm('Excluir este grupo? As demandas já passadas continuam com as pessoas.'))return;
+  api('/api/crm/grupos/'+id,{method:'DELETE'}).then(function(){return carregarTime()}).then(abrirGrupos).catch(function(e){toast(e.message,'erro')});
+}
+
 var ST_DEM=[['a_fazer','A fazer'],['em_andamento','Em andamento'],['concluida','Concluídas']];
-function stDemLabel(s){var f=ST_DEM.filter(function(x){return x[0]===s});return f.length?f[0][1]:s}
+function stDemLabel(s){if(s==='feita')return 'Feita, aguardando conferência';var f=ST_DEM.filter(function(x){return x[0]===s});return f.length?f[0][1]:s}
 function priW(d){var w={urgente:0,alta:1,normal:2,baixa:3};return w[d.prioridade]!==undefined?w[d.prioridade]:2}
-function ehMeu(d){var n=normB((localStorage.getItem('crm_nome')||'').trim());if(!n)return true;var r=normB(String(d.responsavel||'').trim());return !!r&&(r===n||r.indexOf(n)>-1||n.indexOf(r)>-1)}
+function ehMeu(d){if(DM.d3&&(d.criado_por||envolvidosDe(d).length))return envolvidosDe(d).indexOf(euId())>-1||paraConferir(d);var n=normB((localStorage.getItem('crm_nome')||'').trim());if(!n)return true;var r=normB(String(d.responsavel||'').trim());return !!r&&(r===n||r.indexOf(n)>-1||n.indexOf(r)>-1)}
 function passaDem(d){if(DM.resp&&d.responsavel!==DM.resp)return false;if(DM.minhas&&!ehMeu(d))return false;return true}
 function carregarDemandas(){
   var el=document.getElementById('vw-demandas');
   el.innerHTML=skl();
-  Promise.all([api('/api/crm/demandas'),LEADS.length?Promise.resolve({leads:LEADS}):api('/api/crm/leads')])
-    .then(function(r){DEMANDAS=r[0].demandas||[];LEADS=r[1].leads||LEADS;renderDemandas()})
+  Promise.all([api('/api/crm/demandas'),LEADS.length?Promise.resolve({leads:LEADS}):api('/api/crm/leads'),carregarTime().catch(function(){})])
+    .then(function(r){DEMANDAS=r[0].demandas||[];DM.d3=!!r[0].d3;if(r[0].eu)DM.eu=r[0].eu;DM.admin=!!r[0].admin;LEADS=r[1].leads||LEADS;renderDemandas()})
     .catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
 }
 function przInfo(d){
@@ -4287,7 +4504,7 @@ function przInfo(d){
   var p=new Date(String(d.prazo).slice(0,10)+'T12:00:00');p.setHours(0,0,0,0);
   var diff=Math.round((p-hoje)/86400000);
   var rot=p.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
-  if(d.status==='concluida')return {cls:'',txt:rot};
+  if(d.status==='concluida'||d.status==='feita')return {cls:'',txt:rot};
   if(diff<0)return {cls:' atr',txt:rot+' · atrasada'};
   if(diff===0)return {cls:' hj',txt:'vence hoje'};
   if(diff===1)return {cls:' hj',txt:'vence amanhã'};
@@ -4302,6 +4519,7 @@ function ordDemanda(a,b){
 // ---- visão "Por dia" (o que eu faço AGORA?) ----
 function dataISOdias(n){var d=new Date(Date.now()+n*86400000);var p=function(x){return(x<10?'0':'')+x};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
 function colDia(d){
+  if(d.status==='feita'){if(paraConferir(d))return 'hoje';return String(d.feita_em||'').slice(0,10)===hojeISOf()?'feitohoje':null}
   if(d.status==='concluida')return String(d.concluida_em||'').slice(0,10)===hojeISOf()?'feitohoje':null;
   if(!d.prazo)return 'semprazo';
   var p=String(d.prazo).slice(0,10),hj=hojeISOf();
@@ -4322,21 +4540,25 @@ function soltarDemandaDia(ev,colEl){
   else {toast('Ninguém quer ir pra Atrasadas 😅 — arraste pra Hoje ou Próximos dias.','erro');return}
   if(alvo!=='feitohoje'&&d.status==='concluida')body.status='a_fazer';
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify(body)})
-    .then(function(){carregarDemandas()})
+    .then(function(r){if(r&&r.status==='feita'&&body.status)toast('Marcada como feita. Foi pra quem passou conferir');carregarDemandas()})
     .catch(function(e){toast(e.message,'erro')});
 }
+function colQ(d){var s=d.status||'a_fazer';if(s==='feita')return paraConferir(d)?'conferir':'concluida';return s}
 function cardDemanda(d){
   var pi=przInfo(d);
   var atras=pi&&pi.cls===' atr';
   var pri=(d.prioridade&&d.prioridade!=='normal')?' pri-'+d.prioridade:'';
-  var h='<div class="leadc'+(atras?' atrasada':'')+(d.status==='concluida'?' feita':'')+pri+'" draggable="true" ondragstart="event.dataTransfer.setData(\\'text\\','+JSON.stringify(d.id).replace(/"/g,'&quot;')+')" onclick="abrirDemanda(\\''+d.id+'\\')">';
+  var h='<div class="leadc'+(atras?' atrasada':'')+((d.status==='concluida'||(d.status==='feita'&&!paraConferir(d)))?' feita':'')+pri+'" draggable="true" ondragstart="event.dataTransfer.setData(\\'text\\','+JSON.stringify(d.id).replace(/"/g,'&quot;')+')" onclick="abrirDemanda(\\''+d.id+'\\')">';
   h+='<b>'+esc(d.titulo)+'</b>';
   var tags='';
   if(d.prioridade==='urgente')tags+='<span class="prib u">urgente</span>';
   else if(d.prioridade==='alta')tags+='<span class="prib a2">alta</span>';
   var ckL=Array.isArray(d.checklist)?d.checklist:[];
   if(ckL.length){var ckOk=ckL.filter(function(i){return i.ok}).length;tags+='<span class="ckchip'+(ckOk===ckL.length?' full':'')+'">'+ckOk+'/'+ckL.length+'</span>';}
+  if(d.status==='feita')tags+=paraConferir(d)?'<span class="prib cf">conferir</span>':'<span class="prib ag">aguardando conferência</span>';
+  if(d.visibilidade==='envolvidos')tags+='<span class="lockb" title="Só quem está na demanda vê">'+ic('lock',10)+'</span>';
   if(d.responsavel)tags+='<span class="resp">'+esc(d.responsavel)+'</span>';
+  if(d.criado_por_nome&&d.criado_por&&!souCriador(d))tags+='<span class="deb">de '+esc(String(d.criado_por_nome).split(/\\s+/)[0])+'</span>';
   if(d.leads&&d.leads.nome)tags+='<span class="a">'+esc(d.leads.nome)+'</span>';
   if(tags)h+='<br/>'+tags;
   if(pi)h+='<br/><span class="prz'+pi.cls+'">'+esc(pi.txt)+'</span>';
@@ -4347,7 +4569,8 @@ function cardDemanda(d){
 function renderDemandas(){
   var el=document.getElementById('vw-demandas'),h='';
   var atrasadas=DEMANDAS.filter(function(d){var p=przInfo(d);return p&&p.cls===' atr'}).length;
-  var pend=DEMANDAS.filter(function(d){return d.status!=='concluida'}).length;
+  var pend=DEMANDAS.filter(function(d){return d.status!=='concluida'&&(d.status!=='feita'||paraConferir(d))}).length;
+  var aConf=DEMANDAS.filter(paraConferir).length;
   var resps={};DEMANDAS.forEach(function(d){if(d.responsavel)resps[d.responsavel]=1});
   h+='<div class="row"><h2>Demandas</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
      '<div class="vsw"><button class="'+(DM.modo==='quadro'?'on':'')+'" onclick="DM.modo=\\'quadro\\';renderDemandas()">Quadro</button>'+
@@ -4355,17 +4578,21 @@ function renderDemandas(){
      '<button class="'+(DM.modo==='lista'?'on':'')+'" onclick="DM.modo=\\'lista\\';renderDemandas()">Lista</button></div>'+
      (Object.keys(resps).length?'<select style="max-width:160px" onchange="DM.resp=this.value;renderDemandas()"><option value="">Toda a equipe</option>'+
        Object.keys(resps).map(function(r){return '<option'+(DM.resp===r?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select>':'')+
-     '<button class="btn '+(DM.minhas?'':'ghost ')+'" title="Só as demandas em que você é o responsável" onclick="DM.minhas=!DM.minhas;renderDemandas()">Minhas</button>'+
-     '<button class="btn ghost" title="Passo a passo padrão por tipo de caso" onclick="abrirRotinas()">Rotinas</button>'+
+     '<button class="btn sm '+(DM.minhas?'':'ghost ')+'" title="Só as demandas que estão com você (e as que você precisa conferir)" onclick="DM.minhas=!DM.minhas;renderDemandas()">Minhas</button>'+
+     (usaPraQuem()?'<button class="btn ghost sm" title="Grupos de pessoas pra passar demandas de uma vez" onclick="abrirGrupos()">'+ic('users',14)+' Grupos</button>':'')+
+     '<button class="btn ghost sm" title="Passo a passo padrão por tipo de caso" onclick="abrirRotinas()">Rotinas</button>'+
      '<button class="btn" onclick="modalNovaDemanda()">+ Nova demanda</button></div></div>';
   h+='<div class="row" style="margin-top:-6px"><div style="display:flex;gap:8px;flex-wrap:wrap">'+
      '<span class="chip">'+pend+' pendente(s)</span>'+
      (atrasadas?'<span class="chip" style="border-color:rgba(255,107,94,.5);color:var(--erro)">'+atrasadas+' atrasada(s)</span>':'')+
+     (aConf?'<span class="chip" style="border-color:rgba(232,184,75,.5);color:var(--dourado)">'+aConf+' pra você conferir</span>':'')+
      '</div></div>';
   if(DM.modo==='quadro'){
     h+='<div class="kb">';
-    ST_DEM.forEach(function(st){
-      var lista=DEMANDAS.filter(function(d){return passaDem(d)&&(d.status||'a_fazer')===st[0]}).sort(ordDemanda);
+    var colsQ=ST_DEM.slice();
+    if(DEMANDAS.some(function(d){return passaDem(d)&&colQ(d)==='conferir'}))colsQ.splice(2,0,['conferir','Para conferir']);
+    colsQ.forEach(function(st){
+      var lista=DEMANDAS.filter(function(d){return passaDem(d)&&colQ(d)===st[0]}).sort(ordDemanda);
       h+='<div class="col" style="min-width:250px;flex:1" data-st="'+st[0]+'" ondragover="event.preventDefault();this.classList.add(\\'drag\\')" ondragleave="this.classList.remove(\\'drag\\')" ondrop="soltarDemanda(event,this)">';
       h+='<h4><b>'+st[1]+'</b><span class="ct">'+lista.length+'</span></h4>';
       lista.forEach(function(d){h+=cardDemanda(d)});
@@ -4384,7 +4611,7 @@ function renderDemandas(){
     h+='</div><p class="mini">A visão de quem pergunta "o que eu faço agora?". Arraste pra <b>Hoje</b>, <b>Próximos dias</b> ou <b>Concluídas</b> — o prazo se ajusta sozinho.</p>';
   }else{
     var lista=DEMANDAS.filter(passaDem).sort(function(a,b){
-      var ca=a.status==='concluida'?1:0, cb=b.status==='concluida'?1:0;
+      var ca=colQ(a)==='concluida'?1:0, cb=colQ(b)==='concluida'?1:0;
       if(ca!==cb)return ca-cb;
       return ordDemanda(a,b)});
     h+='<div class="twrap"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Lead</th><th>Prazo</th><th>Status</th></tr></thead><tbody>';
@@ -4394,7 +4621,7 @@ function renderDemandas(){
       h+='<tr onclick="abrirDemanda(\\''+d.id+'\\')"><td><b>'+esc(d.titulo)+'</b>'+(d.descricao?'<div class="mini">'+esc(String(d.descricao).slice(0,90))+'</div>':'')+'</td>'+
          '<td>'+esc(d.responsavel||'—')+'</td><td>'+esc((d.leads&&d.leads.nome)||'—')+'</td>'+
          '<td>'+(pi?'<span class="prz'+pi.cls+'" style="margin-top:0">'+esc(pi.txt)+'</span>':'—')+'</td>'+
-         '<td><span class="st'+(d.status==='concluida'?' fechado':(d.status==='em_andamento'?' reuniao':''))+'">'+stDemLabel(d.status)+'</span></td></tr>'});
+         '<td><span class="st'+(d.status==='concluida'?' fechado':(d.status==='em_andamento'||d.status==='feita'?' reuniao':''))+'">'+(paraConferir(d)?'Pra você conferir':stDemLabel(d.status))+'</span></td></tr>'});
     h+='</tbody></table></div>';
   }
   el.innerHTML=h;
@@ -4405,9 +4632,10 @@ function soltarDemanda(ev,colEl){
   ev.preventDefault();colEl.classList.remove('drag');
   var id=ev.dataTransfer.getData('text');var st=colEl.dataset.st;
   var d=DEMANDAS.find(function(x){return x.id===id});
-  if(!d||d.status===st)return;
+  if(!d||colQ(d)===st)return;
+  if(st==='conferir')st='concluida';
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
-    .then(function(){d.status=st;renderDemandas()})
+    .then(function(r){if(r&&r.status==='feita'&&st==='concluida')toast('Marcada como feita. Foi pra quem passou conferir');carregarDemandas()})
     .catch(function(e){toast(e.message,'erro')});
 }
 var MOVS_CASO=[];
@@ -4942,21 +5170,21 @@ function demandaDaMov(i){
   modalNovaDemanda(CASO,{titulo:'Processo: '+m.nome,prazo:dataISOdias(5),detalhes:'Prazo padrão de 5 dias só pra não esquecer — ajuste conforme o ato e o caso.'});
 }
 function modalNovaDemanda(leadId,pre){
-  var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
-    return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
+  var selLead=leadId&&typeof leadId==='object'?((leadId.lead&&leadId.lead.id)||leadId.id||''):(leadId||'');
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Nova demanda</h3>'+
   '<label>O que precisa ser feito? *</label><input id="d_tit" placeholder="Ex: protocolar petição do João"/>'+
   '<label>Detalhes (opcional)</label><textarea id="d_desc" rows="2"></textarea>'+
-  '<div class="duo"><div><label>Responsável</label><input id="d_resp" placeholder="Ex: Dra. Ana"/></div>'+
-  '<div><label>Prazo</label><input id="d_prazo" type="date"/></div></div>'+
+  praQuemHtml(null)+
+  '<div class="duo"><div><label>Prazo</label><input id="d_prazo" type="date"/></div><div></div></div>'+
   '<div class="duo"><div><label>Prioridade</label><select id="d_pri"><option value="baixa">Baixa</option><option value="normal" selected>Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></div>'+
   '<div><label>Repetir</label><select id="d_rec"><option value="">Não repete</option><option value="semanal">Toda semana</option><option value="mensal">Todo mês</option></select></div></div>'+
   '<label>Checklist (opcional)</label><div id="d_ck"></div>'+
   '<div style="display:flex;gap:6px;margin-top:4px"><input id="d_ckn" placeholder="Ex: juntar documentos" style="flex:1" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();addCk()}"/><button class="btn ghost sm" onclick="addCk()">+ Passo</button></div>'+
-  '<label>Lead vinculado (opcional)</label><select id="d_lead">'+opts+'</select>'+
+  leadBuscaHtml(selLead)+
   '<div class="erroMsg" id="d_erro"></div>'+
   '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarNovaDemanda()">Criar demanda</button>';
   abrirModal(h);
+  ENV_TMP=[];GRUPO_TMP='';pintarPraQuem();
   CK_TMP=[];CK_DEM=null;INTIM_TRATAR_ID=null;renderCk();
   if(pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
@@ -4966,10 +5194,12 @@ function modalNovaDemanda(leadId,pre){
 }
 function salvarNovaDemanda(){
   var body={titulo:document.getElementById('d_tit').value.trim(),descricao:document.getElementById('d_desc').value.trim(),
-    responsavel:document.getElementById('d_resp').value.trim(),prazo:document.getElementById('d_prazo').value||null,
+    prazo:document.getElementById('d_prazo').value||null,
     recorrencia:document.getElementById('d_rec').value,
     prioridade:document.getElementById('d_pri').value,checklist:CK_TMP,
     lead_id:document.getElementById('d_lead').value||null};
+  camposPraQuem(body);
+  if(INTIM_TRATAR_ID)body.origem='intimacao';
   if(!body.titulo){document.getElementById('d_erro').textContent='Descreva a demanda.';return}
   api('/api/crm/demandas',{method:'POST',body:JSON.stringify(body)})
     .then(function(){if(INTIM_TRATAR_ID){tratarIntimSilenciosa(INTIM_TRATAR_ID);INTIM_TRATAR_ID=null}fecharModal();toast('Demanda criada');
@@ -4978,13 +5208,22 @@ function salvarNovaDemanda(){
 }
 function abrirDemanda(id){
   var d=DEMANDAS.find(function(x){return x.id===id});if(!d)return;
-  var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
-    return '<option value="'+l.id+'"'+(l.id===d.lead_id?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
-  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Demanda</h3>'+
+  ENV_TMP=envolvidosDe(d).slice();GRUPO_TMP=d.grupo_id||'';
+  var podeApagar=!d.criado_por||souCriador(d)||DM.admin;
+  var botaoFeito='';
+  if(d.status==='feita'){
+    botaoFeito=paraConferir(d)||DM.admin
+      ?'<button class="btn ghost sm" style="color:var(--ok);border-color:rgba(62,207,142,.5)" onclick="moverDemanda(\\''+d.id+'\\',\\'concluida\\')">'+ic('check',13)+' Conferir e encerrar</button><button class="btn ghost sm" onclick="devolverDemanda(\\''+d.id+'\\')">Devolver</button>'
+      :'<span class="mini" style="align-self:center">Aguardando '+esc(String(d.criado_por_nome||'quem passou').split(/\\s+/)[0])+' conferir</span>';
+  }else if(d.status!=='concluida'){
+    botaoFeito='<button class="btn ghost sm" style="color:var(--ok);border-color:rgba(62,207,142,.5)" onclick="moverDemanda(\\''+d.id+'\\',\\'concluida\\')">'+ic('check',13)+' '+(d.criado_por&&!souCriador(d)?'Marcar como feita':'Concluir')+'</button>';
+  }else botaoFeito='<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'a_fazer\\')">Reabrir</button>';
+  var quem=d.criado_por_nome?'<p class="mini" style="margin:-4px 0 6px">Passada por <b>'+esc(d.criado_por_nome)+'</b> em '+new Date(d.created_at).toLocaleDateString('pt-BR')+(d.visibilidade==='envolvidos'?' · '+ic('lock',11)+' só quem está nela vê':'')+'</p>':'';
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Demanda</h3>'+quem+
   '<label>Título</label><input id="d_tit" value="'+esc(d.titulo)+'"/>'+
   '<label>Detalhes</label><textarea id="d_desc" rows="2">'+esc(d.descricao||'')+'</textarea>'+
-  '<div class="duo"><div><label>Responsável</label><input id="d_resp" value="'+esc(d.responsavel||'')+'"/></div>'+
-  '<div><label>Prazo</label><input id="d_prazo" type="date" value="'+esc(d.prazo?String(d.prazo).slice(0,10):'')+'"/></div></div>'+
+  praQuemHtml(d)+
+  '<div class="duo"><div><label>Prazo</label><input id="d_prazo" type="date" value="'+esc(d.prazo?String(d.prazo).slice(0,10):'')+'"/></div><div></div></div>'+
   '<div class="duo"><div><label>Prioridade</label><select id="d_pri">'+
     ['baixa','normal','alta','urgente'].map(function(p){return '<option value="'+p+'"'+((d.prioridade||'normal')===p?' selected':'')+'>'+p.charAt(0).toUpperCase()+p.slice(1)+'</option>'}).join('')+'</select></div>'+
   '<div><label>Repetir</label><select id="d_rec">'+
@@ -4992,33 +5231,34 @@ function abrirDemanda(id){
     '<option value="semanal"'+(d.recorrencia==='semanal'?' selected':'')+'>Toda semana</option>'+
     '<option value="mensal"'+(d.recorrencia==='mensal'?' selected':'')+'>Todo mês</option></select></div></div>'+
   (d.recorrencia?'<p class="mini" style="margin:4px 0 0">↻ Recorrente: ao concluir, a próxima é criada sozinha com o prazo seguinte.</p>':'')+
-  '<label>Lead vinculado</label><select id="d_lead">'+opts+'</select>'+
+  leadBuscaHtml(d.lead_id)+
   '<label>Checklist</label><div id="d_ck"></div>'+
   '<div style="display:flex;gap:6px;margin-top:4px"><input id="d_ckn" placeholder="Novo passo" style="flex:1" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();addCk()}"/><button class="btn ghost sm" onclick="addCk()">+ Passo</button></div>'+
   '<div class="erroMsg" id="d_erro"></div>'+
-  '<div class="duo" style="margin-top:12px"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
+  '<div class="dmfoot"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
   (d.status==='a_fazer'?'<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'em_andamento\\')">Iniciar</button>':'')+
-  (d.status!=='concluida'?'<button class="btn ghost sm" style="color:var(--ok);border-color:rgba(62,207,142,.5)" onclick="moverDemanda(\\''+d.id+'\\',\\'concluida\\')">'+ic('check',13)+' Concluir</button>':
-    '<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'a_fazer\\')">Reabrir</button>')+
-  '<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button></div>'+
-  cmtHtml('demanda',d.id);
+  botaoFeito+
+  (podeApagar?'<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button>':'')+'</div>'+
+  histHtml(d.id);
   abrirModal(h);
+  pintarPraQuem();
   CK_TMP=(Array.isArray(d.checklist)?d.checklist:[]).map(function(i){return {t:i.t,ok:!!i.ok}});CK_DEM=d.id;renderCk();
-  carregarComentarios('demanda',d.id);
+  carregarHist(d.id);
 }
 function salvarDemanda(id){
   var body={titulo:document.getElementById('d_tit').value.trim(),descricao:document.getElementById('d_desc').value.trim(),
-    responsavel:document.getElementById('d_resp').value.trim(),prazo:document.getElementById('d_prazo').value||null,
+    prazo:document.getElementById('d_prazo').value||null,
     recorrencia:document.getElementById('d_rec').value,
     prioridade:document.getElementById('d_pri').value,checklist:CK_TMP,
     lead_id:document.getElementById('d_lead').value||null};
+  camposPraQuem(body);
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify(body)})
     .then(function(){fecharModal();carregarDemandas()})
     .catch(function(e){document.getElementById('d_erro').textContent='Erro: '+e.message});
 }
 function moverDemanda(id,st){
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
-    .then(function(){fecharModal();carregarDemandas()})
+    .then(function(r){aposMover(r,st)})
     .catch(function(e){toast(e.message,'erro')});
 }
 function excluirDemanda(id){
@@ -5027,7 +5267,7 @@ function excluirDemanda(id){
 }
 function concluirDemandaCaso(id){
   api('/api/crm/demandas/'+id,{method:'PATCH',body:JSON.stringify({status:'concluida'})})
-    .then(function(){toast('Demanda concluída');if(CASO)abrirCaso(CASO.lead.id)})
+    .then(function(r){toast(r&&r.status==='feita'?'Marcada como feita. Foi pra quem passou conferir':'Demanda concluída');if(CASO)abrirCaso(CASO.lead.id)})
     .catch(function(e){toast(e.message,'erro')});
 }
 // ---------- Checklist da demanda (passos) ----------

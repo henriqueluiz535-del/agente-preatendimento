@@ -78,7 +78,7 @@ export const podeEditarFinanceiro = (u: CrmUsuario): boolean => acessoFinanceiro
  * GET /api/crm/leads fica livre porque Casos, Agenda e Conversas usam a
  * lista de nomes — escrever em lead exige Funil OU Casos.
  */
-export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita' | 'admin' | null {
+export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita' | 'demandas_envolvido' | 'admin' | null {
   const r = rota.replace(/^\/api\/crm/, '');
   const escrita = metodo !== 'GET';
   if (r === '/modulos' && escrita) return 'admin';
@@ -87,7 +87,9 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
   if (r.startsWith('/intimacoes')) return 'intimacoes';
   if (r.startsWith('/casos')) return 'casos';
   if (r.startsWith('/eventos')) return 'agenda';
-  if (r.startsWith('/demandas') || r.startsWith('/workflows')) return 'demandas';
+  // quem recebeu a demanda mexe no andamento dela mesmo só "vendo" Demandas (a rota confere se é envolvido)
+  if (r === '/demandas/:id' && metodo === 'PATCH') return 'demandas_envolvido';
+  if (r.startsWith('/demandas') || r.startsWith('/workflows') || r.startsWith('/grupos')) return 'demandas';
   if (r.startsWith('/parcelas') || r.startsWith('/fechamentos') || r.startsWith('/fin/')) {
     // registrar o fechamento no funil é gesto comercial
     if (r === '/fechamentos' && escrita) return 'comercial';
@@ -121,6 +123,7 @@ export function podeNaRota(u: CrmUsuario, rota: string, metodo: string): { ok: b
     const ok = acessoArea(u, 'comercial') === 'edita' || acessoArea(u, 'casos') === 'edita';
     return { ok, area: 'comercial' };
   }
+  if (area === 'demandas_envolvido') return { ok: acessoArea(u, 'demandas') !== 'nao', area: 'demandas' };
   const n = acessoArea(u, area);
   return { ok: escrita ? n === 'edita' : n !== 'nao', area };
 }

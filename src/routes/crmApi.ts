@@ -7,7 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin } from '../crm/permissoes.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoArea } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
@@ -249,12 +249,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/leads', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const { data, error } = await db
-      .from('leads')
-      .select('*, conversations(contato, nome_contato, status)')
-      .eq('tenant_id', u.tenant_id)
-      .order('updated_at', { ascending: false })
-      .limit(500);
+    const consulta = (campos: string) =>
+      db.from('leads').select(campos).eq('tenant_id', u.tenant_id).order('updated_at', { ascending: false }).limit(500);
+    // nº do processo vem junto pra busca de cliente achar pelo processo também
+    let { data, error } = await consulta('*, conversations(contato, nome_contato, status), crm_casos(numero_processo)');
+    if (error) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ leads: data });
   });
@@ -2015,6 +2014,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const { demanda_id, lead_id } = req.query as { demanda_id?: string; lead_id?: string };
     if (!demanda_id && !lead_id) return reply.code(400).send({ error: 'informe demanda_id ou lead_id' });
+    if (demanda_id) {
+      const { data: dm } = await db.from('crm_demandas').select('*').eq('id', demanda_id).eq('tenant_id', u.tenant_id).maybeSingle();
+      if (dm && !podeVerDemanda(u, dm)) return reply.code(404).send({ error: 'demanda não encontrada' });
+    }
     let q = db.from('crm_comentarios').select('*').eq('tenant_id', u.tenant_id).order('created_at');
     q = demanda_id ? q.eq('demanda_id', demanda_id) : q.eq('lead_id', lead_id);
     const { data, error } = await q.limit(200);
@@ -2029,10 +2032,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     texto: string,
     leadId: string | null,
     demandaId: string | null,
-  ): Promise<void> => {
-    if (!texto.includes('@')) return;
+  ): Promise<string[]> => {
+    if (!texto.includes('@')) return [];
     const { data: equipe } = await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', u.tenant_id);
-    if (!equipe?.length) return;
+    if (!equipe?.length) return [];
     const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const alvo = norm(texto);
     let linkTipo: string | null = null;
@@ -2069,6 +2072,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       }
     }
     if (linhas.length) await db.from('crm_notificacoes').insert(linhas);
+    return linhas.map((l) => String(l.user_id));
   };
 
   app.post('/api/crm/comentarios', async (req, reply) => {
@@ -2079,6 +2083,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!b.demanda_id && !b.lead_id) return reply.code(400).send({ error: 'informe demanda_id ou lead_id' });
     if (!(await leadDoTenant(u, b.lead_id)) || !(await demandaDoTenant(u, b.demanda_id))) {
       return reply.code(400).send({ error: 'vínculo inválido' });
+    }
+    let demanda: any = null;
+    if (b.demanda_id) {
+      ({ data: demanda } = await db.from('crm_demandas').select('*').eq('id', b.demanda_id).eq('tenant_id', u.tenant_id).maybeSingle());
+      if (!podeVerDemanda(u, demanda)) return reply.code(404).send({ error: 'demanda não encontrada' });
     }
     const texto = String(b.texto).trim().slice(0, 2000);
     const linha = {
@@ -2094,7 +2103,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       ({ data, error } = await db.from('crm_comentarios').insert(linha).select('*').single());
     }
     if (error) return reply.code(500).send({ error: error.message });
-    notificarMencoes(u, texto, b.lead_id || null, b.demanda_id || null).catch(() => {});
+    const posComentario = async () => {
+      const citados = await notificarMencoes(u, texto, b.lead_id || null, b.demanda_id || null);
+      if (!demanda || !(await temDemandas3())) return;
+      // Na demanda, todo mundo que está nela fica sabendo (com ou sem @).
+      const envolvidos = idsDe(demanda.envolvidos);
+      const outros = [...envolvidos, demanda.criado_por].filter((i) => i && i !== u.id && !citados.includes(i));
+      if (outros.length) {
+        await avisarPessoas(u, outros, 'Comentário na demanda', `${u.nome || u.email} em "${demanda.titulo}": ${texto.slice(0, 140)}`, demanda.id);
+      }
+      // Quem foi citado com @ numa demanda só dos envolvidos passa a ver a demanda.
+      const novos = citados.filter((i) => !envolvidos.includes(i) && i !== demanda.criado_por);
+      if (novos.length && demanda.visibilidade === 'envolvidos') {
+        await db.from('crm_demandas').update({ envolvidos: [...envolvidos, ...novos] }).eq('id', demanda.id).eq('tenant_id', u.tenant_id);
+      }
+    };
+    posComentario().catch(() => {});
     return reply.send({ comentario: data });
   });
 
@@ -2294,6 +2318,146 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
   }
 
+  // ---------- Demandas com dono (quem passou, pra quem, quem vê, feita → conferida, histórico) ----------
+  // Tudo cai no comportamento antigo enquanto a migração 2026-12-15-demandas-equipe.sql não roda.
+  let d3Cache: { ok: boolean; em: number } | null = null;
+  async function temDemandas3(): Promise<boolean> {
+    if (d3Cache && (d3Cache.ok || Date.now() - d3Cache.em < 60_000)) return d3Cache.ok;
+    const [a, b2] = await Promise.all([
+      db.from('crm_demandas').select('criado_por, envolvidos, visibilidade').limit(1),
+      db.from('crm_demanda_eventos').select('id').limit(1),
+    ]);
+    const ok = !a.error && !b2.error;
+    d3Cache = { ok, em: Date.now() };
+    return ok;
+  }
+  function idsDe(x: unknown): string[] {
+    if (!Array.isArray(x)) return [];
+    return [...new Set(x.map((i) => String(i)).filter((i) => UUID_RE.test(i)))].slice(0, 30);
+  }
+  function envolvidoNa(u: CrmUsuario, d: any): boolean {
+    return d?.criado_por === u.id || (Array.isArray(d?.envolvidos) && d.envolvidos.includes(u.id));
+  }
+  /** Demanda "só dos envolvidos": quem passou, quem recebeu e o administrador. */
+  function podeVerDemanda(u: CrmUsuario, d: any): boolean {
+    if (!d) return false;
+    if (ehAdmin(u) || d.visibilidade !== 'envolvidos') return true;
+    return envolvidoNa(u, d);
+  }
+  async function membrosDoEscritorio(tenantId: string): Promise<{ id: string; nome: string; email: string }[]> {
+    let r = await db.from('crm_usuarios').select('id, nome, email, ativo').eq('tenant_id', tenantId).limit(100);
+    if (r.error) r = (await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', tenantId).limit(100)) as any;
+    return ((r.data ?? []) as any[])
+      .filter((m) => m.ativo !== false && !String(m.email ?? '').endsWith('@henriquecer.crm'))
+      .map((m) => ({ id: m.id, nome: String(m.nome || m.email || ''), email: String(m.email ?? '') }));
+  }
+  const dataBR = (iso: unknown) => {
+    const s = String(iso ?? '').slice(0, 10);
+    return s.length === 10 ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '';
+  };
+  const juntarNomes = (nomes: string[]) =>
+    nomes.length <= 1 ? nomes.join('') : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+  async function registrarEvento(u: CrmUsuario, demandaId: string, tipo: string, texto: string): Promise<void> {
+    try {
+      if (!(await temDemandas3())) return;
+      await db.from('crm_demanda_eventos').insert({
+        tenant_id: u.tenant_id,
+        demanda_id: demandaId,
+        autor_id: u.id,
+        autor_nome: u.nome || u.email,
+        tipo,
+        texto: texto.slice(0, 600),
+      });
+    } catch {
+      /* histórico é melhor-esforço */
+    }
+  }
+  /** Sininho + push pra uma lista de pessoas da equipe (nunca pra quem fez a ação). */
+  async function avisarPessoas(u: CrmUsuario, ids: string[], titulo: string, texto: string, demandaId: string): Promise<void> {
+    try {
+      const alvo = [...new Set(ids)].filter((i) => i && i !== u.id);
+      if (!alvo.length) return;
+      const membros = await membrosDoEscritorio(u.tenant_id);
+      const pessoas = membros.filter((m) => alvo.includes(m.id));
+      if (!pessoas.length) return;
+      await db.from('crm_notificacoes').insert(
+        pessoas.map((p) => ({
+          tenant_id: u.tenant_id,
+          user_id: p.id,
+          tipo: 'demanda',
+          autor: u.nome || u.email,
+          texto: texto.slice(0, 300),
+          link_tipo: 'demanda',
+          link_id: demandaId,
+        })),
+      );
+      for (const p of pessoas) {
+        if (p.email) await enviarPushTenant(u.tenant_id, 'demanda', titulo, texto.slice(0, 160), p.email);
+      }
+    } catch {
+      /* aviso é cortesia — nunca derruba a rota */
+    }
+  }
+
+  // Lista enxuta da equipe (pra escolher pra quem vai a demanda). Qualquer pessoa logada vê.
+  app.get('/api/crm/time', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const membros = await membrosDoEscritorio(u.tenant_id);
+    return reply.send({ membros: membros.map((m) => ({ id: m.id, nome: m.nome })), eu: u.id, d3: await temDemandas3(), admin: ehAdmin(u) });
+  });
+
+  // ---------- Grupos de trabalho ----------
+  app.get('/api/crm/grupos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { data, error } = await db.from('crm_grupos_equipe').select('*').eq('tenant_id', u.tenant_id).order('nome').limit(100);
+    if (error) return reply.send({ grupos: [], pendente: true });
+    return reply.send({ grupos: data ?? [] });
+  });
+  app.post('/api/crm/grupos', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const nome = String(b.nome ?? '').trim().slice(0, 60);
+    if (!nome) return reply.code(400).send({ error: 'dê um nome ao grupo' });
+    const validos = new Set((await membrosDoEscritorio(u.tenant_id)).map((m) => m.id));
+    const membros = idsDe(b.membros).filter((i) => validos.has(i));
+    if (!membros.length) return reply.code(400).send({ error: 'escolha pelo menos uma pessoa' });
+    const { data, error } = await db.from('crm_grupos_equipe').insert({ tenant_id: u.tenant_id, nome, membros }).select('*').single();
+    if (error) return reply.code(400).send({ error: 'falta rodar a atualização do banco (demandas-equipe) no Supabase' });
+    return reply.send({ grupo: data });
+  });
+  app.patch('/api/crm/grupos/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const b = (req.body ?? {}) as any;
+    const patch: Record<string, unknown> = {};
+    if (b.nome !== undefined) {
+      const nome = String(b.nome).trim().slice(0, 60);
+      if (!nome) return reply.code(400).send({ error: 'dê um nome ao grupo' });
+      patch.nome = nome;
+    }
+    if (b.membros !== undefined) {
+      const validos = new Set((await membrosDoEscritorio(u.tenant_id)).map((m) => m.id));
+      const membros = idsDe(b.membros).filter((i) => validos.has(i));
+      if (!membros.length) return reply.code(400).send({ error: 'escolha pelo menos uma pessoa' });
+      patch.membros = membros;
+    }
+    const { error } = await db.from('crm_grupos_equipe').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+  app.delete('/api/crm/grupos/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { error } = await db.from('crm_grupos_equipe').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    if (error) return reply.code(500).send({ error: error.message });
+    return reply.send({ ok: true });
+  });
+
   app.get('/api/crm/demandas', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
@@ -2305,8 +2469,32 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .order('created_at', { ascending: false })
       .limit(500);
     if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ demandas: data });
+    const d3 = await temDemandas3();
+    const lista = d3 ? (data ?? []).filter((d: any) => podeVerDemanda(u, d)) : data;
+    return reply.send({ demandas: lista, d3, eu: u.id, admin: ehAdmin(u) });
   });
+
+  /** Valida "pra quem" (ids da equipe) e monta o texto do responsável a partir dos nomes. */
+  async function resolverEnvolvidos(
+    u: CrmUsuario,
+    b: any,
+  ): Promise<{ envolvidos: string[]; nomes: string[]; grupoId: string | null; grupoNome: string }> {
+    const membros = await membrosDoEscritorio(u.tenant_id);
+    const porId = new Map(membros.map((m) => [m.id, m]));
+    let envolvidos = idsDe(b.envolvidos).filter((i) => porId.has(i));
+    let grupoId: string | null = null;
+    let grupoNome = '';
+    if (b.grupo_id && UUID_RE.test(String(b.grupo_id))) {
+      const { data: g } = await db.from('crm_grupos_equipe').select('id, nome, membros').eq('id', b.grupo_id).eq('tenant_id', u.tenant_id).maybeSingle();
+      if (g) {
+        grupoId = g.id;
+        grupoNome = g.nome;
+        envolvidos = [...new Set([...envolvidos, ...idsDe(g.membros).filter((i) => porId.has(i))])];
+      }
+    }
+    const nomes = envolvidos.map((i) => String(porId.get(i)?.nome ?? '').split(/\s+/)[0]).filter(Boolean);
+    return { envolvidos, nomes, grupoId, grupoNome };
+  }
 
   app.post('/api/crm/demandas', async (req, reply) => {
     const u = await auth(req, reply);
@@ -2314,18 +2502,28 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const b = (req.body ?? {}) as any;
     if (!b.titulo?.trim()) return reply.code(400).send({ error: 'título é obrigatório' });
     if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
+    const d3 = await temDemandas3();
+    const env = d3 ? await resolverEnvolvidos(u, b) : { envolvidos: [], nomes: [], grupoId: null, grupoNome: '' };
+    const responsavel = String(b.responsavel ?? '').trim() || (env.grupoNome ? env.grupoNome : juntarNomes(env.nomes));
     const registro: Record<string, unknown> = {
       tenant_id: u.tenant_id,
       lead_id: b.lead_id || null,
       titulo: b.titulo.trim(),
       descricao: b.descricao ?? '',
-      responsavel: b.responsavel ?? '',
+      responsavel,
       prazo: b.prazo || null,
-      status: STATUS_DEMANDA.includes(b.status) ? b.status : 'a_fazer',
+      status: ['a_fazer', 'em_andamento'].includes(b.status) ? b.status : 'a_fazer',
       ...(['semanal', 'mensal'].includes(b.recorrencia) ? { recorrencia: b.recorrencia } : {}),
       ...(PRIORIDADES.includes(b.prioridade) ? { prioridade: b.prioridade } : {}),
       ...(limparChecklist(b.checklist) ? { checklist: limparChecklist(b.checklist) } : {}),
     };
+    if (d3) {
+      registro.criado_por = u.id;
+      registro.criado_por_nome = u.nome || u.email;
+      registro.envolvidos = env.envolvidos;
+      registro.grupo_id = env.grupoId;
+      registro.visibilidade = b.visibilidade === 'envolvidos' && env.envolvidos.length ? 'envolvidos' : 'todos';
+    }
     let r = await db.from('crm_demandas').insert(registro).select('*').single();
     if (r.error && /prioridade|checklist|column/i.test(r.error.message)) {
       // migração Demandas 2.0 ainda não rodada — salva sem os campos novos
@@ -2334,10 +2532,33 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       r = await db.from('crm_demandas').insert(registro).select('*').single();
     }
     if (r.error) return reply.code(500).send({ error: r.error.message });
-    if (registro.responsavel) {
+    const nova = r.data as any;
+    if (d3) {
+      const pra = env.grupoNome ? `o grupo ${env.grupoNome} (${juntarNomes(env.nomes)})` : juntarNomes(env.nomes);
+      const partes = [pra ? `Criou e passou pra ${pra}` : 'Criou a demanda'];
+      if (registro.prazo) partes.push(`prazo ${dataBR(registro.prazo)}`);
+      if (b.origem === 'intimacao') partes.push('a partir de uma intimação');
+      await registrarEvento(u, nova.id, 'criada', partes.join(' · '));
+      const quando = registro.prazo ? ` · prazo ${dataBR(registro.prazo)}` : '';
+      await avisarPessoas(u, env.envolvidos, 'Demanda pra você', `${u.nome || u.email} te passou: ${registro.titulo}${quando}`, nova.id);
+    } else if (registro.responsavel) {
       await avisarResponsavel(u, String(registro.responsavel), String(registro.titulo), (registro.prazo as string) || null);
     }
-    return reply.send({ demanda: r.data });
+    return reply.send({ demanda: nova });
+  });
+
+  // Linha do tempo: eventos + comentários, na ordem em que aconteceram.
+  app.get('/api/crm/demandas/:id/historico', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    const { data: d } = await db.from('crm_demandas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!d || !podeVerDemanda(u, d)) return reply.code(404).send({ error: 'demanda não encontrada' });
+    const [ev, cm] = await Promise.all([
+      db.from('crm_demanda_eventos').select('*').eq('tenant_id', u.tenant_id).eq('demanda_id', id).order('created_at').limit(300),
+      db.from('crm_comentarios').select('*').eq('tenant_id', u.tenant_id).eq('demanda_id', id).order('created_at').limit(300),
+    ]);
+    return reply.send({ demanda: d, eventos: ev.error ? [] : ev.data ?? [], comentarios: cm.data ?? [], d3: !ev.error });
   });
 
   /** Próximo prazo de uma demanda recorrente (a partir do prazo atual ou de hoje). */
@@ -2348,64 +2569,160 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return base.toISOString().slice(0, 10);
   }
 
+  const ROTULO_ST: Record<string, string> = {
+    a_fazer: 'A fazer',
+    em_andamento: 'Em andamento',
+    feita: 'Feita (aguardando conferência)',
+    concluida: 'Concluída',
+  };
+
   app.patch('/api/crm/demandas/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
     const b = (req.body ?? {}) as any;
+    const { data: atual } = await db.from('crm_demandas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!atual || !podeVerDemanda(u, atual)) return reply.code(404).send({ error: 'demanda não encontrada' });
+    const d3 = await temDemandas3();
+
+    // Quem só "vê" Demandas pode mexer no que é dele: andamento, checklist e marcar feita.
+    if (acessoArea(u, 'demandas') !== 'edita') {
+      const campos = Object.keys(b).filter((k) => !['status', 'checklist', 'motivo'].includes(k));
+      if (!envolvidoNa(u, atual) || campos.length) {
+        return reply.code(403).send({ error: 'seu acesso a Demandas é só de leitura — peça ao administrador', semAcesso: true, area: 'demandas' });
+      }
+    }
+
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    const agora = new Date().toISOString();
+    const eventos: { tipo: string; texto: string }[] = [];
+    let avisos: { ids: string[]; titulo: string; texto: string } | null = null;
+    let statusFinal: string = atual.status;
+
     if (b.status !== undefined) {
-      if (!STATUS_DEMANDA.includes(b.status)) return reply.code(400).send({ error: 'status inválido' });
-      patch.status = b.status;
-      patch.concluida_em = b.status === 'concluida' ? new Date().toISOString() : null;
+      let st = String(b.status);
+      if (![...STATUS_DEMANDA, 'feita'].includes(st)) return reply.code(400).send({ error: 'status inválido' });
+      const dono = d3 && atual.criado_por ? String(atual.criado_por) : '';
+      const souDono = !dono || dono === u.id;
+      // Quem recebeu marca "feita"; só quem passou (ou o administrador, se já estiver feita) encerra.
+      if ((st === 'concluida' || st === 'feita') && !souDono && !(ehAdmin(u) && atual.status === 'feita')) st = 'feita';
+      if (st === 'feita' && souDono) st = 'concluida';
+      if (st !== atual.status) {
+        patch.status = st;
+        patch.concluida_em = st === 'concluida' ? agora : null;
+        if (st === 'feita' && d3) {
+          patch.feita_em = agora;
+          patch.feita_por_nome = u.nome || u.email;
+          const atraso = atual.prazo && agora.slice(0, 10) > String(atual.prazo).slice(0, 10) ? ` (prazo era ${dataBR(atual.prazo)})` : '';
+          eventos.push({ tipo: 'feita', texto: `Marcou como feita${atraso}` });
+          avisos = {
+            ids: [dono],
+            titulo: 'Demanda feita — falta você conferir',
+            texto: `${u.nome || u.email} marcou como feita: ${atual.titulo}`,
+          };
+        } else if (st === 'concluida') {
+          if (atual.status === 'feita') {
+            eventos.push({ tipo: 'conferida', texto: 'Conferiu e encerrou' });
+            avisos = { ids: idsDe(atual.envolvidos), titulo: 'Demanda encerrada', texto: `${u.nome || u.email} conferiu e encerrou: ${atual.titulo}` };
+          } else {
+            eventos.push({ tipo: 'concluida', texto: 'Concluiu' });
+          }
+          if (d3 && !atual.feita_em) {
+            patch.feita_em = agora;
+            patch.feita_por_nome = u.nome || u.email;
+          }
+        } else if (atual.status === 'feita' && st !== 'concluida') {
+          const motivo = String(b.motivo ?? '').trim().slice(0, 500);
+          eventos.push({ tipo: 'devolvida', texto: `Devolveu pra ajustar${motivo ? `: ${motivo}` : ''}` });
+          patch.feita_em = null;
+          avisos = {
+            ids: idsDe(atual.envolvidos),
+            titulo: 'Demanda devolvida',
+            texto: `${u.nome || u.email} devolveu: ${atual.titulo}${motivo ? ` — ${motivo}` : ''}`,
+          };
+        } else if (atual.status === 'concluida') {
+          eventos.push({ tipo: 'reaberta', texto: `Reabriu (${ROTULO_ST[st] ?? st})` });
+          if (d3) patch.feita_em = null;
+        } else {
+          eventos.push({ tipo: 'status', texto: `Moveu pra ${ROTULO_ST[st] ?? st}` });
+        }
+        if (!d3) {
+          delete patch.feita_em;
+          delete patch.feita_por_nome;
+        }
+        statusFinal = st;
+      }
     }
     if (b.lead_id && !(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'lead inválido' });
     for (const c of ['titulo', 'descricao', 'responsavel', 'lead_id'] as const) {
       if (b[c] !== undefined) patch[c] = b[c] || null;
     }
     if (b.titulo !== undefined && !String(b.titulo).trim()) delete patch.titulo;
-    if (b.prazo !== undefined) patch.prazo = b.prazo || null;
+    if (b.prazo !== undefined) {
+      patch.prazo = b.prazo || null;
+      const antes = atual.prazo ? String(atual.prazo).slice(0, 10) : '';
+      const depois = b.prazo ? String(b.prazo).slice(0, 10) : '';
+      if (antes !== depois) {
+        eventos.push({
+          tipo: 'prazo',
+          texto: depois ? (antes ? `Mudou o prazo de ${dataBR(antes)} pra ${dataBR(depois)}` : `Definiu o prazo: ${dataBR(depois)}`) : 'Tirou o prazo',
+        });
+      }
+    }
     if (b.recorrencia !== undefined) patch.recorrencia = ['semanal', 'mensal'].includes(b.recorrencia) ? b.recorrencia : '';
     if (b.prioridade !== undefined && PRIORIDADES.includes(b.prioridade)) patch.prioridade = b.prioridade;
     if (b.checklist !== undefined) {
       const ck = limparChecklist(b.checklist);
       if (ck) patch.checklist = ck;
     }
-
-    // Recorrência (próxima ocorrência) e troca de responsável (push) precisam do estado atual.
-    let atual: any = null;
-    if (b.status === 'concluida' || b.responsavel !== undefined) {
-      const { data } = await db
-        .from('crm_demandas')
-        .select('*')
-        .eq('id', id)
-        .eq('tenant_id', u.tenant_id)
-        .maybeSingle();
-      atual = data;
+    let novosEnvolvidos: string[] = [];
+    if (d3 && (b.envolvidos !== undefined || b.grupo_id !== undefined)) {
+      const env = await resolverEnvolvidos(u, b);
+      const antes = idsDe(atual.envolvidos);
+      patch.envolvidos = env.envolvidos;
+      patch.grupo_id = env.grupoId;
+      if (b.responsavel === undefined || !String(b.responsavel).trim()) {
+        patch.responsavel = env.grupoNome || juntarNomes(env.nomes) || null;
+      }
+      novosEnvolvidos = env.envolvidos.filter((i) => !antes.includes(i));
+      const mudou = antes.length !== env.envolvidos.length || novosEnvolvidos.length > 0;
+      if (mudou) {
+        const pra = env.grupoNome ? `o grupo ${env.grupoNome} (${juntarNomes(env.nomes)})` : juntarNomes(env.nomes);
+        eventos.push({ tipo: 'responsavel', texto: pra ? `Passou pra ${pra}` : 'Tirou os responsáveis' });
+      }
+    }
+    if (d3 && b.visibilidade !== undefined) {
+      const envFinal = (patch.envolvidos as string[] | undefined) ?? idsDe(atual.envolvidos);
+      patch.visibilidade = b.visibilidade === 'envolvidos' && envFinal.length ? 'envolvidos' : 'todos';
     }
 
     let r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (r.error && /prioridade|checklist|column/i.test(r.error.message)) {
-      delete patch.prioridade;
-      delete patch.checklist;
+      for (const k of ['prioridade', 'checklist', 'envolvidos', 'grupo_id', 'visibilidade', 'feita_em', 'feita_por_nome']) delete patch[k];
       r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     }
     const { error } = r;
     if (error) return reply.code(500).send({ error: error.message });
 
-    // Responsável mudou? Avisa o novo no celular.
-    if (b.responsavel !== undefined && atual && normNome(b.responsavel) && normNome(b.responsavel) !== normNome(atual.responsavel)) {
-      await avisarResponsavel(
+    for (const ev of eventos) await registrarEvento(u, id, ev.tipo, ev.texto);
+    if (avisos) await avisarPessoas(u, avisos.ids, avisos.titulo, avisos.texto, id);
+    if (novosEnvolvidos.length) {
+      const prazo = (patch.prazo as string | undefined) ?? atual.prazo;
+      await avisarPessoas(
         u,
-        String(b.responsavel),
-        String(patch.titulo ?? atual.titulo ?? ''),
-        (patch.prazo as string) ?? atual.prazo ?? null,
+        novosEnvolvidos,
+        'Demanda pra você',
+        `${u.nome || u.email} te passou: ${String(patch.titulo ?? atual.titulo)}${prazo ? ` · prazo ${dataBR(prazo)}` : ''}`,
+        id,
       );
+    } else if (!d3 && b.responsavel !== undefined && normNome(b.responsavel) && normNome(b.responsavel) !== normNome(atual.responsavel)) {
+      // sem a migração: aviso pelo nome digitado, como antes
+      await avisarResponsavel(u, String(b.responsavel), String(patch.titulo ?? atual.titulo ?? ''), (patch.prazo as string) ?? atual.prazo ?? null);
     }
 
     const rec = (b.recorrencia !== undefined ? patch.recorrencia : atual?.recorrencia) as string | undefined;
-    if (b.status === 'concluida' && atual && rec && ['semanal', 'mensal'].includes(rec)) {
-      const { error: e2 } = await db.from('crm_demandas').insert({
+    if (statusFinal === 'concluida' && patch.status === 'concluida' && rec && ['semanal', 'mensal'].includes(rec)) {
+      const proxima: Record<string, unknown> = {
         tenant_id: u.tenant_id,
         lead_id: atual.lead_id,
         titulo: atual.titulo,
@@ -2414,17 +2731,33 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         prazo: proximoPrazo(atual.prazo, rec),
         status: 'a_fazer',
         recorrencia: rec,
-      });
+      };
+      if (d3) {
+        Object.assign(proxima, {
+          criado_por: atual.criado_por,
+          criado_por_nome: atual.criado_por_nome,
+          envolvidos: atual.envolvidos,
+          grupo_id: atual.grupo_id,
+          visibilidade: atual.visibilidade,
+        });
+      }
+      const { error: e2 } = await db.from('crm_demandas').insert(proxima);
       if (e2) logger.warn({ err: e2 }, 'Falha ao criar a próxima ocorrência da demanda recorrente');
-      return reply.send({ ok: true, proxima_criada: !e2 });
+      return reply.send({ ok: true, status: statusFinal, proxima_criada: !e2 });
     }
-    return reply.send({ ok: true });
+    return reply.send({ ok: true, status: statusFinal });
   });
 
   app.delete('/api/crm/demandas/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
+    const { data: atual } = await db.from('crm_demandas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!atual || !podeVerDemanda(u, atual)) return reply.code(404).send({ error: 'demanda não encontrada' });
+    // Demanda com dono: só quem criou (ou o administrador) apaga — o histórico é a prova do prazo.
+    if (atual.criado_por && atual.criado_por !== u.id && !ehAdmin(u)) {
+      return reply.code(403).send({ error: 'só quem passou a demanda (ou o administrador) pode excluir' });
+    }
     const { error } = await db.from('crm_demandas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
@@ -2881,7 +3214,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
           .from('crm_demandas')
           .select('prazo')
           .eq('tenant_id', u.tenant_id)
-          .neq('status', 'concluida')
+          .not('status', 'in', '(concluida,feita)')
           .not('prazo', 'is', null)
           .lte('prazo', hojeStr)
           .limit(500),

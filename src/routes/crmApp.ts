@@ -723,6 +723,7 @@ var NOVIDADES=[
   'Abas Sem destino, Novas, Todas e Tratadas: o número ao lado do menu mostra quantas ainda esperam decisão',
   'Botão "Não é meu": publicação de homônimo ou de número parecido? Ignore o processo e ele para de aparecer e de avisar — dá pra desfazer quando quiser',
   'Buscar histórico: você escolhe o período (3 meses a 3 anos) e o CRM traz as publicações do Diário pra montar a carteira inteira num dia só — e o Importar processos cria as pastas de todos de uma vez',
+  'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
   'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
  ]},
  {v:'2.6.11',data:'13/12/2026',titulo:'⏱ Controle de prazos — nenhuma publicação fica sem resposta',itens:[
@@ -2432,6 +2433,7 @@ function abrirChatOutro(cid){
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
     '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
+    '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';
@@ -2569,6 +2571,7 @@ function abrirChat(id){
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
     '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
+    '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
     '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">🕐</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
@@ -2898,6 +2901,56 @@ function enviarAudioGravado(b64,mime){
       }
     })
     .catch(function(e){toast('Não consegui enviar o áudio: '+e.message,'erro')});
+}
+// ---- 📎 arquivo avulso pelo chat: foto, vídeo, PDF, Word, Excel, áudio ----
+var ARQ_CHAT=null;
+var ARQ_EXT={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp4:'video/mp4',mov:'video/quicktime',mp3:'audio/mpeg',m4a:'audio/x-m4a',ogg:'audio/ogg',aac:'audio/aac'};
+function escolherArquivoChat(){
+  var cid=OUTRO_ATUAL||((LEADS.find(function(x){return x.id===CHAT_ATUAL})||{}).conversation_id);
+  if(!cid){toast('Abra uma conversa primeiro.','erro');return}
+  var inp=document.createElement('input');inp.type='file';
+  inp.accept='image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf,.doc,.docx,.xls,.xlsx,audio/*';
+  inp.onchange=function(){var f=inp.files&&inp.files[0];if(f)prepararArquivoChat(f,cid)};
+  inp.click();
+}
+function prepararArquivoChat(f,cid){
+  var ext=String(f.name.split('.').pop()||'').toLowerCase();
+  var mime=ARQ_EXT[ext]||f.type||'';
+  if(mime==='audio/mp4')mime='audio/x-m4a';
+  var ok=!!ARQ_EXT[ext]||/^(image\\/(jpeg|png|webp)|video\\/(mp4|quicktime)|audio\\/)/.test(mime);
+  if(!ok){toast('Formato não aceito — envie foto, vídeo, PDF, Word, Excel ou áudio.','erro');return}
+  var max=/^image\\//.test(mime)?5:16;
+  if(f.size>max*1024*1024){toast('Arquivo grande demais (máx. '+max+'MB). Pra arquivos maiores, mande um link do Drive.','erro');return}
+  var ehImg=/^image\\//.test(mime),ehAud=/^audio\\//.test(mime);
+  ARQ_CHAT={f:f,mime:mime,cid:cid};
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Enviar arquivo</h3>'+
+    '<div id="arqPrev" style="margin:8px 0"></div>'+
+    '<div class="mini"><b style="color:var(--texto)">'+esc(f.name)+'</b> · '+(f.size<1048576?Math.max(1,Math.round(f.size/1024))+' KB':(f.size/1048576).toFixed(1)+' MB')+'</div>'+
+    (ehAud?'<div class="mini" style="margin-top:6px">Vai como mensagem de voz.</div>':'<label>Legenda (opcional)</label><textarea id="arqLeg" rows="2" placeholder="Ex.: Segue a procuração pra assinar"></textarea>')+
+    '<div class="erroMsg" id="arqErr"></div>'+
+    '<button class="btn" style="width:100%;margin-top:12px" id="arqBt" onclick="enviarArquivoChat()">Enviar pelo WhatsApp</button>');
+  if(ehImg){try{var u=URL.createObjectURL(f);var pv=document.getElementById('arqPrev');if(pv)pv.innerHTML='<img src="'+u+'" style="max-width:100%;max-height:220px;border-radius:10px;display:block;margin:0 auto"/>'}catch(e){}}
+}
+function enviarArquivoChat(){
+  var A=ARQ_CHAT;if(!A)return;
+  var bt=document.getElementById('arqBt');if(bt){bt.disabled=true;bt.textContent='Enviando…'}
+  var leg=((document.getElementById('arqLeg')||{}).value||'').trim();
+  var rd=new FileReader();
+  rd.onload=function(){
+    var b64=String(rd.result||'').split(',')[1]||'';
+    api('/api/crm/arquivo',{method:'POST',body:JSON.stringify({cid:A.cid,arquivo:b64,arquivo_mime:A.mime,arquivo_nome:A.f.name,legenda:leg})})
+      .then(function(r){
+        fecharModal();ARQ_CHAT=null;toast('Arquivo enviado');
+        var box=document.getElementById('cchat');
+        if(box){
+          if(box.querySelector('.vazio'))box.innerHTML='';
+          box.insertAdjacentHTML('beforeend',renderMsgWA({role:'advogado',origem:'crm',content:r.registro||'[arquivo]',created_at:new Date().toISOString()},true));
+          box.scrollTop=box.scrollHeight;
+        }
+      })
+      .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar pelo WhatsApp'}var er=document.getElementById('arqErr');if(er)er.textContent=e.message});
+  };
+  rd.readAsDataURL(A.f);
 }
 // ---- mensagens agendadas (saem sozinhas na hora marcada) ----
 function carregarAgendadas(id){

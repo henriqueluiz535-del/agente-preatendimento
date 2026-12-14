@@ -45,6 +45,13 @@ export function extensaoDoMime(mimetype: string): string {
     'image/png': 'png',
     'image/webp': 'webp',
     'application/pdf': 'pdf',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'video/quicktime': 'mov',
+    'audio/mpeg': 'mp3',
+    'audio/x-m4a': 'm4a',
   };
   if (mapa[mimetype]) return mapa[mimetype];
   const ext = (mimetype.split('/')[1] || '').replace(/[^a-z0-9]/gi, '').slice(0, 6);

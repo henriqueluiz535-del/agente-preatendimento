@@ -605,6 +605,91 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, registro });
   });
 
+  // ---------- Arquivo avulso pelo chat (📎): foto, vídeo, PDF, Word, Excel, áudio ----------
+  const MIMES_CHAT: Record<string, { mediatype: 'image' | 'video' | 'document'; max: number }> = {
+    ...MIMES_RAPIDA,
+    'application/pdf': { mediatype: 'document', max: 16 * 1024 * 1024 },
+    'application/msword': { mediatype: 'document', max: 16 * 1024 * 1024 },
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { mediatype: 'document', max: 16 * 1024 * 1024 },
+    'application/vnd.ms-excel': { mediatype: 'document', max: 16 * 1024 * 1024 },
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { mediatype: 'document', max: 16 * 1024 * 1024 },
+  };
+  app.post('/api/crm/arquivo', { bodyLimit: 26 * 1024 * 1024 }, async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const cid = String(b.cid ?? '');
+    const base64 = String(b.arquivo ?? '');
+    const mime = String(b.arquivo_mime ?? '');
+    // nome limpo: sem caracteres de controle nem barras (vai pro WhatsApp do cliente)
+    const nome =
+      String(b.arquivo_nome ?? 'arquivo')
+        .replace(/[\u0000-\u001f\u007f/\\]/g, '')
+        .trim()
+        .slice(0, 120) || 'arquivo';
+    const legenda = String(b.legenda ?? '').trim().slice(0, 1000);
+    if (!cid || !base64) return reply.code(400).send({ error: 'arquivo vazio' });
+    const ehAudio = MIMES_AUDIO.includes(mime);
+    const regra = MIMES_CHAT[mime];
+    if (!ehAudio && !regra)
+      return reply.code(400).send({ error: 'formato não aceito (foto, vídeo, PDF, Word, Excel ou áudio)' });
+    const tamanho = Math.floor(base64.length * 0.75);
+    if (tamanho > (ehAudio ? 16 * 1024 * 1024 : regra!.max))
+      return reply.code(400).send({ error: 'arquivo grande demais (máx. 16MB; foto 5MB)' });
+    const { data: conv } = await db
+      .from('conversations')
+      .select('id, contato, espelho')
+      .eq('id', cid)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    if (conv.espelho && ehSuporteInterno(u)) return reply.code(403).send({ error: 'sem acesso' });
+    const { data: tenant } = await db
+      .from('tenants')
+      .select('evolution_instance, modo_atendimento')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm')
+      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
+
+    let waId: string | null = null;
+    try {
+      if (ehAudio) waId = await sendAudio(tenant.evolution_instance, conv.contato, base64);
+      else
+        waId = await sendMedia(tenant.evolution_instance, conv.contato, {
+          mediatype: regra!.mediatype,
+          mimetype: mime,
+          base64,
+          fileName: nome,
+          caption: legenda || undefined,
+        });
+    } catch (err) {
+      logger.error({ err, cid }, 'Falha ao enviar arquivo pelo chat do CRM');
+      return reply.code(502).send({ error: 'não consegui enviar — o WhatsApp está conectado?' });
+    }
+    // Guarda uma cópia no Storage pra ficar baixável/tocável no chat e na pasta do caso (melhor esforço)
+    const path = `${u.tenant_id}/enviados/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(mime)}`;
+    let guardado = true;
+    try {
+      await uploadAnexo(path, base64, mime);
+    } catch (err) {
+      guardado = false;
+      logger.warn({ err, cid }, 'Arquivo enviado, mas não guardado no Storage');
+    }
+    const rotulo = ehAudio
+      ? '[áudio]'
+      : regra!.mediatype === 'image'
+        ? '[imagem]'
+        : regra!.mediatype === 'video'
+          ? '[vídeo]'
+          : `[documento] ${nome}`;
+    const marcador = guardado ? (ehAudio ? `[audio:${path}]` : `[arquivo:${path}]`) : '';
+    const registro = `${rotulo}${legenda ? ' ' + legenda : ''}${marcador}`;
+    await addMessage(cid, 'advogado', registro, 'crm', { waId });
+    await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
+    return reply.send({ ok: true, registro });
+  });
+
   // ---------- Áudio gravado no CRM (microfone) ----------
   app.post('/api/crm/audio', { bodyLimit: 24 * 1024 * 1024 }, async (req, reply) => {
     const u = await auth(req, reply);

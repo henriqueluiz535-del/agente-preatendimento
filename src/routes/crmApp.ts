@@ -124,7 +124,7 @@ aside .sair{color:var(--erro);background:none;border:none;font-size:12px;cursor:
   aside .rodape{margin:0;padding:0;border:none;display:flex;align-items:center;flex-shrink:0}
   aside .rodape b,aside .rodape .cargo,aside .sair{display:none}
   aside .perfilbt{margin:0;padding:7px 9px;width:auto}
-  .conteudo{padding:18px 14px 96px}
+  .conteudo{padding:18px 14px 96px;width:100%;box-sizing:border-box} /* margem auto no flex em coluna encolhia pro conteúdo — gráfico largo estourava */
   body.claro aside{background:rgba(255,255,255,.95)}
 }
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
@@ -306,6 +306,15 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .sw input:checked+i{background:rgba(232,184,75,.25);border-color:var(--dourado)}
 .sw input:checked+i::after{transform:translateX(17px);background:var(--dourado)}
 .sw input:disabled+i{opacity:.5}
+.finabas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.finabas::-webkit-scrollbar{display:none}.finabas button{white-space:nowrap}
+.fingraf{width:100%;height:auto;display:block;margin:4px 0 8px}
+.finvar{display:block;font-size:10.5px;font-weight:700;margin-top:2px}.finvar.up{color:var(--ok)}.finvar.dn{color:var(--erro)}
+.fincat{margin-bottom:10px;font-size:12.5px}.fincat div{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}.fincat span{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fincat i{display:block;height:6px;border-radius:4px;background:var(--sup1);overflow:hidden}.fincat u{display:block;height:100%;background:var(--dourado);border-radius:4px}
+.finbarra{height:8px;border-radius:4px;background:var(--sup1);overflow:hidden}.finbarra i{display:block;height:100%;border-radius:4px}.finbarra i.pos{background:var(--ok)}.finbarra i.neg{background:var(--erro)}
+.finmes{display:flex;align-items:center;gap:8px}.finmes b{min-width:64px;text-align:center;text-transform:capitalize}
+#finConteudo .g2>*{min-width:0}
+@media(max-width:900px){#finConteudo .g2{grid-template-columns:1fr!important}}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -723,6 +732,8 @@ var NOVIDADES=[
   'Abas Sem destino, Novas, Todas e Tratadas: o número ao lado do menu mostra quantas ainda esperam decisão',
   'Botão "Não é meu": publicação de homônimo ou de número parecido? Ignore o processo e ele para de aparecer e de avisar — dá pra desfazer quando quiser',
   'Buscar histórico: você escolhe o período (3 meses a 3 anos) e o CRM traz as publicações do Diário pra montar a carteira inteira num dia só — e o Importar processos cria as pastas de todos de uma vez',
+  'Financeiro 2.0: despesas e outras receitas com categoria, fornecedor, forma de pagamento, parcelamento e conta fixa que se lança sozinha todo mês',
+  'Gráfico entrou × saiu por mês, resultado mensal (melhor e pior mês) com exportação pra planilha, fluxo de caixa das próximas semanas e painel de inadimplência com botão Cobrar',
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
   'Nova aba Módulos: ligue só o que faz sentido pro seu escritório — o que estiver desligado some do menu. Assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas chegam por lá'
  ]},
@@ -3107,8 +3118,278 @@ function carregarFinanceiro(){
   api('/api/crm/parcelas').then(function(d){PARC=d.parcelas||[];PARC_MIG=!!d.pendenteMigracao;renderFinanceiro()})
    .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
 }
+// =============== FINANCEIRO 2.0 (abas) ===============
+var FIN={aba:'geral',rel:null,meses:'6',lanc:[],lancPend:false,cats:null,mes:hojeISOf().slice(0,7),status:'todos',busca:'',ordem:'mes',honLead:null};
+var FIN_ABAS=[['geral','Visão geral'],['honorarios','Honorários'],['despesa','Despesas'],['receita','Outras receitas'],['resultado','Resultado mensal'],['fluxo','Fluxo de caixa'],['inad','Inadimplência']];
+var MESES_C=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+var FORMAS_FIN=[['','—'],['pix','Pix'],['boleto','Boleto'],['cartao','Cartão'],['dinheiro','Dinheiro'],['transferencia','Transferência'],['debito_automatico','Débito automático'],['outro','Outro']];
+function mesRot(m){var p=String(m||'').split('-');return p.length>=2?MESES_C[(+p[1])-1]+'/'+p[0].slice(2):m}
+function dataBR(d){var p=String(d||'').split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:(d||'—')}
 function renderFinanceiro(){
   var el=document.getElementById('vw-financeiro');if(!el)return;
+  var bts='';
+  if(FIN.aba==='despesa')bts='<button class="btn sm" onclick="modalLanc(\\'despesa\\')">+ Nova despesa</button>';
+  else if(FIN.aba==='receita')bts='<button class="btn sm" onclick="modalLanc(\\'receita\\')">+ Nova receita</button>';
+  else if(FIN.aba==='honorarios')bts='<button class="btn sm" onclick="modalParcela()">+ Nova parcela</button>';
+  else bts='<button class="btn ghost sm" onclick="FIN.aba=\\'despesa\\';renderFinanceiro();modalLanc(\\'despesa\\')">+ Despesa</button><button class="btn sm" onclick="FIN.aba=\\'honorarios\\';renderFinanceiro();modalParcela()">+ Parcela de honorários</button>';
+  var h='<div class="row"><h2>Financeiro</h2><div style="display:flex;gap:8px;flex-wrap:wrap">'+bts+'</div></div>'+
+    '<div class="ipabas finabas">'+FIN_ABAS.map(function(a){return '<button class="'+(FIN.aba===a[0]?'on':'')+'" onclick="FIN.aba=\\''+a[0]+'\\';renderFinanceiro()">'+a[1]+'</button>'}).join('')+'</div>'+
+    '<div id="finConteudo">'+skl()+'</div>';
+  el.innerHTML=h;
+  if(FIN.aba==='honorarios'){renderHonorarios();return}
+  if(FIN.aba==='despesa'||FIN.aba==='receita'){carregarLanc();return}
+  carregarRelatorio();
+}
+// ----- relatório (visão geral, resultado, fluxo, inadimplência) -----
+function carregarRelatorio(){
+  api('/api/crm/fin/relatorio?meses='+encodeURIComponent(FIN.meses)).then(function(r){
+    FIN.rel=r;
+    if(FIN.aba==='geral')desenhaFinGeral();
+    else if(FIN.aba==='resultado')desenhaResultado();
+    else if(FIN.aba==='fluxo')desenhaFluxo();
+    else if(FIN.aba==='inad')desenhaInad();
+  }).catch(function(e){var c=document.getElementById('finConteudo');if(c)c.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function finAviso(){
+  var r=FIN.rel;
+  return r&&!r.temLancamentos?'<div class="card mini" style="margin-bottom:12px">Despesas e outras receitas chegam quando a HENRIQUECER ativar o Financeiro 2.0 — por enquanto os números mostram só os honorários.</div>':'';
+}
+function grafMeses(lista){
+  var W=640,H=210,pb=26,pt=14,n=lista.length||1;
+  var max=1;lista.forEach(function(m){max=Math.max(max,m.entrou,m.saiu)});
+  var gw=(W-20)/n,bw=Math.min(26,gw/3);
+  var s='<svg viewBox="0 0 '+W+' '+H+'" class="fingraf" role="img" aria-label="Entrou e saiu por mês">';
+  [0.25,0.5,0.75,1].forEach(function(f){var y=H-pb-(H-pb-pt)*f;s+='<line x1="10" x2="'+(W-10)+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--linha)"/>'});
+  lista.forEach(function(m,i){
+    var x=10+gw*i+gw/2;
+    var he=(H-pb-pt)*m.entrou/max,hs=(H-pb-pt)*m.saiu/max;
+    s+='<rect x="'+(x-bw-2)+'" y="'+(H-pb-he)+'" width="'+bw+'" height="'+Math.max(he,m.entrou?2:0)+'" rx="3" style="fill:var(--ok)"><title>'+mesRot(m.mes)+' · entrou '+brl(m.entrou)+'</title></rect>';
+    s+='<rect x="'+(x+2)+'" y="'+(H-pb-hs)+'" width="'+bw+'" height="'+Math.max(hs,m.saiu?2:0)+'" rx="3" style="fill:var(--erro)"><title>'+mesRot(m.mes)+' · saiu '+brl(m.saiu)+'</title></rect>';
+    s+='<text x="'+x+'" y="'+(H-8)+'" text-anchor="middle" style="fill:var(--muted);font-size:11px">'+mesRot(m.mes)+'</text>';
+  });
+  return s+'</svg>';
+}
+function desenhaFinGeral(){
+  var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
+  var mesAt=r.mesAMes[r.mesAMes.length-1]||{entrou:0,saiu:0,resultado:0,aReceber:0,aPagar:0};
+  var ant=r.mesAMes[r.mesAMes.length-2];
+  var varia=function(a,b){if(!b)return '';var p=Math.round((a-b)/b*100);return '<span class="finvar '+(p>=0?'up':'dn')+'">'+(p>=0?'▲ ':'▼ ')+Math.abs(p)+'% vs mês anterior</span>'};
+  var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
+    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(mesAt.entrou)+'</div><div class="l">Entrou no mês '+(ant?varia(mesAt.entrou,ant.entrou):'')+'</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(mesAt.saiu)+'</div><div class="l">Saiu no mês</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:'+(mesAt.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(mesAt.resultado)+'</div><div class="l">Resultado do mês</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(mesAt.aReceber)+'</div><div class="l">Ainda a receber no mês</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(mesAt.aPagar)+'</div><div class="l">Ainda a pagar no mês</div></div>'+
+    '<div class="kpi" style="cursor:pointer" onclick="FIN.aba=\\'inad\\';renderFinanceiro()"><div class="n din" style="color:var(--erro)">'+brl(r.inadimplencia.total)+'</div><div class="l">Em atraso · '+r.inadimplencia.clientes+' cliente(s)</div></div></div>';
+  h+='<div class="g2" style="display:grid;grid-template-columns:2fr 1fr;gap:14px">'+
+    '<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Entrou × saiu por mês</h3>'+selMesesFin()+'</div>'+grafMeses(r.mesAMes)+
+    '<div class="mini"><span class="dotleg" style="background:var(--ok)"></span>Entrou <span class="dotleg" style="background:var(--erro);margin-left:10px"></span>Saiu · passe o mouse nas barras pra ver o valor</div></div>'+
+    '<div class="card"><h3 style="margin:0 0 10px">Para onde foi o dinheiro</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+'</div></div>';
+  c.innerHTML=h;
+}
+function selMesesFin(){
+  return '<select style="max-width:150px;width:auto" onchange="FIN.meses=this.value;carregarRelatorio()">'+[['3','3 meses'],['6','6 meses'],['12','12 meses'],['ano','Este ano']].map(function(o){return '<option value="'+o[0]+'"'+(FIN.meses===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>';
+}
+function barrasCat(lista,vazio){
+  if(!lista||!lista.length)return '<div class="mini">'+vazio+'</div>';
+  var tot=0;lista.forEach(function(x){tot+=x.valor});
+  return lista.slice(0,7).map(function(x){var p=tot?Math.round(x.valor/tot*100):0;
+    return '<div class="fincat"><div><span>'+esc(x.categoria)+'</span><b>'+brl(x.valor)+'</b></div><i><u style="width:'+p+'%"></u></i></div>'}).join('');
+}
+function desenhaResultado(){
+  var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
+  var L=r.mesAMes.slice();
+  if(FIN.ordem==='melhor')L.sort(function(a,b){return b.resultado-a.resultado});
+  else if(FIN.ordem==='pior')L.sort(function(a,b){return a.resultado-b.resultado});
+  else L.reverse();
+  var h=finAviso()+'<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+selMesesFin()+
+    '<select style="max-width:210px;width:auto" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
+    '<button class="btn ghost sm" onclick="exportarResultado()">Exportar planilha (CSV)</button></div>';
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Resultado</th><th>A receber (aberto)</th><th>A pagar (aberto)</th></tr></thead><tbody>';
+  L.forEach(function(m){
+    h+='<tr style="cursor:default"><td><b>'+mesRot(m.mes)+'</b></td><td style="color:var(--ok)">'+brl(m.entrou)+'</td><td style="color:var(--erro)">'+brl(m.saiu)+'</td>'+
+      '<td style="font-weight:800;color:'+(m.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(m.resultado)+'</td><td class="mini">'+brl(m.aReceber)+'</td><td class="mini">'+brl(m.aPagar)+'</td></tr>';
+  });
+  h+='<tr style="cursor:default;border-top:2px solid var(--linha2)"><td><b>Total</b></td><td style="color:var(--ok);font-weight:800">'+brl(r.totais.entrou)+'</td><td style="color:var(--erro);font-weight:800">'+brl(r.totais.saiu)+'</td><td style="font-weight:800;color:'+(r.totais.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(r.totais.resultado)+'</td><td></td><td></td></tr>';
+  h+='</tbody></table></div>';
+  h+='<div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px"><div class="card"><h3 style="margin:0 0 10px">Receitas por categoria</h3>'+barrasCat(r.categoriasReceita,'Nada recebido no período.')+'</div>'+
+    '<div class="card"><h3 style="margin:0 0 10px">Despesas por categoria</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+'</div></div>';
+  h+='<p class="mini" style="margin-top:10px">Regime de caixa: "entrou" e "saiu" contam pela data do pagamento. Resultado = entrou − saiu.</p>';
+  c.innerHTML=h;
+}
+function baixarCSV(nome,linhas){
+  var csv='﻿'+linhas.map(function(l){return l.map(function(v){var s=String(v==null?'':v);return /[;"\\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')}).join('\\r\\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=nome;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function numBR(v){return (Number(v)||0).toFixed(2).replace('.',',')}
+function exportarResultado(){
+  var r=FIN.rel;if(!r)return;
+  var L=[['Mês','Entrou','Saiu','Resultado','A receber (aberto)','A pagar (aberto)']];
+  r.mesAMes.forEach(function(m){L.push([m.mes,numBR(m.entrou),numBR(m.saiu),numBR(m.resultado),numBR(m.aReceber),numBR(m.aPagar)])});
+  L.push(['Total',numBR(r.totais.entrou),numBR(r.totais.saiu),numBR(r.totais.resultado),'','']);
+  baixarCSV('resultado-mensal-'+r.hoje+'.csv',L);
+}
+function desenhaFluxo(){
+  var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
+  var f=r.fluxo;
+  var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoReceber)+'</div><div class="l">Atrasado pra receber</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</div><div class="l">Atrasado pra pagar</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:'+((f.semanas.length&&f.semanas[f.semanas.length-1].saldo>=0)?'var(--ok)':'var(--erro)')+'">'+brl(f.semanas.length?f.semanas[f.semanas.length-1].saldo:0)+'</div><div class="l">Saldo previsto em 3 meses</div></div></div>';
+  var max=1;f.semanas.forEach(function(s){max=Math.max(max,Math.abs(s.saldo))});
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Semana</th><th>Vai entrar</th><th>Vai sair</th><th>Saldo acumulado</th><th style="width:30%"></th></tr></thead><tbody>';
+  f.semanas.forEach(function(s){
+    var p=Math.round(Math.abs(s.saldo)/max*100);
+    h+='<tr style="cursor:default"><td>'+dataBR(s.de).slice(0,5)+' – '+dataBR(s.ate).slice(0,5)+'</td><td style="color:var(--ok)">'+brl(s.entra)+'</td><td style="color:var(--erro)">'+brl(s.sai)+'</td>'+
+      '<td style="font-weight:800;color:'+(s.saldo>=0?'var(--ok)':'var(--erro)')+'">'+brl(s.saldo)+'</td><td><div class="finbarra"><i class="'+(s.saldo>=0?'pos':'neg')+'" style="width:'+p+'%"></i></div></td></tr>';
+  });
+  h+='</tbody></table></div><p class="mini" style="margin-top:10px">Projeção do que vence a partir de hoje (honorários, despesas e receitas em aberto). Não inclui o saldo que já está no banco nem os atrasados.</p>';
+  c.innerHTML=h;
+}
+function desenhaInad(){
+  var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
+  var I=r.inadimplencia;
+  var h='<div class="kpis" style="margin-bottom:14px">'+
+    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(I.total)+'</div><div class="l">Total em atraso</div></div>'+
+    '<div class="kpi"><div class="n">'+I.clientes+'</div><div class="l">Cliente(s) devendo</div></div>'+
+    '<div class="kpi"><div class="n">'+I.parcelas+'</div><div class="l">Cobrança(s) vencida(s)</div></div>'+
+    '<div class="kpi"><div class="n">'+String(I.taxaMesAtual).replace('.',',')+'%</div><div class="l">Inadimplência do mês</div></div></div>';
+  if(!I.lista.length){c.innerHTML=h+'<div class="card">'+vz('Ninguém em atraso','Todos os clientes estão em dia. Quando uma parcela vencer sem pagamento, ela aparece aqui.')+'</div>';return}
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Cliente</th><th>Em atraso</th><th>Cobranças</th><th>Atraso</th><th></th></tr></thead><tbody>';
+  I.lista.forEach(function(d,k){
+    var cor=d.diasAtraso>60?'var(--erro)':d.diasAtraso>15?'#e8a33d':'var(--t2)';
+    h+='<tr style="cursor:default"><td><b>'+esc(d.cliente)+'</b></td><td style="font-weight:800;color:var(--erro)">'+brl(d.valor)+'</td><td>'+d.qtd+'</td><td style="color:'+cor+';font-weight:700">'+d.diasAtraso+' dia(s)</td>'+
+      '<td style="text-align:right;white-space:nowrap">'+(d.lead?'<button class="btn ghost sm" onclick="cobrarDevedor('+k+')">Cobrar</button> <button class="btn ghost sm" onclick="FIN.honLead=\\''+esc(d.lead)+'\\';FIN.aba=\\'honorarios\\';renderFinanceiro()">Ver parcelas</button>':'')+'</td></tr>';
+  });
+  c.innerHTML=h+'</tbody></table></div>';
+}
+function cobrarDevedor(k){
+  var d=FIN.rel&&FIN.rel.inadimplencia.lista[k];if(!d||!d.lead)return;
+  var at=PARC.filter(function(p){return p.lead_id===d.lead&&stParc(p)==='atrasado'}).sort(function(a,b){return String(a.vencimento).localeCompare(String(b.vencimento))});
+  if(!at.length){toast('Nenhuma parcela de honorário atrasada desse cliente — veja em Outras receitas.','erro');return}
+  modalCobrar(at[0].id);
+}
+// ----- despesas e outras receitas -----
+function carregarLanc(){
+  var de=FIN.mes+'-01';var ult=new Date(+FIN.mes.slice(0,4),+FIN.mes.slice(5,7),0).getDate();var ate=FIN.mes+'-'+(ult<10?'0':'')+ult;
+  var c=document.getElementById('finConteudo');if(c)c.innerHTML=skl();
+  Promise.all([
+    api('/api/crm/fin/lancamentos?tipo='+FIN.aba+'&de='+de+'&ate='+ate),
+    FIN.cats?Promise.resolve(FIN.cats):api('/api/crm/fin/categorias').then(function(d){FIN.cats=d;return d}).catch(function(){return null})
+  ]).then(function(rs){FIN.lanc=rs[0].lancamentos||[];FIN.lancPend=!!rs[0].pendenteMigracao;desenhaLanc()})
+    .catch(function(e){if(c)c.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function stLanc(l){if(l.status==='pago')return 'pago';if(l.status==='cancelado')return 'cancelado';return String(l.vencimento)<hojeISOf()?'atrasado':'pendente'}
+function mudarMesFin(n){var y=+FIN.mes.slice(0,4),m=+FIN.mes.slice(5,7)-1+n;var d=new Date(y,m,1);FIN.mes=d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1);carregarLanc()}
+function desenhaLanc(){
+  var c=document.getElementById('finConteudo');if(!c)return;
+  var tipo=FIN.aba;
+  if(FIN.lancPend){c.innerHTML='<div class="card">'+vz('Quase lá','Despesas e outras receitas chegam assim que a HENRIQUECER ativar o Financeiro 2.0 no seu escritório.')+'</div>';return}
+  var L=FIN.lanc.filter(function(l){
+    var st=stLanc(l);
+    if(FIN.status==='aberto'&&!(st==='pendente'||st==='atrasado'))return false;
+    if(FIN.status==='pago'&&st!=='pago')return false;
+    if(FIN.status==='atrasado'&&st!=='atrasado')return false;
+    if(FIN.busca){var t=(l.descricao+' '+(l.contraparte||'')+' '+(l.categoria||'')+' '+((l.leads&&l.leads.nome)||'')).toLowerCase();if(t.indexOf(FIN.busca.toLowerCase())<0)return false}
+    return true;
+  });
+  var tot=0,pago=0,aberto=0;
+  FIN.lanc.forEach(function(l){var v=Number(l.valor)||0;var st=stLanc(l);if(st==='cancelado')return;tot+=v;if(st==='pago')pago+=v;else aberto+=v});
+  var h='<div class="ipfiltros"><div class="finmes"><button class="btn ghost sm" onclick="mudarMesFin(-1)">‹</button><b>'+mesRot(FIN.mes)+'</b><button class="btn ghost sm" onclick="mudarMesFin(1)">›</button></div>'+
+    '<select style="max-width:170px" onchange="FIN.status=this.value;desenhaLanc()">'+[['todos','Todas'],['aberto','Em aberto'],['atrasado','Atrasadas'],['pago','Pagas']].map(function(o){return '<option value="'+o[0]+'"'+(FIN.status===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+
+    '<input placeholder="Buscar descrição, '+(tipo==='despesa'?'fornecedor':'pagador')+' ou categoria" value="'+esc(FIN.busca)+'" oninput="FIN.busca=this.value;clearTimeout(window.__fb);window.__fb=setTimeout(function(){desenhaLanc();var i=document.querySelector(\\'.ipfiltros>input\\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"/></div>';
+  h+='<div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="n din">'+brl(tot)+'</div><div class="l">Total do mês</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(pago)+'</div><div class="l">'+(tipo==='despesa'?'Pago':'Recebido')+'</div></div>'+
+    '<div class="kpi"><div class="n din" style="color:#e8a33d">'+brl(aberto)+'</div><div class="l">Em aberto</div></div></div>';
+  if(!L.length){c.innerHTML=h+'<div class="card">'+vz(tipo==='despesa'?'Nenhuma despesa neste mês':'Nenhuma receita avulsa neste mês',tipo==='despesa'?'Lance aluguel, salários, impostos, custas… Conta fixa? Marque "todo mês" e ela se lança sozinha.':'Êxito, consultoria avulsa, reembolso de custas — o que não for parcela de honorário.')+'</div>';return}
+  h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Vencimento</th><th>Descrição</th><th>'+(tipo==='despesa'?'Fornecedor':'Pagador')+'</th><th>Categoria</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody>';
+  L.forEach(function(l){
+    var st=stLanc(l);var quem=(l.leads&&l.leads.nome)||l.contraparte||'';
+    var serie=l.recorrente?' <span class="chip ipc" title="Lança sozinho todo mês">↻ todo mês</span>':(l.parcelas_total?' <span class="chip ipc">'+l.parcela_n+'/'+l.parcelas_total+'</span>':'');
+    h+='<tr style="cursor:default"><td>'+dataBR(l.vencimento)+'</td><td><b>'+esc(l.descricao)+'</b>'+serie+(l.observacao?'<div class="mini">'+esc(String(l.observacao).slice(0,80))+'</div>':'')+'</td><td>'+esc(quem||'—')+'</td>'+
+      '<td>'+(l.categoria?'<span class="chip ipc">'+esc(l.categoria)+'</span>':'<span class="mini">—</span>')+'</td><td style="font-weight:800">'+brl(l.valor)+'</td>'+
+      '<td><span class="stp '+(st==='cancelado'?'':st)+'">'+(st==='pago'?(tipo==='despesa'?'Pago':'Recebido')+(l.pago_em?' '+dataBR(l.pago_em).slice(0,5):''):st==='atrasado'?'Atrasado':st==='cancelado'?'Cancelado':'Em aberto')+'</span></td>'+
+      '<td style="white-space:nowrap;text-align:right">'+
+      (st==='pago'?'<button class="btn ghost sm" onclick="statusLanc(\\''+l.id+'\\',\\'pendente\\')">↩ Reabrir</button>':'<button class="btn sm" onclick="statusLanc(\\''+l.id+'\\',\\'pago\\')">✓ '+(tipo==='despesa'?'Paguei':'Recebi')+'</button>')+
+      ' <button class="btn ghost sm" title="Editar" onclick="modalLanc(\\''+tipo+'\\',\\''+l.id+'\\')">Editar</button>'+
+      ' <button class="btn danger sm" title="Excluir" onclick="excluirLanc(\\''+l.id+'\\')">✕</button></td></tr>';
+  });
+  c.innerHTML=h+'</tbody></table></div>';
+}
+function statusLanc(id,st){
+  api('/api/crm/fin/lancamentos/'+id,{method:'PATCH',body:JSON.stringify({status:st})})
+    .then(function(){toast(st==='pago'?'Baixa registrada':'Lançamento reaberto');FIN.rel=null;carregarLanc()})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function excluirLanc(id){
+  var l=FIN.lanc.find(function(x){return x.id===id});if(!l)return;
+  if(!l.serie_id){if(!confirm('Excluir "'+l.descricao+'"?'))return;apagarLanc(id,'um');return}
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Excluir lançamento</h3>'+
+    '<p class="mini">"'+esc(l.descricao)+'" '+(l.recorrente?'se repete todo mês':'faz parte de um parcelamento')+'. O que você quer apagar?</p>'+
+    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="fecharModal();apagarLanc(\\''+id+'\\',\\'um\\')">Só este mês</button>'+
+    '<button class="btn danger" style="width:100%;margin-top:8px" onclick="fecharModal();apagarLanc(\\''+id+'\\',\\'futuras\\')">Este e os próximos em aberto'+(l.recorrente?' (encerra a repetição)':'')+'</button>'+
+    '<div class="mini" style="margin-top:8px">Os meses já pagos ficam no histórico.</div>');
+}
+function apagarLanc(id,escopo){
+  api('/api/crm/fin/lancamentos/'+id+'?escopo='+escopo,{method:'DELETE'})
+    .then(function(r){toast((r.apagados||0)+' lançamento(s) excluído(s)');carregarLanc()})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function optsCat(tipo,sel){
+  var C=FIN.cats||{padrao:{despesa:[],receita:[]},proprias:[]};
+  var nomes=(C.padrao[tipo]||[]).slice();
+  (C.proprias||[]).forEach(function(p){if(p.tipo===tipo&&nomes.indexOf(p.nome)<0)nomes.push(p.nome)});
+  if(sel&&nomes.indexOf(sel)<0)nomes.push(sel);
+  return '<option value="">— escolha —</option>'+nomes.map(function(n){return '<option'+(n===sel?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'<option value="__nova">+ Nova categoria…</option>';
+}
+function modalLanc(tipo,id){
+  var l=id?FIN.lanc.find(function(x){return x.id===id}):null;
+  var ed=!!l;
+  if(!FIN.cats){api('/api/crm/fin/categorias').then(function(d){FIN.cats=d;modalLanc(tipo,id)}).catch(function(){FIN.cats={padrao:{despesa:[],receita:[]},proprias:[]};modalLanc(tipo,id)});return}
+  var desp=tipo==='despesa';
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+(ed?'Editar ':'Nova ')+(desp?'despesa':'receita')+'</h3>'+
+    '<label>Descrição *</label><input id="fl_desc" maxlength="160" placeholder="'+(desp?'Ex.: Aluguel da sala':'Ex.: Êxito — ação do João')+'"/>'+
+    '<div class="duo"><div><label>Valor (R$) *</label><input id="fl_val" inputmode="decimal" placeholder="0,00"/></div><div><label>Vencimento *</label><input id="fl_venc" type="date"/></div></div>'+
+    '<div class="duo"><div><label>Categoria</label><select id="fl_cat" onchange="if(this.value===\\'__nova\\')novaCatFin(\\''+tipo+'\\')">'+optsCat(tipo,l&&l.categoria)+'</select></div>'+
+    '<div><label>Forma de pagamento</label><select id="fl_forma">'+FORMAS_FIN.map(function(f){return '<option value="'+f[0]+'"'+(l&&l.forma===f[0]?' selected':'')+'>'+f[1]+'</option>'}).join('')+'</select></div></div>'+
+    (desp?'<label>Fornecedor</label><input id="fl_quem" maxlength="120" placeholder="Ex.: Imobiliária Central"/>':
+      '<div class="duo"><div><label>Cliente (opcional)</label><select id="fl_lead"><option value="">—</option>'+LEADS.map(function(x){return '<option value="'+x.id+'"'+(l&&l.lead_id===x.id?' selected':'')+'>'+esc(x.nome||'(sem nome)')+'</option>'}).join('')+'</select></div><div><label>Ou quem pagou</label><input id="fl_quem" maxlength="120"/></div></div>');
+  if(!ed){
+    h+='<label>Repetição</label><select id="fl_rep" onchange="document.getElementById(\\'fl_nbox\\').classList.toggle(\\'hidden\\',this.value!==\\'parc\\')"><option value="uma">Só uma vez</option><option value="parc">Parcelado</option><option value="mes">Todo mês (conta fixa)</option></select>'+
+      '<div id="fl_nbox" class="hidden"><label>Número de parcelas</label><input id="fl_n" type="number" min="2" max="60" value="2"/></div>'+
+      '<label class="pushl" style="margin-top:10px"><input type="checkbox" id="fl_pago" style="width:auto"/> <span><b>'+(desp?'Já paguei':'Já recebi')+'</b><small>registra a baixa com a data de hoje</small></span></label>';
+  }
+  h+='<label>Observação</label><textarea id="fl_obs" rows="2" maxlength="1000"></textarea>'+
+    '<div class="erroMsg" id="fl_err"></div><button class="btn" style="width:100%;margin-top:12px" id="fl_bt" onclick="salvarLanc(\\''+tipo+'\\''+(ed?',\\''+l.id+'\\'':'')+')">Salvar</button>';
+  abrirModal(h);
+  var set=function(i,v){var e=document.getElementById(i);if(e&&v!=null)e.value=v};
+  if(l){set('fl_desc',l.descricao);set('fl_val',String(l.valor).replace('.',','));set('fl_venc',l.vencimento);set('fl_quem',l.lead_id?'':(l.contraparte||''));set('fl_obs',l.observacao||'')}
+  else set('fl_venc',hojeISOf());
+}
+function novaCatFin(tipo){
+  var nome=prompt('Nome da nova categoria:');var sel=document.getElementById('fl_cat');
+  if(!nome||!nome.trim()){if(sel)sel.value='';return}
+  api('/api/crm/fin/categorias',{method:'POST',body:JSON.stringify({tipo:tipo,nome:nome.trim()})})
+    .then(function(r){FIN.cats.proprias.push(r.categoria);if(sel){sel.innerHTML=optsCat(tipo,r.categoria.nome)}})
+    .catch(function(e){toast(e.message,'erro');if(sel)sel.value=''});
+}
+function salvarLanc(tipo,id){
+  var g=function(i){var e=document.getElementById(i);return e?e.value:''};
+  var val=parseFloat(String(g('fl_val')).replace(/\\./g,'').replace(',','.'));
+  var body={tipo:tipo,descricao:g('fl_desc').trim(),valor:val,vencimento:g('fl_venc'),categoria:g('fl_cat')==='__nova'?'':g('fl_cat'),forma:g('fl_forma'),contraparte:g('fl_quem').trim(),observacao:g('fl_obs').trim()};
+  if(tipo==='receita')body.lead_id=g('fl_lead')||null;
+  var er=document.getElementById('fl_err');
+  if(!body.descricao){er.textContent='Descreva o lançamento.';return}
+  if(!(val>0)){er.textContent='Informe o valor.';return}
+  if(!body.vencimento){er.textContent='Informe o vencimento.';return}
+  if(!id){var rep=g('fl_rep');if(rep==='mes')body.recorrente=true;if(rep==='parc')body.parcelas=parseInt(g('fl_n'),10)||2;body.pago=!!(document.getElementById('fl_pago')||{}).checked}
+  var bt=document.getElementById('fl_bt');bt.disabled=true;bt.textContent='Salvando…';
+  api(id?'/api/crm/fin/lancamentos/'+id:'/api/crm/fin/lancamentos',{method:id?'PATCH':'POST',body:JSON.stringify(body)})
+    .then(function(){fecharModal();toast(id?'Lançamento atualizado':(body.recorrente?'Conta fixa criada — os próximos 12 meses já estão lançados':'Lançamento salvo'));FIN.mes=body.vencimento.slice(0,7);carregarLanc()})
+    .catch(function(e){bt.disabled=false;bt.textContent='Salvar';er.textContent=e.message});
+}
+function renderHonorarios(){
+  var el=document.getElementById('finConteudo');if(!el)return;
   var mes=hojeISOf().slice(0,7);
   var recMes=0,atr=0,pagoMes=0,pend=0;
   PARC.forEach(function(p){
@@ -3118,7 +3399,7 @@ function renderFinanceiro(){
       if(st==='atrasado')atr+=v;
       if(String(p.vencimento).slice(0,7)===mes)recMes+=v}
   });
-  var h='<div class="row"><h2>Financeiro</h2><button class="btn sm" onclick="modalParcela()">+ Nova parcela</button></div>';
+  var h='';
   h+='<p class="mini" style="margin:0 0 14px">Parcelas dos honorários com vencimento. Atrasadas geram aviso no celular todo dia de manhã (ative no seu perfil).</p>';
   h+='<div class="kpis" style="margin-bottom:14px">'+
     '<div class="kpi"><div class="n din">'+brl(recMes)+'</div><div class="l">A receber no mês</div></div>'+
@@ -3131,7 +3412,11 @@ function renderFinanceiro(){
     h+='<div id="fechBox" style="margin-top:16px"></div>';
     el.innerHTML=h;carregarContratos();return}
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Cliente / descrição</th><th>Valor</th><th>Vencimento</th><th>Status</th><th></th></tr></thead><tbody>';
-  PARC.forEach(function(p){
+  if(FIN.honLead){
+    var nl=(PARC.find(function(p){return p.lead_id===FIN.honLead})||{}).leads;
+    h='<div style="margin-bottom:10px"><span class="chip">Só '+esc((nl&&nl.nome)||'este cliente')+' <a href="#" onclick="FIN.honLead=null;renderFinanceiro();return false" style="margin-left:6px;color:var(--dourado)">× mostrar todos</a></span></div>'+h;
+  }
+  PARC.filter(function(p){return !FIN.honLead||p.lead_id===FIN.honLead}).forEach(function(p){
     var st=stParc(p);
     var nome=(p.leads&&p.leads.nome)||'';
     var rot=nome?esc(nome)+(p.descricao?' <span class="mini">· '+esc(p.descricao)+'</span>':''):esc(p.descricao||'—');

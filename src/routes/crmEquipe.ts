@@ -188,7 +188,8 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'id inválido' });
     if (id === u.id) return reply.code(400).send({ error: 'você não pode excluir o próprio acesso' });
-    const { lista } = await membros(u.tenant_id);
+    const { lista, pendente } = await membros(u.tenant_id);
+    if (pendente) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar a Equipe (migração)' });
     const alvo = lista.find((m) => m.id === id);
     if (!alvo) return reply.code(404).send({ error: 'pessoa não encontrada na equipe' });
     if (ehAdminRow(alvo) && alvo.ativo !== false && !lista.some((m) => m.id !== id && ehAdminRow(m) && m.ativo !== false))

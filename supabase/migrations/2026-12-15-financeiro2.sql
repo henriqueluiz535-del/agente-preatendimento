@@ -30,6 +30,8 @@ create table if not exists crm_lancamentos (
 create index if not exists idx_lanc_tenant_venc on crm_lancamentos (tenant_id, vencimento);
 create index if not exists idx_lanc_tenant_status on crm_lancamentos (tenant_id, status);
 create index if not exists idx_lanc_serie on crm_lancamentos (serie_id) where serie_id is not null;
+-- um lançamento por mês em cada série (a conta fixa nunca duplica o mês)
+create unique index if not exists uq_lanc_serie_venc on crm_lancamentos (serie_id, vencimento);
 alter table crm_lancamentos enable row level security;
 
 create table if not exists crm_fin_categorias (

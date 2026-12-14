@@ -210,6 +210,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!tenantId) {
       return reply.code(400).send({ error: 'convite inválido ou expirado — peça um novo link' });
     }
+    const emailNorm = email.trim().toLowerCase();
+    if (emailNorm.endsWith('@henriquecer.crm')) return reply.code(400).send({ error: 'e-mail reservado — use outro' });
+    {
+      // convite cria acesso NOVO; quem já tem conta entra com a própria senha (ou "Esqueci a senha")
+      const { data: jaExiste } = await db.from('crm_usuarios').select('id').eq('email', emailNorm).maybeSingle();
+      if (jaExiste) return reply.code(409).send({ error: 'este e-mail já tem acesso — entre com a sua senha ou use "Esqueci a senha"' });
+    }
     try {
       const { data: tenant } = await db
         .from('tenants')
@@ -981,6 +988,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('id', u.tenant_id)
       .maybeSingle();
     if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre a OAB primeiro' });
+    if (!(await temColunaIgnorada()))
+      return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar a página de Intimações (migração) antes de buscar o histórico' });
     const anterior = statusHistorico(u.tenant_id);
     if (anterior && !anterior.rodando && anterior.fim && Date.now() - Date.parse(anterior.fim) < 10 * 60_000)
       return reply.code(429).send({ error: 'o histórico acabou de ser importado — aguarde alguns minutos pra repetir' });
@@ -1743,8 +1752,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const linhas = [];
     const base = new Date(venc + 'T12:00:00Z');
     for (let i = 0; i < repetir; i++) {
-      const d = new Date(base);
-      d.setUTCMonth(d.getUTCMonth() + i);
+      // mês a mês sem pular: dia 31 vira o último dia do mês curto
+      const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + i, 1, 12));
+      const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      d.setUTCDate(Math.min(base.getUTCDate(), ultimo));
       linhas.push({
         tenant_id: u.tenant_id,
         lead_id: b.lead_id || null,
@@ -2236,7 +2247,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     // cada um apaga o próprio comentário; o administrador apaga qualquer um
     const { data: c } = await db.from('crm_comentarios').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
     if (!c) return reply.code(404).send({ error: 'comentário não encontrado' });
-    const meu = (c as any).autor_id ? (c as any).autor_id === u.id : (c as any).autor === (u.nome || u.email);
+    const meu = !!(c as any).autor_id && (c as any).autor_id === u.id; // antigo (sem autor_id): só o admin
     if (!meu && !ehAdmin(u)) return reply.code(403).send({ error: 'só quem escreveu (ou o administrador) apaga este comentário' });
     const { error } = await db.from('crm_comentarios').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
@@ -2585,7 +2596,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${leadF.nome ?? 'Lead'} agora é cliente do escritório.${tkt} 🎉`).catch(() => {});
       avisarAgenciaVenda(u.tenant_id, leadF.nome ?? 'Cliente', vlr).catch(() => {});
     }
-    return reply.send({ fechamento: data });
+    return reply.send(podeVerFinanceiro(u) ? { fechamento: data } : { ok: true }); // sem Financeiro: não devolve valores
   });
 
   // ---------- Origens personalizadas ----------

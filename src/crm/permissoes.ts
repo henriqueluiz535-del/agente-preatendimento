@@ -82,6 +82,8 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
   const r = rota.replace(/^\/api\/crm/, '');
   const escrita = metodo !== 'GET';
   if (r === '/modulos' && escrita) return 'admin';
+  // trocar/desligar a OAB apaga todas as publicações do escritório: só o admin
+  if (r === '/intimacoes/config' && escrita) return 'admin';
   if (r.startsWith('/intimacoes')) return 'intimacoes';
   if (r.startsWith('/casos')) return 'casos';
   if (r.startsWith('/eventos')) return 'agenda';

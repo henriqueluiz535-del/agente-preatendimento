@@ -130,14 +130,22 @@ export async function criarSessaoPorEmail(
   return { token, usuario: { id: data.id, tenant_id: data.tenant_id, email: data.email, nome: data.nome } };
 }
 
+let equipeMigrada = false;
+const colunaInexistente = (e: { code?: string; message?: string }): boolean =>
+  e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|could not find .* column/i.test(e.message ?? '');
+
 export async function usuarioPorToken(token: string): Promise<CrmUsuario | null> {
   if (!token) return null;
-  // Com papel/ativo (equipe); se a migração da equipe ainda não rodou, cai nas reservas abaixo.
+  // Com papel/ativo (equipe). Só cai na consulta antiga se a COLUNA não existir
+  // (migração pendente). Qualquer outro erro — ou se a equipe já foi vista
+  // funcionando — é erro de verdade: nunca degrada pra "admin" num soluço do banco.
   let { data, error } = await db
     .from('crm_sessoes')
     .select('expira_em, crm_usuarios(id, tenant_id, email, nome, papel, acesso_financeiro, permissoes, ativo, tenants(ativo))')
     .eq('token', token)
     .maybeSingle();
+  if (!error) equipeMigrada = true;
+  else if (equipeMigrada || !colunaInexistente(error)) throw error;
   if (error) {
     ({ data, error } = await db
       .from('crm_sessoes')

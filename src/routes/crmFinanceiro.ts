@@ -37,7 +37,16 @@ async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuari
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATA_RE0 = /^\d{4}-\d{2}-\d{2}$/;
+/** AAAA-MM-DD de verdade (31/02 não passa). */
+const DATA_RE = {
+  test(v: unknown): boolean {
+    const s = String(v ?? '');
+    if (!DATA_RE0.test(s)) return false;
+    const d = new Date(s + 'T12:00:00Z');
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  },
+};
 const FORMAS = ['pix', 'boleto', 'cartao', 'dinheiro', 'transferencia', 'debito_automatico', 'outro'];
 
 export const CATEGORIAS_PADRAO: Record<'despesa' | 'receita', string[]> = {
@@ -107,11 +116,14 @@ const COLS_LANC =
 
 // ---------- Recorrência: mantém sempre 12 meses lançados à frente ----------
 async function estenderRecorrencias(tenantId?: string): Promise<void> {
-  let q = db.from('crm_recorrencias').select('*').eq('ativo', true);
-  if (tenantId) q = q.eq('tenant_id', tenantId);
-  const { data: recs, error } = await q.limit(5000);
-  if (error || !recs?.length) return;
   const limite = somarMeses(hojeBRT(), 12);
+  // só as que têm mês pra lançar, paginando (o Supabase devolve no máximo 1000 por vez)
+  const { data: recs, error } = await todas<any>((a, b) => {
+    let q = db.from('crm_recorrencias').select('*').eq('ativo', true).lte('proximo', limite);
+    if (tenantId) q = q.eq('tenant_id', tenantId);
+    return q.order('proximo').order('id').range(a, b);
+  }, 50_000);
+  if (error || !recs?.length) return;
   for (const r of recs as any[]) {
     let proximo: string = r.proximo;
     const linhas: Record<string, unknown>[] = [];
@@ -120,7 +132,16 @@ async function estenderRecorrencias(tenantId?: string): Promise<void> {
       proximo = somarMeses(proximo, 1, r.dia);
     }
     if (!linhas.length) continue;
-    const { error: e1 } = await db.from('crm_lancamentos').insert(linhas);
+    const gravar = (ls: Record<string, unknown>[]) =>
+      // único por (série, vencimento): rodar duas vezes nunca duplica o mês
+      db.from('crm_lancamentos').upsert(ls, { onConflict: 'serie_id,vencimento', ignoreDuplicates: true });
+    let { error: e1 } = await gravar(linhas);
+    if (e1 && /foreign key|lead_id/i.test(e1.message ?? '') && r.modelo?.lead_id) {
+      // o cliente foi apagado: a conta fixa segue, sem vínculo com ele
+      const modelo = { ...r.modelo, lead_id: null };
+      await db.from('crm_recorrencias').update({ modelo }).eq('id', r.id);
+      ({ error: e1 } = await gravar(linhas.map((l) => ({ ...l, lead_id: null }))));
+    }
     if (e1) {
       logger.warn({ e1, rec: r.id }, 'Recorrência: falha ao lançar os próximos meses');
       continue;

@@ -615,7 +615,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'arquivo inválido' });
     const arq = await baixarAnexoStorage(path);
     if (!arq) return reply.code(404).send({ error: 'arquivo não encontrado' });
-    return reply.header('Content-Type', arq.contentType).header('Cache-Control', 'private, no-store').send(arq.bytes);
+    return reply
+      .header('Content-Type', arq.contentType)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; sandbox")
+      .header('Cache-Control', 'private, no-store')
+      .send(arq.bytes);
   });
 
   app.post('/admin/suporte/:tenantId', async (req, reply) => {

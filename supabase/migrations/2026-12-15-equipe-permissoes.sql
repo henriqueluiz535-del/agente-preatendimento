@@ -28,3 +28,6 @@ alter table tenants add column if not exists documento text;        -- CPF ou CN
 alter table tenants add column if not exists endereco text;
 alter table tenants add column if not exists email_contato text;
 alter table tenants add column if not exists telefone_contato text;
+
+-- comentários guardam quem escreveu (cada um apaga só o próprio; admin apaga qualquer um)
+alter table crm_comentarios add column if not exists autor_id uuid;

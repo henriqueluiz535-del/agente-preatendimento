@@ -222,10 +222,10 @@ tbody tr:hover{background:var(--sup3)}
 .vsw{display:inline-flex;background:var(--card);border:1px solid var(--linha);border-radius:9px;overflow:hidden}
 .vsw button{background:none;border:none;color:var(--muted);font-weight:800;font-size:12.5px;padding:8px 13px;cursor:pointer}
 .vsw button.on{background:rgba(232,184,75,.14);color:var(--dourado)}
-.wkhd{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
+.wkhd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
 .wkhd div{text-align:center;font-size:10px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;font-weight:800}
-.mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.mdia{background:var(--card2);border:1px solid var(--linha);border-radius:9px;min-height:74px;padding:5px}
+.mes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.mdia{background:var(--card2);border:1px solid var(--linha);border-radius:9px;min-height:74px;padding:5px;min-width:0;overflow:hidden}
 .mdia.fds{background:#101010}
 .mdia.vazio2{background:transparent;border-color:transparent}
 .mdia.hoje{border-color:var(--dourado);box-shadow:0 0 0 1px var(--dourado)}
@@ -395,6 +395,11 @@ body:has(.drawerov) #toasts{right:auto;left:20px;align-items:flex-start} /* não
 .rpprint{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--linha2);margin:6px 0}
 .rpitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0}
 .rpitem .bico{margin-left:auto}
+.cmt{position:relative}.cmt .cmtx{position:absolute;top:2px;right:0;width:26px;height:26px;opacity:.0;transition:opacity .15s}.cmt:hover .cmtx{opacity:1}
+@media(hover:none){.cmt .cmtx{opacity:.7}}
+/* agenda no celular: mês cabe na tela; cada compromisso vira um tracinho colorido (toque no dia abre a lista) */
+.mdia .evm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.mes,.wkhd{gap:3px}.mdia{padding:3px;border-radius:7px}.mdia .evm{font-size:0!important;height:5px;padding:0!important;margin:2px 0!important;border-radius:3px;min-height:0}.wkhd div,.wkhd span{font-size:9px}}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -1251,8 +1256,15 @@ function carregarComentarios(alvo,id){
     if(!d.comentarios.length){box.innerHTML='<i>Nenhum comentário ainda — o histórico da equipe fica aqui.</i>';return}
     box.innerHTML=d.comentarios.map(function(c){
       var q=new Date(c.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-      return '<div class="cmt"><b>'+esc(c.autor||'—')+'</b><small>'+q+'</small><p>'+esc(c.texto)+'</p></div>'}).join('');
+      var meu=c.autor_id?c.autor_id===EU.id:(c.autor===(localStorage.getItem('crm_nome')||''));
+      var apaga=(meu||EU.admin)?'<button class="bico cmtx" title="Apagar comentário" onclick="apagarComentario(\\''+c.id+'\\',\\''+alvo+'\\',\\''+id+'\\')">'+ic('x',12)+'</button>':'';
+      return '<div class="cmt">'+apaga+'<b>'+esc(c.autor||'—')+'</b><small>'+q+'</small><p>'+esc(c.texto)+'</p></div>'}).join('');
   }).catch(function(e){var box=document.getElementById('cmtLista');if(box)box.innerHTML='<i>'+esc(e.message)+'</i>'});
+}
+function apagarComentario(cid,alvo,id){
+  if(!confirm('Apagar este comentário?'))return;
+  api('/api/crm/comentarios/'+encodeURIComponent(cid),{method:'DELETE'})
+    .then(function(){toast('Comentário apagado');carregarComentarios(alvo,id)}).catch(function(e){toast(e.message,'erro')});
 }
 function enviarComentario(alvo,id){
   var inp=document.getElementById('cmtTxt');
@@ -3555,7 +3567,7 @@ function enviarAvisoMb(k){
 }
 // =============== FINANCEIRO 2.0 (abas) ===============
 var FIN={aba:'geral',rel:null,meses:'6',lanc:[],lancPend:false,cats:null,mes:hojeISOf().slice(0,7),status:'todos',busca:'',ordem:'mes',honLead:null};
-var FIN_ABAS=[['geral','Visão geral'],['honorarios','Honorários'],['despesa','Despesas'],['receita','Outras receitas'],['resultado','Resultado (DRE)'],['fluxo','Fluxo de caixa'],['inad','Inadimplência']];
+var FIN_ABAS=[['geral','Visão geral'],['honorarios','Honorários'],['despesa','Despesas'],['receita','Outras receitas'],['resultado','Resultado (DRE)'],['fluxo','Fluxo de caixa (DFC)'],['inad','Inadimplência']];
 var MESES_C=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var FORMAS_FIN=[['','—'],['pix','Pix'],['boleto','Boleto'],['cartao','Cartão'],['dinheiro','Dinheiro'],['transferencia','Transferência'],['debito_automatico','Débito automático'],['outro','Outro']];
 function mesRot(m){var p=String(m||'').split('-');return p.length>=2?MESES_C[(+p[1])-1]+'/'+p[0].slice(2):m}
@@ -3793,6 +3805,7 @@ function desenhaLanc(){
   var h='<div class="ipfiltros"><div class="finmes"><button class="btn ghost sm" onclick="mudarMesFin(-1)">‹</button><b>'+mesRot(FIN.mes)+'</b><button class="btn ghost sm" onclick="mudarMesFin(1)">›</button></div>'+
     '<select style="max-width:170px" onchange="FIN.status=this.value;desenhaLanc()">'+[['todos','Todas'],['aberto','Em aberto'],['atrasado','Atrasadas'],['pago','Pagas']].map(function(o){return '<option value="'+o[0]+'"'+(FIN.status===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+
     '<input placeholder="Buscar descrição, '+(tipo==='despesa'?'fornecedor':'pagador')+' ou categoria" value="'+esc(FIN.busca)+'" oninput="FIN.busca=this.value;clearTimeout(window.__fb);window.__fb=setTimeout(function(){desenhaLanc();var i=document.querySelector(\\'.ipfiltros>input\\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"/></div>';
+  h=h.replace('</div><select','<button class="btn ghost sm" onclick="gerenciarCategorias(\\''+tipo+'\\')" title="Criar ou apagar categorias próprias">Categorias</button></div><select');
   h+='<div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="n din">'+brl(tot)+'</div><div class="l">Total do mês</div></div>'+
     '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(pago)+'</div><div class="l">'+(tipo==='despesa'?'Pago':'Recebido')+'</div></div>'+
     '<div class="kpi"><div class="n din" style="color:#e8a33d">'+brl(aberto)+'</div><div class="l">Em aberto</div></div></div>';
@@ -3805,9 +3818,9 @@ function desenhaLanc(){
       '<td>'+(l.categoria?'<span class="chip ipc">'+esc(l.categoria)+'</span>':'<span class="mini">—</span>')+'</td><td style="font-weight:800">'+brl(l.valor)+'</td>'+
       '<td><span class="stp '+(st==='cancelado'?'':st)+'">'+(st==='pago'?(tipo==='despesa'?'Pago':'Recebido')+(l.pago_em?' '+dataBR(l.pago_em).slice(0,5):''):st==='atrasado'?'Atrasado':st==='cancelado'?'Cancelado':'Em aberto')+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
-      (st==='pago'?'<button class="btn ghost sm" onclick="statusLanc(\\''+l.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>':'<button class="btn sm" onclick="statusLanc(\\''+l.id+'\\',\\'pago\\')">'+ic('check',13)+' '+(tipo==='despesa'?'Paguei':'Recebi')+'</button>')+
+      (st==='pago'?'<button class="btn ghost sm" onclick="statusLanc(\\''+l.id+'\\',\\'pendente\\')">↩ Reabrir</button>':'<button class="btn sm" onclick="statusLanc(\\''+l.id+'\\',\\'pago\\')">✓ '+(tipo==='despesa'?'Paguei':'Recebi')+'</button>')+
       ' <button class="btn ghost sm" title="Editar" onclick="modalLanc(\\''+tipo+'\\',\\''+l.id+'\\')">Editar</button>'+
-      ' <button class="btn danger sm" title="Excluir" onclick="excluirLanc(\\''+l.id+'\\')">'+ic('x',13)+'</button></td></tr>';
+      ' <button class="btn danger sm" title="Excluir" onclick="excluirLanc(\\''+l.id+'\\')">✕</button></td></tr>';
   });
   c.innerHTML=h+'</tbody></table></div>';
 }
@@ -3860,6 +3873,24 @@ function modalLanc(tipo,id){
   var set=function(i,v){var e=document.getElementById(i);if(e&&v!=null)e.value=v};
   if(l){set('fl_desc',l.descricao);set('fl_val',String(l.valor).replace('.',','));set('fl_venc',l.vencimento);set('fl_quem',l.lead_id?'':(l.contraparte||''));set('fl_obs',l.observacao||'')}
   else set('fl_venc',hojeISOf());
+}
+function gerenciarCategorias(tipo){
+  var go=function(){
+    var C=FIN.cats||{padrao:{despesa:[],receita:[]},proprias:[]};
+    var pr=(C.proprias||[]).filter(function(c){return c.tipo===tipo});
+    abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Categorias de '+(tipo==='despesa'?'despesa':'receita')+'</h3>'+
+      '<div class="mini" style="margin:4px 0 8px">Padrão (sempre disponíveis): '+esc((C.padrao[tipo]||[]).join(', '))+'</div>'+
+      (pr.length?pr.map(function(c){return '<div class="rpitem"><span>'+esc(c.nome)+'</span><button class="bico" title="Apagar categoria" onclick="apagarCategoria(\\''+c.id+'\\',\\''+tipo+'\\')">'+ic('x',13)+'</button></div>'}).join(''):'<div class="mini">Nenhuma categoria própria ainda.</div>')+
+      '<div class="mini" style="margin-top:8px">Apagar não mexe nos lançamentos antigos — eles continuam com o nome da categoria.</div>'+
+      '<button class="btn ghost" style="width:100%;margin-top:10px" onclick="fecharModal();modalLanc(\\''+tipo+'\\')">+ Nova '+(tipo==='despesa'?'despesa':'receita')+' (e criar categoria por lá)</button>');
+  };
+  if(FIN.cats)go();else api('/api/crm/fin/categorias').then(function(d){FIN.cats=d;go()}).catch(function(e){toast(e.message,'erro')});
+}
+function apagarCategoria(cid,tipo){
+  if(!confirm('Apagar esta categoria?'))return;
+  api('/api/crm/fin/categorias/'+encodeURIComponent(cid),{method:'DELETE'})
+    .then(function(){FIN.cats.proprias=FIN.cats.proprias.filter(function(c){return c.id!==cid});toast('Categoria apagada');gerenciarCategorias(tipo)})
+    .catch(function(e){toast(e.message,'erro')});
 }
 function novaCatFin(tipo){
   var nome=prompt('Nome da nova categoria:');var sel=document.getElementById('fl_cat');

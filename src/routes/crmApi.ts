@@ -7,7 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota } from '../crm/permissoes.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
@@ -2070,17 +2070,18 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'vínculo inválido' });
     }
     const texto = String(b.texto).trim().slice(0, 2000);
-    const { data, error } = await db
-      .from('crm_comentarios')
-      .insert({
-        tenant_id: u.tenant_id,
-        demanda_id: b.demanda_id || null,
-        lead_id: b.lead_id || null,
-        autor: u.nome || u.email,
-        texto,
-      })
-      .select('*')
-      .single();
+    const linha = {
+      tenant_id: u.tenant_id,
+      demanda_id: b.demanda_id || null,
+      lead_id: b.lead_id || null,
+      autor: u.nome || u.email,
+      texto,
+    };
+    // autor_id permite apagar só o próprio comentário (migração da equipe); sem ela, grava como antes
+    let { data, error } = await db.from('crm_comentarios').insert({ ...linha, autor_id: u.id }).select('*').single();
+    if (error && /autor_id|column/i.test(error.message)) {
+      ({ data, error } = await db.from('crm_comentarios').insert(linha).select('*').single());
+    }
     if (error) return reply.code(500).send({ error: error.message });
     notificarMencoes(u, texto, b.lead_id || null, b.demanda_id || null).catch(() => {});
     return reply.send({ comentario: data });
@@ -2232,6 +2233,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
+    // cada um apaga o próprio comentário; o administrador apaga qualquer um
+    const { data: c } = await db.from('crm_comentarios').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!c) return reply.code(404).send({ error: 'comentário não encontrado' });
+    const meu = (c as any).autor_id ? (c as any).autor_id === u.id : (c as any).autor === (u.nome || u.email);
+    if (!meu && !ehAdmin(u)) return reply.code(403).send({ error: 'só quem escreveu (ou o administrador) apaga este comentário' });
     const { error } = await db.from('crm_comentarios').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });

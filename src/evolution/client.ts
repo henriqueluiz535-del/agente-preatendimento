@@ -1,9 +1,29 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { variantesContato } from '../db/repositories.js';
 
 // Cliente minimalista da Evolution API.
 // Docs: https://doc.evolution-api.com
+
+/** Token do webhook de uma instância (HMAC — sem banco, derivado da chave do servidor). */
+export function tokenWebhook(instance: string): string {
+  return createHmac('sha256', config.adminApiKey).update(`webhook:${instance}`).digest('base64url').slice(0, 32);
+}
+
+/** Confere o token recebido no webhook em tempo constante. */
+export function tokenWebhookValido(instance: string, recebido: unknown): boolean {
+  if (typeof recebido !== 'string' || !recebido) return false;
+  const a = Buffer.from(recebido);
+  const b = Buffer.from(tokenWebhook(instance));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** URL pública do webhook de uma instância, já com o token. */
+export function urlWebhook(instance: string, base?: string): string {
+  const raiz = (base ?? `${config.publicUrl}/webhook/${instance}`).split('?')[0];
+  return `${raiz}?k=${tokenWebhook(instance)}`;
+}
 
 async function evoFetch(path: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(`${config.evolution.url}${path}`, {
@@ -200,7 +220,7 @@ export async function conviteGrupo(instance: string, groupJid: string): Promise<
  * para este serviço. É o coração do "plug and play".
  */
 export async function createInstance(instanceName: string): Promise<any> {
-  const webhookUrl = `${config.publicUrl}/webhook/${instanceName}`;
+  const webhookUrl = urlWebhook(instanceName);
   return evoFetch('/instance/create', {
     method: 'POST',
     body: JSON.stringify({

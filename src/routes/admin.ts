@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { relatorioAuditoria } from '../core/auditoria.js';
 import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, reativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
-import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet } from '../evolution/client.js';
+import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet, urlWebhook } from '../evolution/client.js';
 import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
 import { loginEquipe, validarTokenEquipe, listarEquipe, criarMembro, removerMembro } from '../painel/equipe.js';
@@ -11,7 +12,7 @@ import {
   resumoCentral, feedCentral, radarCentral, salvarMeta,
   lancarVendaManual, lancarReuniaoManual, relatorioTenant, enviarPushAgencia,
 } from '../core/central.js';
-import { getVapid } from '../core/push.js';
+import { getVapid, endpointPushValido } from '../core/push.js';
 import { importarOutros, importacaoEmAndamento } from '../core/importarOutros.js';
 import { rodarRadar } from '../core/radarProcessos.js';
 import { db } from '../db/client.js';
@@ -46,6 +47,17 @@ function normalizarWhatsapp(n?: string): string | null {
   return digitos;
 }
 
+/** Compara dois segredos em tempo constante (hash antes, para igualar tamanhos). */
+function segredoIgual(recebido: unknown, esperado: string): boolean {
+  if (typeof recebido !== 'string' || !recebido || !esperado) return false;
+  const a = createHash('sha256').update(recebido).digest();
+  const b = createHash('sha256').update(esperado).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Nome de instância aceito (é usado em caminhos da Evolution API). */
+const INSTANCIA_OK = /^[A-Za-z0-9_-]{1,64}$/;
+
 function slugify(s: string): string {
   return s
     .toLowerCase()
@@ -62,22 +74,31 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   //  - x-admin-token = login de equipe -> papel "operador" (sem excluir/
   //    desconectar escritórios e sem gestão de equipe)
   app.addHook('preHandler', async (req, reply) => {
-    if (!req.url.startsWith('/admin')) return;
-    if (req.url.startsWith('/admin/login')) return; // rota pública de login
+    // Decide pela ROTA que o roteador casou, nunca pelo texto cru de req.url:
+    // o roteador decodifica %XX no caminho (/%61dmin casa /admin/...) e
+    // ignora a query string — comparar req.url deixava passar sem chave.
+    const rota = req.routeOptions?.url ?? '';
+    if (!rota.startsWith('/admin')) return;
+    if (rota === '/admin/login') return; // rota pública de login
+
+    // Instância vira caminho na Evolution API: só letras, números, - e _.
+    const params = (req.params ?? {}) as Record<string, unknown>;
+    if (typeof params.instance === 'string' && !INSTANCIA_OK.test(params.instance)) {
+      reply.code(400).send({ error: 'instância inválida' });
+      return;
+    }
 
     // Chave só-leitura da auditoria de custo: vale APENAS para GET /admin/auditoria.
     if (
       req.method === 'GET' &&
-      req.url.startsWith('/admin/auditoria') &&
-      config.auditoria.apiKey &&
-      req.headers['x-auditoria-key'] === config.auditoria.apiKey
+      rota.startsWith('/admin/auditoria') &&
+      segredoIgual(req.headers['x-auditoria-key'], config.auditoria.apiKey ?? '')
     ) {
       (req as any).papel = 'auditor';
       return;
     }
 
-    const key = req.headers['x-admin-key'];
-    if (key === config.adminApiKey) {
+    if (segredoIgual(req.headers['x-admin-key'], config.adminApiKey)) {
       (req as any).papel = 'dono';
       return;
     }
@@ -88,11 +109,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (membro) {
         (req as any).papel = membro.papel;
         if (membro.papel !== 'dono') {
-          const excluirTenant = req.method === 'DELETE' && /^\/admin\/tenants\/[^/]+$/.test(req.url);
-          const desconectar = req.method === 'POST' && req.url.endsWith('/disconnect');
-          const gerirEquipe = req.url.startsWith('/admin/equipe');
-          const acessoDireto = req.url.startsWith('/admin/crm-acesso-direto');
-          const metaCentral = req.url.startsWith('/admin/central/meta');
+          const excluirTenant = req.method === 'DELETE' && rota === '/admin/tenants/:instance';
+          const desconectar = req.method === 'POST' && rota.endsWith('/disconnect');
+          const gerirEquipe = rota.startsWith('/admin/equipe');
+          const acessoDireto = rota.startsWith('/admin/crm-acesso-direto');
+          const metaCentral = rota.startsWith('/admin/central/meta');
           if (excluirTenant || desconectar || gerirEquipe || acessoDireto || metaCentral) {
             reply.code(403).send({ error: 'seu acesso não permite esta ação — fale com o administrador' });
             return;
@@ -153,6 +174,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
     const instance =
       body.evolution_instance || `${slugify(body.nome_escritorio)}-${Date.now().toString(36)}`;
+    if (!INSTANCIA_OK.test(instance)) {
+      return reply.code(400).send({ error: 'nome de instância inválido (use letras, números, - e _)' });
+    }
 
     // Cliente "Somente CRM": sem WhatsApp e sem Júria — não cria instância no
     // Evolution. O escritório usa apenas o CRM (leads manuais, agenda, funil).
@@ -184,8 +208,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       let crm: { email: string; senha: string } | null = null;
       if (body.email_advogado?.trim()) {
         const senha = gerarSenhaAleatoria();
-        await criarUsuarioCrm(tenant.id, body.email_advogado, senha, body.nome_advogado);
-        crm = { email: body.email_advogado.trim().toLowerCase(), senha };
+        try {
+          await criarUsuarioCrm(tenant.id, body.email_advogado, senha, body.nome_advogado);
+          crm = { email: body.email_advogado.trim().toLowerCase(), senha };
+        } catch (e: any) {
+          if (e?.code !== 'EMAIL_OUTRO_ESCRITORIO') throw e;
+          logger.warn({ tenant: tenant.id }, 'E-mail do advogado já pertence a outro escritório — acesso ao CRM não criado');
+        }
       }
 
       // 3.5. Onboarding semeado: o CRM nunca nasce vazio — demandas de
@@ -382,7 +411,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const endpoint = String(b.endpoint ?? '');
     const p256dh = String(b.keys?.p256dh ?? '');
     const authKey = String(b.keys?.auth ?? '');
-    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+    if (!endpointPushValido(endpoint) || !p256dh || !authKey) {
       return reply.code(400).send({ error: 'inscrição inválida' });
     }
     const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
@@ -511,7 +540,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       for (const ev of ['MESSAGES_UPSERT', 'MESSAGES_UPDATE']) {
         if (!eventos.includes(ev)) eventos.push(ev);
       }
-      const corpo: any = { webhook: { enabled: true, url, events: eventos } };
+      // Aproveita para assinar o webhook: a URL passa a levar o token ?k=.
+      const corpo: any = { webhook: { enabled: true, url: urlWebhook(instance, String(url)), events: eventos } };
       if (base?.webhookByEvents !== undefined) corpo.webhook.byEvents = base.webhookByEvents;
       if (base?.byEvents !== undefined) corpo.webhook.byEvents = base.byEvents;
       if (base?.webhookBase64 !== undefined) corpo.webhook.base64 = base.webhookBase64;
@@ -614,7 +644,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const tenant = await getTenantByInstance(instance);
     if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
     const senha = gerarSenhaAleatoria();
-    await criarUsuarioCrm(tenant.id, email, senha, tenant.nome_advogado);
+    try {
+      await criarUsuarioCrm(tenant.id, email, senha, tenant.nome_advogado);
+    } catch (e: any) {
+      if (e?.code === 'EMAIL_OUTRO_ESCRITORIO') return reply.code(409).send({ error: e.message });
+      throw e;
+    }
     return reply.send({ crm: { email: email.trim().toLowerCase(), senha } });
   });
 

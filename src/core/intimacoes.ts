@@ -37,6 +37,17 @@ function campo(it: any, ...nomes: string[]): any {
 }
 
 /** Consulta o DJEN por OAB. Lança erro em falha de rede/HTTP (quem chama decide). */
+/** Só guarda link http(s): um javascript:/data: viraria script no clique do advogado. */
+function linkSeguro(v: string | null): string | null {
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function consultarDJEN(
   oab: string,
   uf: string,
@@ -51,7 +62,7 @@ export async function consultarDJEN(
       `${BASE}?numeroOab=${encodeURIComponent(oab)}&ufOab=${encodeURIComponent(uf)}` +
       `&dataDisponibilizacaoInicio=${desdeISO}&dataDisponibilizacaoFim=${ateISO}` +
       `&itensPorPagina=100&pagina=${pagina}`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`DJEN HTTP ${res.status}`);
     const body: any = await res.json();
     const items: any[] = Array.isArray(body?.items) ? body.items : Array.isArray(body) ? body : [];
@@ -77,7 +88,7 @@ export async function consultarDJEN(
         classe: campo(it, 'nomeClasse', 'nomeclasse', 'classe'),
         tipo: campo(it, 'tipoComunicacao', 'tipo_comunicacao', 'tipoDocumento', 'tipodocumento', 'tipo'),
         teor,
-        link: campo(it, 'link', 'url'),
+        link: linkSeguro(campo(it, 'link', 'url')),
       };
     })
     .filter((x): x is IntimacaoNormalizada => x !== null);

@@ -72,6 +72,9 @@ export const config = {
   },
 
   publicUrl: sanitize(process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+  // true = webhook sem o token ?k= é descartado (ligar depois de reconfigurar
+  // os webhooks de todas as instâncias com a rota admin webhook-ticks).
+  webhookExigirToken: (process.env.WEBHOOK_EXIGIR_TOKEN ?? '').trim().toLowerCase() === 'true',
 
   // Radar de processos (API pública do DataJud/CNJ). A chave é PÚBLICA,
   // publicada pelo CNJ na wiki oficial (datajud-wiki.cnj.jus.br) e pode ser

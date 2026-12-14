@@ -383,7 +383,7 @@ function responderSugestao(id){
     .then(function(){s.resposta=r;renderSugestoes()})
     .catch(function(e){alert('Erro: '+e.message)});
 }
-function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"'\x60]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','\x60':'&#96;'}[c]))}
 
 // =============== CENTRAL HENRIQUECER ===============
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/painel-sw.js',{scope:'/'}).catch(function(){})}catch(e){}}
@@ -595,19 +595,19 @@ async function carregarAdv(){
       const soCrm=t.modo_atendimento==='somente_crm';
       return \`
       <div class="card">
-        <button class="editIco" title="Editar dados do escritório" onclick="abrirEditar('\${t.evolution_instance}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+        <button class="editIco" title="Editar dados do escritório" onclick="abrirEditar('\${esc(t.evolution_instance)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
         <h3>\${esc(t.nome_escritorio)}</h3>
         <div class="adv">\${esc(t.nome_advogado)}\${soCrm?'':\` · assistente <b>\${esc(t.nome_assistente||'Júria')}</b>\`}</div>
         <div class="meta">Áreas: \${(t.areas&&t.areas.length)?esc(t.areas.join(', ')):'todas'}</div>
         <div class="meta">Aviso p/ advogado: \${esc(t.whatsapp_advogado||'—')}</div>
-        <div class="meta" style="margin-top:8px" id="st-\${t.evolution_instance}">\${soCrm?'<span class="badge ok"><span class="dot"></span>Somente CRM (sem Júria)':'<span class="badge off"><span class="dot"></span>verificando…'}</span></div>
+        <div class="meta" style="margin-top:8px" id="st-\${esc(t.evolution_instance)}">\${soCrm?'<span class="badge ok"><span class="dot"></span>Somente CRM (sem Júria)':'<span class="badge off"><span class="dot"></span>verificando…'}</span></div>
         <div class="acoes">
-          \${soCrm?'':\`<button class="btn sm" onclick="verQR('\${t.evolution_instance}')">Conectar / QR</button>\`}
+          \${soCrm?'':\`<button class="btn sm" onclick="verQR('\${esc(t.evolution_instance)}')">Conectar / QR</button>\`}
           <button class="btn ghost sm" onclick="verLeads('\${t.id}')">Ver leads</button>
-          <button class="btn ghost sm" onclick="verResumo('\${t.evolution_instance}',30)">Resumo</button>
-          <button class="btn ghost sm" onclick="abrirCrm('\${t.evolution_instance}')">Acesso CRM</button>
-          \${dono?\`\${soCrm?'':\`<button class="btn ghost sm" onclick="desconectar('\${t.evolution_instance}')">Desconectar</button>\`}
-          <button class="btn danger sm" onclick="abrirExcluir('\${t.evolution_instance}')">Excluir</button>\`:''}
+          <button class="btn ghost sm" onclick="verResumo('\${esc(t.evolution_instance)}',30)">Resumo</button>
+          <button class="btn ghost sm" onclick="abrirCrm('\${esc(t.evolution_instance)}')">Acesso CRM</button>
+          \${dono?\`\${soCrm?'':\`<button class="btn ghost sm" onclick="desconectar('\${esc(t.evolution_instance)}')">Desconectar</button>\`}
+          <button class="btn danger sm" onclick="abrirExcluir('\${esc(t.evolution_instance)}')">Excluir</button>\`:''}
         </div>
       </div>\`}).join('');
     tenants.filter(t=>t.modo_atendimento!=='somente_crm').forEach(t=>verificarStatus(t.evolution_instance));
@@ -616,7 +616,7 @@ async function carregarAdv(){
 async function verificarStatus(inst){
   const box=document.getElementById('st-'+inst); if(!box)return;
   try{
-    const d=await api('/admin/tenants/'+inst+'/status');
+    const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/status');
     const state=(d&&d.instance&&d.instance.state)||d.state||'';
     const ok=state==='open';
     box.innerHTML=ok?'<span class="badge ok"><span class="dot"></span>WhatsApp conectado</span>':'<span class="badge off"><span class="dot"></span>Desconectado</span>';
@@ -910,7 +910,7 @@ async function salvarNovo(){
 }
 async function verQR(inst){
   abrirModal('<div class="qrbox" style="color:var(--muted)">Gerando QR…</div>',true);
-  try{const d=await api('/admin/tenants/'+inst+'/qrcode');mostrarQR(d.qrcode,'Escaneie no WhatsApp do escritório:');}
+  try{const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/qrcode');mostrarQR(d.qrcode,'Escaneie no WhatsApp do escritório:');}
   catch(e){abrirModal('<button class="fechar" onclick="fecharModal()">×</button><p>Erro: '+esc(e.message)+'</p>',true)}
 }
 function mostrarQR(qr,titulo){
@@ -946,8 +946,8 @@ function abrirEditar(inst){
     '</select>'+
     '<label>Frases dos anúncios (separadas por vírgula — detecção reserva do modo "só anúncio")</label><input id="e_frases" placeholder="vi o anúncio, indenização da samarco" value="'+esc(t.frases_anuncio||'')+'"/>'))+
     '<div class="erroMsg" id="e_erro"></div>'+
-    '<button class="btn" style="width:100%;margin-top:14px" id="e_btn" onclick="salvarEdicao(\\''+inst+'\\')">Salvar alterações</button>'+
-    (soCrm?'':'<button class="btn ghost" style="width:100%;margin-top:8px" id="e_imp" onclick="importarOutrosPainel(\\''+inst+'\\')">📥 Importar conversas antigas (aba Outros do CRM)</button>'+
+    '<button class="btn" style="width:100%;margin-top:14px" id="e_btn" onclick="salvarEdicao(\\''+esc(inst)+'\\')">Salvar alterações</button>'+
+    (soCrm?'':'<button class="btn ghost" style="width:100%;margin-top:8px" id="e_imp" onclick="importarOutrosPainel(\\''+esc(inst)+'\\')">📥 Importar conversas antigas (aba Outros do CRM)</button>'+
     '<p class="muted" style="margin:6px 0 0;font-size:11px">Puxa da Evolution os contatos e mensagens que ela já guarda e preenche a aba Outros. Custo de IA: zero. Rode uma vez por escritório.</p>'));
 }
 async function importarOutrosPainel(inst){
@@ -955,7 +955,7 @@ async function importarOutrosPainel(inst){
   const b=document.getElementById('e_imp');
   if(b){b.disabled=true;b.textContent='Disparando importação…'}
   try{
-    await api('/admin/tenants/'+inst+'/importar-outros',{method:'POST'});
+    await api('/admin/tenants/'+encodeURIComponent(inst)+'/importar-outros',{method:'POST'});
     if(b){b.disabled=false;b.textContent='📥 Importar conversas antigas (aba Outros do CRM)'}
     alert('✅ Importação começou!\\n\\nEla roda nos bastidores no servidor — em contas grandes leva alguns minutos.\\n\\nPra conferir: Ver CRM deste escritório → Conversas → aba "Do celular". Os contatos vão aparecendo lá.');
   }catch(e){
@@ -995,13 +995,13 @@ async function verResumo(inst,dias){
   abrirModal(
     '<button class="fechar" onclick="fecharModal()">×</button>'+
     '<h3>Resumo do CRM — '+esc(t.nome_escritorio||'')+'</h3>'+
-    '<select style="max-width:180px;margin-top:6px" onchange="verResumo(\\''+inst+'\\',this.value)">'+
+    '<select style="max-width:180px;margin-top:6px" onchange="verResumo(\\''+esc(inst)+'\\',this.value)">'+
     [[7,'Últimos 7 dias'],[30,'Últimos 30 dias'],[90,'Últimos 90 dias']].map(function(o){
       return '<option value="'+o[0]+'"'+(dias===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+
     '</select>'+
     '<div id="rsBox" class="muted" style="margin-top:10px">Carregando…</div>');
   try{
-    const d=await api('/admin/tenants/'+inst+'/crm-resumo?dias='+dias);
+    const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/crm-resumo?dias='+dias);
     const box=document.getElementById('rsBox'); if(!box)return;
     const dinheiro=function(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR')};
     box.innerHTML='<div class="fichaL">'+
@@ -1025,16 +1025,16 @@ function abrirCrm(inst){
     '<p class="muted">Cria o login de '+esc(t.nome_escritorio||'')+' no CRM. Se já existir, gera uma senha nova (serve como "esqueci a senha").</p>'+
     '<label>E-mail de acesso do advogado</label><input id="c_email" placeholder="advogado@escritorio.com"/>'+
     '<div class="erroMsg" id="c_erro"></div>'+
-    '<button class="btn" style="width:100%;margin-top:12px" id="c_btn" onclick="criarCrm(\\''+inst+'\\')">Gerar acesso</button>'+
-    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="gerarLinkCrm(\\''+inst+'\\')">Ou gerar link p/ o advogado se cadastrar sozinho</button>'+
-    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="verCrmAgora(\\''+inst+'\\',this)">👁 Entrar no CRM agora (ver como está)</button>');
+    '<button class="btn" style="width:100%;margin-top:12px" id="c_btn" onclick="criarCrm(\\''+esc(inst)+'\\')">Gerar acesso</button>'+
+    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="gerarLinkCrm(\\''+esc(inst)+'\\')">Ou gerar link p/ o advogado se cadastrar sozinho</button>'+
+    '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="verCrmAgora(\\''+esc(inst)+'\\',this)">👁 Entrar no CRM agora (ver como está)</button>');
 }
 function abrirVerCrm(){
   if(!TENANTS||!TENANTS.length){alert('Os escritórios ainda estão carregando — tenta de novo em 2 segundos.');return}
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Ver CRM de qual escritório?</h3>'+
     '<p class="muted">Abre o CRM do cliente numa aba nova, já logado como HENRIQUECER · Suporte.</p>';
   TENANTS.slice().sort(function(a,b){return String(a.nome_escritorio||'').localeCompare(String(b.nome_escritorio||''))}).forEach(function(t){
-    h+='<button class="btn ghost" style="width:100%;margin-top:8px;text-align:left" onclick="verCrmAgora(\\''+t.evolution_instance+'\\',this)">👁 '+esc(t.nome_escritorio||t.nome_advogado||t.evolution_instance)+'</button>';
+    h+='<button class="btn ghost" style="width:100%;margin-top:8px;text-align:left" onclick="verCrmAgora(\\''+esc(t.evolution_instance)+'\\',this)">👁 '+esc(t.nome_escritorio||t.nome_advogado||t.evolution_instance)+'</button>';
   });
   abrirModal(h);
 }
@@ -1042,7 +1042,7 @@ async function verCrmAgora(inst,bt){
   var rotulo=bt?bt.textContent:'';
   if(bt){bt.disabled=true;bt.textContent='Abrindo…'}
   try{
-    const d=await api('/admin/tenants/'+inst+'/crm-link');
+    const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/crm-link');
     window.open(d.link,'_blank');
     fecharModal();
   }catch(e){alert('Erro: '+e.message)}
@@ -1051,7 +1051,7 @@ async function verCrmAgora(inst,bt){
 async function gerarLinkCrm(inst){
   const t=TENANTS.find(function(x){return x.evolution_instance===inst})||{};
   try{
-    const d=await api('/admin/tenants/'+inst+'/convite');
+    const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/convite');
     CRMTXT='Seu CRM está pronto! 🎉\\n\\nCrie seu acesso neste link (válido por 7 dias):\\n'+d.link+
       '\\n\\nVocê escolhe seu e-mail e senha e já entra direto. Lá você acompanha os leads qualificados pela Júria, o funil de vendas, a agenda e os resultados do escritório.';
     abrirModal(
@@ -1069,7 +1069,7 @@ async function criarCrm(inst){
   if(!email){document.getElementById('c_erro').textContent='Informe o e-mail.';return}
   const b=document.getElementById('c_btn');b.disabled=true;b.textContent='Gerando…';
   try{
-    const d=await api('/admin/tenants/'+inst+'/crm-user',{method:'POST',body:JSON.stringify({email:email})});
+    const d=await api('/admin/tenants/'+encodeURIComponent(inst)+'/crm-user',{method:'POST',body:JSON.stringify({email:email})});
     const url='https://'+location.host+'/crm';
     CRMTXT='Seu CRM já está no ar! 🎉\\n\\nAcesse: '+url+'\\nE-mail: '+d.crm.email+'\\nSenha: '+d.crm.senha+
       '\\n\\nLá você acompanha os leads que a Júria qualifica, o funil de vendas, a agenda de reuniões e os resultados do escritório.';
@@ -1096,7 +1096,7 @@ async function desconectar(inst){
   const nome=t.nome_escritorio||inst;
   if(!confirm('Desconectar o WhatsApp de "'+nome+'"?\\n\\nA Júria para de atender esse escritório até alguém conectar de novo pelo QR Code.'))return;
   try{
-    await api('/admin/tenants/'+inst+'/disconnect',{method:'POST',body:'{}'});
+    await api('/admin/tenants/'+encodeURIComponent(inst)+'/disconnect',{method:'POST',body:'{}'});
     verificarStatus(inst);
   }catch(e){alert('Erro ao desconectar: '+e.message)}
 }

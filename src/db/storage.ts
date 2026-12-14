@@ -15,6 +15,20 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
   };
 }
 
+/**
+ * Monta a URL de um objeto do bucket a partir de um caminho interno.
+ * Cada segmento precisa ser um nome simples (sem '.', '..', '%', barras
+ * vazias) e vai codificado: senão o fetch resolve %2e%2e como '..' e a
+ * requisição, que leva a chave service-role, sai do bucket para qualquer
+ * endpoint do Supabase.
+ */
+function urlObjeto(path: string): string {
+  const partes = String(path ?? '').split('/');
+  const valido = partes.length >= 2 && partes.every((p) => /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(p) && p !== '..');
+  if (!valido) throw new Error('caminho de anexo inválido');
+  return `${config.supabase.url}/storage/v1/object/${BUCKET}/${partes.map(encodeURIComponent).join('/')}`;
+}
+
 async function criarBucket(): Promise<void> {
   const res = await fetch(`${config.supabase.url}/storage/v1/bucket`, {
     method: 'POST',
@@ -40,7 +54,7 @@ export function extensaoDoMime(mimetype: string): string {
 /** Sobe um anexo (base64) para o Storage. Cria o bucket na primeira vez. */
 export async function uploadAnexo(path: string, base64: string, mimetype: string): Promise<void> {
   const body = Buffer.from(base64, 'base64');
-  const url = `${config.supabase.url}/storage/v1/object/${BUCKET}/${path}`;
+  const url = urlObjeto(path);
   const enviar = () =>
     fetch(url, { method: 'POST', headers: headers({ 'Content-Type': mimetype, 'x-upsert': 'true' }), body });
   let res = await enviar();
@@ -57,7 +71,7 @@ export async function uploadAnexo(path: string, base64: string, mimetype: string
 
 /** Remove um objeto do Storage (limpeza ao excluir mensagem rápida de mídia). */
 export async function removerAnexoStorage(path: string): Promise<void> {
-  await fetch(`${config.supabase.url}/storage/v1/object/${BUCKET}/${path}`, {
+  await fetch(urlObjeto(path), {
     method: 'DELETE',
     headers: headers(),
   });
@@ -67,9 +81,13 @@ export async function removerAnexoStorage(path: string): Promise<void> {
 export async function baixarAnexoStorage(
   path: string,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
-  const res = await fetch(`${config.supabase.url}/storage/v1/object/${BUCKET}/${path}`, {
-    headers: headers(),
-  });
+  let url: string;
+  try {
+    url = urlObjeto(path);
+  } catch {
+    return null;
+  }
+  const res = await fetch(url, { headers: headers() });
   if (!res.ok) return null;
   const ab = await res.arrayBuffer();
   return { bytes: Buffer.from(ab), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };

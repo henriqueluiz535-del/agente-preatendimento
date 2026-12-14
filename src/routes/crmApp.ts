@@ -867,7 +867,7 @@ var LEADS=[]; var ORIGENS=['anúncio','indicação']; var EVENTOS=[];
 var ETAPAS=[['novo','Novo'],['qualificado','Qualificado'],['reuniao','Reunião agendada'],['followup','Follow-up'],['proposta','Proposta enviada'],['negociacao','Negociação'],['fechado','Venda fechada'],['perdido','Venda perdida']];
 function etLabel(e){var f=ETAPAS.filter(function(x){return x[0]===e});return f.length?f[0][1]:(e||'novo')}
 function tk(){return localStorage.getItem(TK)||''}
-function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"'\x60]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','\x60':'&#96;'}[c]})}
 function dinheiro(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0})}
 function api(path,opts){
   opts=opts||{};
@@ -1342,9 +1342,9 @@ document.addEventListener('keydown',function(ev){
 });
 // Mensagem com anexo salvo: extrai o [arquivo:...] e vira botão de download
 function renderMsg(content){
-  var audioPath=null;var ma=String(content||'').match(/\\[audio:([^\\]]+)\\]/);
+  var audioPath=null;var ma=String(content||'').match(/\\[audio:([A-Za-z0-9._\\/-]{1,200})\\]/);
   if(ma){audioPath=ma[1];content=String(content).replace(ma[0],'').trim()}
-  var path=null;var m=String(content||'').match(/\\[arquivo:([^\\]]+)\\]/);
+  var path=null;var m=String(content||'').match(/\\[arquivo:([A-Za-z0-9._\\/-]{1,200})\\]/);
   if(m){path=m[1];content=String(content).replace(m[0],'').trim()}
   var h=esc(content);
   // formatação leve estilo WhatsApp: *negrito* e quebras de linha
@@ -2030,7 +2030,7 @@ function desenhaCaso(){
       h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha);font-size:12.5px">'+
         '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(nome)+'</span>'+
         '<span class="mini" style="white-space:nowrap">'+new Date(doc.em).toLocaleDateString('pt-BR')+'</span>'+
-        '<button class="btn ghost sm" onclick="baixarAnexo(\\''+esc(doc.path)+'\\')">⬇ Baixar</button></div>';
+        (/^[A-Za-z0-9._\\/-]{1,200}$/.test(String(doc.path||''))?'<button class="btn ghost sm" onclick="baixarAnexo(\\''+esc(doc.path)+'\\')">⬇ Baixar</button>':'')+'</div>';
     });
   }else h+='<div class="mini">Nenhum arquivo ainda — tudo que o cliente mandar na conversa (PDF, foto de documento…) aparece aqui.</div>';
   h+='</div></div>';
@@ -3640,7 +3640,7 @@ function abrirIntimacao(ix){
     '<div class="mini" style="margin:4px 0 10px">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'/'+i.data.slice(0,4)+' · ':'')+esc(i.orgao||'')+(i.classe?' · '+esc(i.classe):'')+'</div>'+
     (i.processo?'<label>Processo</label><input value="'+esc(i.processo)+'" readonly onclick="this.select()"/>':'')+
     '<label>Teor da comunicação</label><textarea rows="9" readonly style="font-size:12.5px;line-height:1.55">'+esc(i.teor||'(sem teor disponível — veja no link oficial)')+'</textarea>'+
-    (i.link?'<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="'+esc(i.link)+'" target="_blank" rel="noopener">Abrir documento oficial</a>':'')+
+    (i.link&&/^https?:\\/\\//i.test(String(i.link))?'<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="'+esc(i.link)+'" target="_blank" rel="noopener">Abrir documento oficial</a>':'')+
     '<div style="display:flex;gap:8px;margin-top:12px">'+
     '<button class="btn" style="flex:1" onclick="fecharModal();demandaDaIntim('+ix+')">+ Criar demanda com prazo</button>'+
     (INTIM.temTrat&&i.tratada===false?'<button class="btn ghost" style="flex:1" title="Vista e sem prazo a cumprir — sai da lista de pendentes" onclick="tratarIntim('+ix+',this)">Ciente — sem prazo</button>':

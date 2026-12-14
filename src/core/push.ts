@@ -19,6 +19,24 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
+
+/** Endpoint de inscrição aceito: https e host de um serviço de push conhecido. */
+export function endpointPushValido(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== 'https:' || u.port) return false;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'fcm.googleapis.com' ||
+      h === 'updates.push.services.mozilla.com' ||
+      h.endsWith('.push.apple.com') ||
+      h.endsWith('.notify.windows.com') ||
+      h === 'android.googleapis.com'
+    );
+  } catch {
+    return false;
+  }
+}
 const SUBJECT = 'mailto:contato@henriquecerdigital.com';
 
 /** Carrega (ou cria na primeira vez) as chaves VAPID. */

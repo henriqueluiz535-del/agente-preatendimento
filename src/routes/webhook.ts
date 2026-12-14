@@ -14,12 +14,15 @@ import {
   chipSistema,
 } from '../db/repositories.js';
 import { parseIncoming } from '../evolution/webhook.js';
-import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot, foiEnviadoPeloCrm } from '../evolution/client.js';
+import { getBase64FromMediaMessage, sendText, foiEnviadoPeloBot, foiEnviadoPeloCrm, tokenWebhookValido } from '../evolution/client.js';
+import { config } from '../config.js';
 import { marcarEntregaPorWaId } from '../db/repositories.js';
 import { db } from '../db/client.js';
 import { transcricaoAtiva, transcreverAudio } from '../agent/transcribe.js';
 import { uploadAnexo, extensaoDoMime } from '../db/storage.js';
 import { handleLeadMessage, ativarEResponderPendente } from '../core/conversation.js';
+
+const avisadosSemToken = new Set<string>();
 
 export async function webhookRoutes(app: FastifyInstance): Promise<void> {
   // A Evolution API chama esta rota a cada mensagem recebida.
@@ -31,12 +34,31 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
     // o processamento acontece em background.
     reply.code(200).send({ ok: true });
 
+    // Autenticidade: a Evolution chama com ?k=<token da instância>.
+    // Token errado é sempre descartado; token ausente só é aceito até o
+    // WEBHOOK_EXIGIR_TOKEN ser ligado (transição das instâncias antigas).
+    const k = (req.query as any)?.k;
+    if (k !== undefined) {
+      if (!tokenWebhookValido(instance, k)) {
+        logger.warn({ instance }, 'Webhook com token inválido — descartado');
+        return;
+      }
+    } else if (config.webhookExigirToken) {
+      logger.warn({ instance }, 'Webhook sem token — descartado (WEBHOOK_EXIGIR_TOKEN ligado)');
+      return;
+    } else if (!avisadosSemToken.has(instance)) {
+      avisadosSemToken.add(instance);
+      logger.warn({ instance }, 'Webhook sem token — reconfigure com POST /admin/evolution/:instance/webhook-ticks');
+    }
+
     try {
       // Ticks ✓✓: confirmações de entrega/leitura chegam como messages.update.
       // Processadas num bloco isolado — nunca tocam o fluxo de atendimento.
       const evento = String(payload?.event ?? '').toLowerCase().replace(/_/g, '.');
       if (evento === 'messages.update') {
         try {
+          const tenantTicks = await getTenantByInstance(instance);
+          if (!tenantTicks) return; // instância desconhecida não toca em nada
           const itens = Array.isArray(payload?.data) ? payload.data : [payload?.data].filter(Boolean);
           for (const it of itens) {
             const waId = it?.keyId ?? it?.key?.id ?? it?.messageId ?? null;
@@ -44,9 +66,9 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             if (!waId || bruto == null) continue;
             const st = String(bruto).toUpperCase();
             if (st === 'READ' || st === 'PLAYED' || st === '4' || st === '5') {
-              await marcarEntregaPorWaId(String(waId), 'lida');
+              await marcarEntregaPorWaId(String(waId), 'lida', tenantTicks.id);
             } else if (st === 'DELIVERY_ACK' || st === '3') {
-              await marcarEntregaPorWaId(String(waId), 'entregue');
+              await marcarEntregaPorWaId(String(waId), 'entregue', tenantTicks.id);
             }
           }
         } catch (err) {
@@ -267,11 +289,13 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
       let quoteRole: string | null = null;
       if (msg.quoteStanzaId) {
         try {
-          const { data: citada } = await db
+          const { data: citadas } = await db
             .from('messages')
-            .select('role, content')
+            .select('role, content, conversations!inner(tenant_id)')
             .eq('wa_id', msg.quoteStanzaId)
-            .maybeSingle();
+            .eq('conversations.tenant_id', tenant.id)
+            .limit(1);
+          const citada = (citadas ?? [])[0] as any;
           if (citada) {
             quoteRole = citada.role;
             if (!quoteTexto) quoteTexto = String(citada.content).slice(0, 500);

@@ -38,21 +38,44 @@ export async function criarUsuarioCrm(
   senha: string,
   nome?: string,
 ): Promise<void> {
-  const { error } = await db.from('crm_usuarios').upsert(
-    {
-      tenant_id: tenantId,
-      email: email.trim().toLowerCase(),
-      senha_hash: hashSenha(senha),
-      nome: nome ?? null,
-    },
-    { onConflict: 'email' },
-  );
+  const emailNorm = email.trim().toLowerCase();
+  // O e-mail é único no sistema inteiro: nunca deixar um convite (ou o painel)
+  // de um escritório reescrever a conta que pertence a outro escritório.
+  const { data: existente, error: eBusca } = await db
+    .from('crm_usuarios')
+    .select('id, tenant_id')
+    .eq('email', emailNorm)
+    .maybeSingle();
+  if (eBusca) throw eBusca;
+  if (existente && existente.tenant_id !== tenantId) {
+    const e = new Error('este e-mail já tem acesso em outro escritório');
+    (e as any).code = 'EMAIL_OUTRO_ESCRITORIO';
+    throw e;
+  }
+  if (existente) {
+    const { error } = await db
+      .from('crm_usuarios')
+      .update({ senha_hash: hashSenha(senha), ...(nome ? { nome } : {}) })
+      .eq('id', existente.id);
+    if (error) throw error;
+    await encerrarSessoesDoUsuario(existente.id);
+    return;
+  }
+  const { error } = await db
+    .from('crm_usuarios')
+    .insert({ tenant_id: tenantId, email: emailNorm, senha_hash: hashSenha(senha), nome: nome ?? null });
   if (error) throw error;
+}
+
+/** Derruba todas as sessões de um usuário (troca de senha, conta comprometida). */
+export async function encerrarSessoesDoUsuario(usuarioId: string): Promise<void> {
+  await db.from('crm_sessoes').delete().eq('usuario_id', usuarioId);
 }
 
 // ---------- Sessões ----------
 
 const SESSAO_DIAS = 30;
+const HASH_FICTICIO = hashSenha(randomBytes(16).toString('hex'));
 
 export async function login(email: string, senha: string): Promise<{ token: string; usuario: CrmUsuario } | null> {
   const { data, error } = await db
@@ -61,7 +84,11 @@ export async function login(email: string, senha: string): Promise<{ token: stri
     .eq('email', email.trim().toLowerCase())
     .maybeSingle();
   if (error) throw error;
-  if (!data || !verificarSenha(senha, data.senha_hash)) return null;
+  if (!data) {
+    verificarSenha(senha, HASH_FICTICIO); // mesmo custo de tempo: não revela se o e-mail existe
+    return null;
+  }
+  if (!verificarSenha(senha, data.senha_hash)) return null;
 
   const token = randomBytes(24).toString('hex');
   const expira = new Date(Date.now() + SESSAO_DIAS * 86400_000).toISOString();
@@ -94,13 +121,24 @@ export async function criarSessaoPorEmail(
 
 export async function usuarioPorToken(token: string): Promise<CrmUsuario | null> {
   if (!token) return null;
-  const { data, error } = await db
+  let { data, error } = await db
     .from('crm_sessoes')
-    .select('expira_em, crm_usuarios(id, tenant_id, email, nome)')
+    .select('expira_em, crm_usuarios(id, tenant_id, email, nome, tenants(ativo))')
     .eq('token', token)
     .maybeSingle();
+  if (error) {
+    // Reserva: se a consulta com o escritório falhar, não derruba o login de todos.
+    ({ data, error } = await db
+      .from('crm_sessoes')
+      .select('expira_em, crm_usuarios(id, tenant_id, email, nome)')
+      .eq('token', token)
+      .maybeSingle());
+  }
   if (error) throw error;
   if (!data || new Date(data.expira_em).getTime() < Date.now()) return null;
   const u = (data as any).crm_usuarios;
-  return u ? { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome } : null;
+  if (!u) return null;
+  // Escritório excluído (ativo=false) perde o acesso na hora, inclusive sessões abertas.
+  if (u.tenants && u.tenants.ativo === false) return null;
+  return { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome };
 }

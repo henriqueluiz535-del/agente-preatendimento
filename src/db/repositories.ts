@@ -424,8 +424,17 @@ export async function addMessage(
  * do evento messages.update da Evolution. Nunca rebaixa 'lida'. Silencioso
  * se a migração dos ticks ainda não rodou.
  */
-export async function marcarEntregaPorWaId(waId: string, status: 'entregue' | 'lida'): Promise<void> {
-  const q = db.from('messages').update({ entrega: status }).eq('wa_id', waId);
+export async function marcarEntregaPorWaId(waId: string, status: 'entregue' | 'lida', tenantId: string): Promise<void> {
+  // Só mensagens de conversas DESTE escritório: o wa_id vem do webhook.
+  const { data: alvo } = await db
+    .from('messages')
+    .select('id, conversations!inner(tenant_id)')
+    .eq('wa_id', waId)
+    .eq('conversations.tenant_id', tenantId)
+    .limit(5);
+  const ids = (alvo ?? []).map((m: any) => m.id);
+  if (!ids.length) return;
+  const q = db.from('messages').update({ entrega: status }).in('id', ids);
   if (status === 'lida') await q.or('entrega.is.null,entrega.neq.lida');
   else await q.or('entrega.is.null,entrega.eq.enviada');
 }

@@ -14,7 +14,7 @@ set -u
 cd "$(dirname "$0")"
 
 # Evita duas execuções ao mesmo tempo
-LOCK=/tmp/juria-autodeploy.lock
+LOCK="$(pwd)/.autodeploy.lock"
 exec 9>"$LOCK"
 flock -n 9 || exit 0
 

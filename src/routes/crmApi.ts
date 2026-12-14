@@ -2,12 +2,12 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { sincronizarIntimacoes } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, type CrmUsuario } from '../crm/auth.js';
+import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
 import { ensureLead, addMessage } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
-import { getVapid, enviarPushTenant } from '../core/push.js';
+import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda, enviarPushAgencia } from '../core/central.js';
 
@@ -155,6 +155,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const senha = gerarSenhaAleatoria();
       const { error } = await db.from('crm_usuarios').update({ senha_hash: hashSenha(senha) }).eq('id', usuario.id);
       if (error) throw error;
+      await encerrarSessoesDoUsuario(usuario.id);
       await sendText(
         tenant.evolution_instance,
         tenant.whatsapp_advogado,
@@ -191,7 +192,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .eq('id', tenantId)
         .maybeSingle();
       if (!tenant?.ativo) return reply.code(400).send({ error: 'escritório não encontrado' });
-      await criarUsuarioCrm(tenantId, email, senha, tenant.nome_advogado);
+      try {
+        await criarUsuarioCrm(tenantId, email, senha, tenant.nome_advogado);
+      } catch (e: any) {
+        if (e?.code === 'EMAIL_OUTRO_ESCRITORIO') {
+          return reply.code(409).send({ error: 'este e-mail já tem acesso em outro escritório — use outro e-mail' });
+        }
+        throw e;
+      }
       const result = await login(email, senha);
       if (!result) return reply.code(500).send({ error: 'erro ao criar o acesso' });
       return reply.send({
@@ -305,7 +313,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const { path } = req.query as { path?: string };
     // Autorização: o caminho sempre começa com o tenant_id do dono.
-    if (!path || path.includes('..') || !path.startsWith(`${u.tenant_id}/`)) {
+    if (!path || path.includes('..') || path.includes('%') || path.includes('\\') || !path.startsWith(`${u.tenant_id}/`)) {
       return reply.code(400).send({ error: 'anexo inválido' });
     }
     const arq = await baixarAnexoStorage(path);
@@ -1332,7 +1340,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const endpoint = String(b.endpoint ?? '');
     const p256dh = String(b.keys?.p256dh ?? '');
     const authKey = String(b.keys?.auth ?? '');
-    if (!endpoint.startsWith('https://') || !p256dh || !authKey) {
+    if (!endpointPushValido(endpoint) || !p256dh || !authKey) {
       return reply.code(400).send({ error: 'inscrição inválida' });
     }
     const prefs = typeof b.prefs === 'object' && b.prefs ? b.prefs : {};
@@ -2225,7 +2233,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .order('created_at', { ascending: false })
         .limit(100);
       for (const m of msgs ?? []) {
-        const match = String((m as any).content ?? '').match(/\[arquivo:([^\]]+)\]/);
+        const match = String((m as any).content ?? '').match(/\[arquivo:([A-Za-z0-9._\/-]{1,200})\]/);
         if (match) documentos.push({ path: match[1], em: (m as any).created_at, de: (m as any).role });
       }
     }

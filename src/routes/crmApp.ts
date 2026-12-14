@@ -347,7 +347,7 @@ body.claro .stp{background:#e8e3d5}
 .leadc:active{cursor:grabbing}
 .col.drag{box-shadow:0 0 0 1px var(--dourado)}
 /* toasts — feedback sem travar a tela */
-#toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(92vw,440px)}
+#toasts{position:fixed;bottom:20px;right:20px;z-index:90;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;width:min(92vw,400px)}
 .toast{background:var(--sup3);border:1px solid var(--linha2);color:var(--texto);border-radius:var(--r2);padding:11px 16px;font-size:13px;font-weight:600;
   box-shadow:0 12px 32px rgba(0,0,0,.5);display:flex;gap:9px;align-items:center;max-width:100%;
   animation:ttIn .22s cubic-bezier(.23,1,.32,1)}
@@ -359,7 +359,7 @@ body.claro .stp{background:#e8e3d5}
 .toast.some{animation:ttOut .25s ease forwards}
 @keyframes ttIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes ttOut{to{opacity:0;transform:translateY(8px)}}
-@media(max-width:760px){#toasts{bottom:92px}}
+@media(max-width:760px){#toasts{bottom:92px;right:50%;transform:translateX(50%);align-items:center}}
 /* tour guiado (novidades por versão) */
 .tourov{position:fixed;inset:0;background:rgba(8,7,5,.55);z-index:80;animation:ovIn .2s ease}
 .tourring{position:fixed;z-index:81;border:2px solid var(--dourado);border-radius:12px;pointer-events:none;
@@ -1428,7 +1428,7 @@ function renderMsg(content){
   // formatação leve estilo WhatsApp: *negrito* e quebras de linha
   h=h.replace(/\\*([^*\\n]{1,120}?)\\*/g,'<b>$1</b>').replace(/\\n/g,'<br/>');
   if(audioPath)h+=(content?'<br/>':'')+'<button class="waudbt" onclick="tocarAudioChat(this,\\''+esc(audioPath)+'\\')"><span>▶</span> Ouvir áudio</button>';
-  if(path)h+=(content?'<br/>':'')+'<button class="btn ghost sm" style="margin-top:6px" onclick="baixarAnexo(\\''+esc(path)+'\\')">⬇ Baixar anexo</button>';
+  if(path)h+=(content?'<br/>':'')+'<button class="btn ghost sm" style="margin-top:6px" onclick="baixarAnexo(\\''+esc(path)+'\\')">'+ic('down',13)+' Baixar anexo</button>';
   return h;
 }
 // player das mensagens de voz do chat (um por vez; mesmo padrão das rápidas)
@@ -1816,7 +1816,7 @@ function abrirLead(id){
   h+='<div class="duo" style="margin-top:10px"><button class="btn sm" onclick="salvarNotas(\\''+l.id+'\\')">Salvar observações</button>'+
      (l.conversation_id?'<button class="btn ghost sm" onclick="fecharModal();verConversaDoCaso(\\''+l.id+'\\')">'+ic('chat',13)+' Conversa</button>':'')+
      '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">Agendar</button>'+
-     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
+     (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">'+ic('users',13)+' Grupo</button>':'')+
      (l.etapa==='fechado'?'<button class="btn ghost sm" onclick="fecharModal();abrirCasoDe(\\''+l.id+'\\')">'+ic('folder',13)+' Pasta</button>':'')+'</div>';
   h+=cmtHtml('lead',l.id);
   h+='<div id="convBox" style="margin-top:14px" class="mini">Carregando conversa…</div>';
@@ -1950,7 +1950,7 @@ function renderLeads(){
        ETAPAS.map(function(e2){return '<option value="'+e2[0]+'"'+(LF.etapa===e2[0]?' selected':'')+'>'+e2[1]+'</option>'}).join('')+'</select>'+
      '<select style="max-width:150px" onchange="LF.origem=this.value;desenhaLeads()"><option value="">Toda origem</option>'+
        Object.keys(origens).map(function(o){return '<option'+(LF.origem===o?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>'+
-     '<button class="btn ghost sm" onclick="exportarLeads()" title="Baixa os leads (com os filtros atuais) em planilha CSV — abre no Excel">⬇ Exportar</button>'+
+     '<button class="btn ghost sm" onclick="exportarLeads()" title="Baixa os leads (com os filtros atuais) em planilha CSV — abre no Excel">'+ic('down',13)+' Exportar</button>'+
      '<button class="btn" onclick="modalNovoLead()">+ Novo</button></div></div>';
   h+='<div class="twrap"><table><thead><tr><th>Nome</th><th>Contato</th><th>Chegada</th><th>Origem</th><th>Área</th><th>Status</th><th>Atualizado</th></tr></thead><tbody id="leadsTb"></tbody></table></div>';
   el.innerHTML=h;
@@ -2066,7 +2066,7 @@ function desenhaCaso(){
     (CASO_META?'<select style="max-width:150px" onchange="mudarStatusCaso(this.value)">'+
       Object.keys(ST_CASO).map(function(k){return '<option value="'+k+'"'+(st===k?' selected':'')+'>'+ST_CASO[k][0]+'</option>'}).join('')+'</select>':'')+
     (l.conversation_id?'<button class="btn ghost sm" onclick="verConversaDoCaso(\\''+l.id+'\\')">'+ic('chat',13)+' Conversa</button>':'')+
-    (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">👥 Grupo</button>':'')+
+    (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">'+ic('users',13)+' Grupo</button>':'')+
     '<button class="btn ghost sm" onclick="modalAgendar(\\''+l.id+'\\')">'+ic('cal',13)+' Agendar</button>'+
     '<button class="btn ghost sm" onclick="modalAplicarRotina(null,\\''+l.id+'\\')">Rotina</button>'+
     '<button class="btn sm" onclick="modalNovaDemanda(\\''+l.id+'\\')">+ Demanda</button></div></div>';
@@ -2090,7 +2090,7 @@ function desenhaCaso(){
       h+='<tr style="cursor:default"><td>'+brl(p.valor)+(p.descricao?'<div class="mini">'+esc(p.descricao)+'</div>':'')+'</td><td class="mini">'+venc+'</td>'+
         '<td><span class="stp '+stp+'">'+(stp==='pago'?'Paga':stp==='atrasado'?'Atrasada':'Pendente')+'</span></td>'+
         '<td style="white-space:nowrap;text-align:right">'+
-        (stp!=='pago'?'<button class="btn ghost sm" onclick="modalCobrar(\\''+p.id+'\\')">💬</button> <button class="btn sm" onclick="mudarParcelaCaso(\\''+p.id+'\\',\\'pago\\')">✓</button>':'')+
+        (stp!=='pago'?'<button class="btn ghost sm" onclick="modalCobrar(\\''+p.id+'\\')">'+ic('chat',13)+'</button> <button class="btn sm" onclick="mudarParcelaCaso(\\''+p.id+'\\',\\'pago\\')">'+ic('check',13)+'</button>':'')+
         '</td></tr>';
     });
     h+='</tbody></table></div>';
@@ -2110,7 +2110,7 @@ function desenhaCaso(){
       h+='<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linha);font-size:12.5px">'+
         '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(nome)+'</span>'+
         '<span class="mini" style="white-space:nowrap">'+new Date(doc.em).toLocaleDateString('pt-BR')+'</span>'+
-        (/^[A-Za-z0-9._\\/-]{1,200}$/.test(String(doc.path||''))?'<button class="btn ghost sm" onclick="baixarAnexo(\\''+esc(doc.path)+'\\')">⬇ Baixar</button>':'')+'</div>';
+        (/^[A-Za-z0-9._\\/-]{1,200}$/.test(String(doc.path||''))?'<button class="btn ghost sm" onclick="baixarAnexo(\\''+esc(doc.path)+'\\')">'+ic('down',13)+' Baixar</button>':'')+'</div>';
     });
   }else h+='<div class="mini">Nenhum arquivo ainda — tudo que o cliente mandar na conversa (PDF, foto de documento…) aparece aqui.</div>';
   h+='</div></div>';
@@ -2173,7 +2173,7 @@ function desenhaCaso(){
         '<span style="flex:1;min-width:0">'+(dm.status==='concluida'?'<s style="opacity:.6">':'')+esc(dm.titulo)+(dm.status==='concluida'?'</s>':'')+
         (dm.responsavel?' <span class="resp" style="margin:0">'+esc(dm.responsavel)+'</span>':'')+'</span>'+
         (pi?'<span class="prz'+pi.cls+'" style="margin:0">'+esc(pi.txt)+'</span>':'')+
-        (dm.status!=='concluida'?'<button class="bic" title="Concluir demanda" style="color:var(--ok)" onclick="event.stopPropagation();concluirDemandaCaso(\\''+dm.id+'\\')">✓</button>':'')+'</div>';
+        (dm.status!=='concluida'?'<button class="bic" title="Concluir demanda" style="color:var(--ok)" onclick="event.stopPropagation();concluirDemandaCaso(\\''+dm.id+'\\')">'+ic('check',14)+'</button>':'')+'</div>';
     });
   }else h+='<div class="mini">Nenhuma demanda vinculada — crie com o botão + Demanda aí em cima.</div>';
   h+='</div></div></div>';
@@ -2318,7 +2318,7 @@ function ordenaFixadas(lista,cidDe){
 }
 function pinBt(cid){
   var fix=FIXADAS.indexOf(cid)>-1;
-  return '<button class="wpinbt'+(fix?' on':'')+'" title="'+(fix?'Desafixar':'Fixar no topo (máx. 3)')+'" onclick="event.stopPropagation();togglePin(\\''+cid+'\\')">📌</button>';
+  return '<button class="wpinbt'+(fix?' on':'')+'" title="'+(fix?'Desafixar':'Fixar no topo (máx. 3)')+'" onclick="event.stopPropagation();togglePin(\\''+cid+'\\')">'+ic('pin',13)+'</button>';
 }
 function togglePin(cid){
   if(FIXADAS.indexOf(cid)>-1){
@@ -2431,7 +2431,7 @@ function abrirChatOutro(cid){
   var hd=document.getElementById('wahd');
   if(hd)hd.innerHTML='<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
-    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">⭐ Promover a lead</button>');
+    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">'+ic('star',13)+' Promover a lead</button>');
   var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
   var rpO=document.getElementById('wrpanel');if(rpO)rpO.classList.add('hidden');
   if(OUTROS_SOLISTA){
@@ -2443,11 +2443,11 @@ function abrirChatOutro(cid){
   }
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
-    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
-    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
+    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
-    '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+    '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">'+ic('send',17)+'</button>';
   pintarAssBt();
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/outros/'+cid+'/mensagens').then(function(d){
@@ -2513,7 +2513,7 @@ function renderMsgWA(m,ini){
     :'';
   var meta='<span class="wmeta">'+hora+quem+tickHtml(m)+'</span>';
   var citacao=m.quote_texto?'<div class="wquote"><b>'+rotuloQuote(m.quote_role)+'</b><span>'+esc(String(m.quote_texto).slice(0,160))+'</span></div>':'';
-  var btResp=m.id?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">↩</button>':'';
+  var btResp=m.id?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">'+ic('undo',14)+'</button>':'';
   return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+'">'+btResp+citacao+conteudo+meta+'</div>';
 }
 function tickHtml(m){
@@ -2525,6 +2525,14 @@ function tickHtml(m){
 function rotuloQuote(role){return role==='user'?'Cliente':role==='assistant'?'Júria':'Você'}
 // ---------- ícones SVG da interface (emoji fica pra push e conversa) ----------
 var IC={
+ down:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+ users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+ pin:'<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>',
+ star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+ bolt:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+ send:'<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+ undo:'<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+ x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
  user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
  folder:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
  task:'<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
@@ -2563,7 +2571,7 @@ function pintarReplyBar(){
   var b=document.getElementById('wrebar');if(!b)return;
   if(!REPLY){b.classList.add('hidden');b.innerHTML='';return}
   b.classList.remove('hidden');
-  b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">✕</button>';
+  b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">'+ic('x',13)+'</button>';
 }
 function abrirChat(id){
   CHAT_ATUAL=id;OUTRO_ATUAL=null;
@@ -2581,12 +2589,12 @@ function abrirChat(id){
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
   if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
-    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">✍️</button>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
-    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">⚡</button>'+
-    '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">🕐</button>'+
+    '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
+    '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">'+ic('clock',17)+'</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
-    '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">➤</button>';
+    '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">'+ic('send',17)+'</button>';
   pintarAssBt();
   carregarAgendadas(id);
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
@@ -2631,7 +2639,7 @@ function desenhaModalAssinatura(){
     h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px">'+nomes.map(function(n,i){
       var on=assinando()&&n===nomeAssinatura();
       return '<span class="asspill'+(on?' on':'')+'" onclick="usarNomeAss('+i+')">'+(on?'✓ ':'')+esc(n)+
-        '<button class="wagx" style="margin-left:7px" onclick="event.stopPropagation();removerNomeAss('+i+')" title="Tirar da lista">✕</button></span>';
+        '<button class="wagx" style="margin-left:7px" onclick="event.stopPropagation();removerNomeAss('+i+')" title="Tirar da lista">'+ic('x',13)+'</button></span>';
     }).join('')+'</div>';
   }
   h+='<label>Adicionar nome</label>'+
@@ -2721,8 +2729,8 @@ function desenhaRapidas(){
     var sub=t||(r.arquivo_nome?esc(r.arquivo_nome):'');
     return '<div class="wrrow" onclick="usarRapida(\\''+r.id+'\\')"><div class="wrtx"><b>'+(ico?ico+' ':'')+esc(r.titulo)+'</b><small>'+sub+'</small></div>'+
       (r.tipo==='audio'&&r.arquivo_path?'<button class="wagx" onclick="event.stopPropagation();ouvirRapida(\\''+r.id+'\\')" title="Ouvir antes de enviar"><span id="rapplay-'+r.id+'">▶</span></button>':'')+
-      '<button class="wagx" onclick="event.stopPropagation();modalRapida(\\''+r.id+'\\')" title="Editar">✏️</button>'+
-      '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">✕</button></div>';
+      '<button class="wagx" onclick="event.stopPropagation();modalRapida(\\''+r.id+'\\')" title="Editar">'+ic('pen',13)+'</button>'+
+      '<button class="wagx" onclick="event.stopPropagation();excluirRapida(\\''+r.id+'\\')" title="Excluir">'+ic('x',13)+'</button></div>';
   }).join('');
   p.innerHTML=h;
 }
@@ -2976,7 +2984,7 @@ function carregarAgendadas(id){
       var dt=new Date(a.enviar_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
       var t=String(a.texto||'');if(t.length>64)t=t.slice(0,64)+'…';
       return '<div class="wagrow">🕐 <b>'+dt+'</b> · '+esc(t)+
-        '<button class="wagx" onclick="cancelarAgendada(\\''+a.id+'\\')" title="Cancelar este envio">✕</button></div>';
+        '<button class="wagx" onclick="cancelarAgendada(\\''+a.id+'\\')" title="Cancelar este envio">'+ic('x',13)+'</button></div>';
     }).join('');
   }).catch(function(){if(bx)bx.classList.add('hidden')});
 }
@@ -3232,7 +3240,7 @@ function desenhaResultado(){
     '<div class="kpi"><div class="n din" style="color:'+(T.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(T.resultado)+'</div><div class="l">Resultado do período'+(mg!=null?' · margem '+String(mg).replace('.',',')+'%':'')+'</div></div>'+
     '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(T.entrou)+'</div><div class="l">Receita recebida</div></div>'+
     '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(T.saiu)+'</div><div class="l">Despesa paga</div></div></div>'+
-    '<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+selMesesFin()+
+    '<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1 1 auto">'+selMesesFin()+
     '<select style="max-width:190px" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
     '<button class="btn ghost sm" onclick="exportarResultado()">Exportar planilha (CSV)</button></div>';
   h+='<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Resultado acumulado</h3>'+
@@ -3370,9 +3378,9 @@ function desenhaLanc(){
       '<td>'+(l.categoria?'<span class="chip ipc">'+esc(l.categoria)+'</span>':'<span class="mini">—</span>')+'</td><td style="font-weight:800">'+brl(l.valor)+'</td>'+
       '<td><span class="stp '+(st==='cancelado'?'':st)+'">'+(st==='pago'?(tipo==='despesa'?'Pago':'Recebido')+(l.pago_em?' '+dataBR(l.pago_em).slice(0,5):''):st==='atrasado'?'Atrasado':st==='cancelado'?'Cancelado':'Em aberto')+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
-      (st==='pago'?'<button class="btn ghost sm" onclick="statusLanc(\\''+l.id+'\\',\\'pendente\\')">↩ Reabrir</button>':'<button class="btn sm" onclick="statusLanc(\\''+l.id+'\\',\\'pago\\')">✓ '+(tipo==='despesa'?'Paguei':'Recebi')+'</button>')+
+      (st==='pago'?'<button class="btn ghost sm" onclick="statusLanc(\\''+l.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>':'<button class="btn sm" onclick="statusLanc(\\''+l.id+'\\',\\'pago\\')">'+ic('check',13)+' '+(tipo==='despesa'?'Paguei':'Recebi')+'</button>')+
       ' <button class="btn ghost sm" title="Editar" onclick="modalLanc(\\''+tipo+'\\',\\''+l.id+'\\')">Editar</button>'+
-      ' <button class="btn danger sm" title="Excluir" onclick="excluirLanc(\\''+l.id+'\\')">✕</button></td></tr>';
+      ' <button class="btn danger sm" title="Excluir" onclick="excluirLanc(\\''+l.id+'\\')">'+ic('x',13)+'</button></td></tr>';
   });
   c.innerHTML=h+'</tbody></table></div>';
 }
@@ -3484,11 +3492,11 @@ function renderHonorarios(){
     h+='<tr><td>'+rot+'</td><td style="font-weight:700">'+brl(p.valor)+'</td><td>'+venc+'</td>'+
       '<td><span class="stp '+st+'">'+(st==='pago'?'Pago':(st==='atrasado'?'Atrasado':'Pendente'))+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
-      (st!=='pago'&&p.lead_id?'<button class="btn ghost sm" title="Envia a cobrança pelo WhatsApp do escritório (mensagem editável)" onclick="modalCobrar(\\''+p.id+'\\')">💬 Cobrar</button> ':'')+
+      (st!=='pago'&&p.lead_id?'<button class="btn ghost sm" title="Envia a cobrança pelo WhatsApp do escritório (mensagem editável)" onclick="modalCobrar(\\''+p.id+'\\')">'+ic('chat',13)+' Cobrar</button> ':'')+
       (st==='pago'
-        ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">↩ Reabrir</button>'
-        :'<button class="btn sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">✓ Pago</button>')+
-      ' <button class="btn danger sm" title="Excluir" onclick="excluirParcela(\\''+p.id+'\\')">✕</button></td></tr>';
+        ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>'
+        :'<button class="btn sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">'+ic('check',13)+' Pago</button>')+
+      ' <button class="btn danger sm" title="Excluir" onclick="excluirParcela(\\''+p.id+'\\')">'+ic('x',13)+'</button></td></tr>';
   });
   h+='</tbody></table></div>';
   h+='<div id="fechBox" style="margin-top:16px"></div>';
@@ -3727,7 +3735,7 @@ function abrirEvento(id){
   (e.notas?'<p class="mini">'+esc(e.notas)+'</p>':'')+
   '<div class="duo">'+
   '<button class="btn ghost sm" onclick="modalEditarEvento(\\''+e.id+'\\')">Editar</button>'+
-  '<button class="btn ghost sm" title="Abre o Google Agenda com este compromisso pronto" onclick="abrirNoGoogle(\\''+e.id+'\\')">📆 Google</button>'+
+  '<button class="btn ghost sm" title="Abre o Google Agenda com este compromisso pronto" onclick="abrirNoGoogle(\\''+e.id+'\\')">'+ic('cal',13)+' Google</button>'+
   (s==='pendente'?'<button class="btn ghost sm" title="Empurra o compromisso em 24 horas" onclick="adiarEvento(\\''+e.id+'\\')">+1 dia</button>':'')+
   (s!=='realizada'?'<button class="btn sm" onclick="marcarEvento(\\''+e.id+'\\',\\'realizada\\')">Realizada</button>':'')+
   (e.tipo!=='followup'&&s!=='nao_compareceu'?'<button class="btn ghost sm" onclick="marcarEvento(\\''+e.id+'\\',\\'nao_compareceu\\')">Não compareceu</button>':'')+
@@ -4507,7 +4515,7 @@ function abrirDemanda(id){
   '<div class="erroMsg" id="d_erro"></div>'+
   '<div class="duo" style="margin-top:12px"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
   (d.status==='a_fazer'?'<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'em_andamento\\')">Iniciar</button>':'')+
-  (d.status!=='concluida'?'<button class="btn ghost sm" style="color:var(--ok);border-color:rgba(62,207,142,.5)" onclick="moverDemanda(\\''+d.id+'\\',\\'concluida\\')">✓ Concluir</button>':
+  (d.status!=='concluida'?'<button class="btn ghost sm" style="color:var(--ok);border-color:rgba(62,207,142,.5)" onclick="moverDemanda(\\''+d.id+'\\',\\'concluida\\')">'+ic('check',13)+' Concluir</button>':
     '<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'a_fazer\\')">Reabrir</button>')+
   '<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button></div>'+
   cmtHtml('demanda',d.id);

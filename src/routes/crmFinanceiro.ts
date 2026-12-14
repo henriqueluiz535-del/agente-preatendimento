@@ -18,12 +18,19 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
+import { podeVerFinanceiro, podeEditarFinanceiro } from '../crm/permissoes.js';
 
+/** Todo o arquivo é Financeiro: ler exige "vê"; lançar/editar/excluir exige "vê e edita". */
 async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuario | null> {
   const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
   const u = await usuarioPorToken(token);
   if (!u) {
     reply.code(401).send({ error: 'não autorizado' });
+    return null;
+  }
+  const leitura = req.method === 'GET';
+  if (leitura ? !podeVerFinanceiro(u) : !podeEditarFinanceiro(u)) {
+    reply.code(403).send({ error: leitura ? 'seu acesso não inclui o Financeiro' : 'seu acesso ao Financeiro é só de consulta', semAcesso: true });
     return null;
   }
   return u;

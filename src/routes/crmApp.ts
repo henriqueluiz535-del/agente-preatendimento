@@ -345,6 +345,30 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .maisgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--sup2);border:1px solid var(--linha);border-radius:12px;padding:14px 6px;color:var(--texto);font:inherit;font-size:12px;font-weight:700;cursor:pointer;position:relative}
 .maisgrid button svg{width:20px;height:20px;color:var(--dourado)}
 .maisgrid .mibadge{position:absolute;top:6px;right:6px;margin:0}
+.eqvagas{margin-bottom:14px}.eqvagas b{font-size:22px;font-family:var(--display);display:block;margin:2px 0 6px}
+.eqp{display:flex;gap:10px;align-items:center}.eqp b{display:block;font-size:13px}.eqp small{color:var(--muted);font-size:11.5px}
+.eqava{width:34px;height:34px;border-radius:50%;background:rgba(232,184,75,.14);color:var(--dourado);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex-shrink:0}
+.eqtab td{vertical-align:middle}
+.bico{background:none;border:1px solid transparent;color:var(--muted);border-radius:8px;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.bico:hover{color:var(--texto);border-color:var(--linha2);background:rgba(244,242,236,.04)}
+.popmenu{position:absolute;z-index:80;background:var(--sup3);border:1px solid var(--linha2);border-radius:12px;padding:6px;min-width:190px;box-shadow:0 14px 34px rgba(0,0,0,.4)}
+.popmenu button{display:flex;align-items:center;gap:8px;width:100%;background:none;border:none;color:var(--texto);font:inherit;font-size:13px;padding:9px 10px;border-radius:8px;cursor:pointer;text-align:left}
+.popmenu button:hover{background:rgba(244,242,236,.06)}.popmenu .perigo{color:var(--erro)}
+/* painel lateral */
+.drawerov{position:fixed;inset:0;background:rgba(8,7,5,.55);z-index:60;opacity:0;transition:opacity .18s}
+.drawerov.on{opacity:1}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--sup3);border-left:1px solid var(--linha2);display:flex;flex-direction:column;transform:translateX(30px);transition:transform .2s}
+.drawerov.on .drawer{transform:none}
+.drhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:18px 20px;border-bottom:1px solid var(--linha)}
+.drhead h3{margin:0 0 3px;font-size:16.5px}.drhead .fechar{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer}
+.drbody{flex:1;overflow:auto;padding:6px 20px 16px}
+.drfoot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--linha)}
+body.claro .drawer,body.claro .popmenu{background:#fff}
+/* financeiro só consulta: some com os botões de lançar/editar */
+body.finro #vw-financeiro > .row .btn,body.finro #finConteudo td .btn,body.finro #finConteudo td .bico{display:none!important}
+.kpis7{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}
+.kpi .kvar{min-height:14px;line-height:14px}.kpi .kvar .finvar{margin:0;font-size:10.5px}
+.kpi .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -730,6 +754,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div class="mgrp">Gestão</div>
     <button title="Financeiro" class="mi mx" data-v="financeiro" onclick="irPara('financeiro')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span class="mtx">Financeiro</span></button>
     <button title="Módulos" class="mi mx" data-v="modulos" onclick="irPara('modulos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7"/><path d="M14 17.5h7"/></svg><span class="mtx">Módulos</span></button>
+    <button title="Equipe" class="mi mx" data-v="equipe" onclick="irPara('equipe')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="mtx">Equipe</span></button>
     <div class="mgrp">Ajuda</div>
     <button title="Suporte" class="mi mx" data-v="suporte" onclick="irPara('suporte')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg><span class="mtx">Suporte</span><span id="supDot" class="novdot hidden"></span></button>
     <button title="Novidades" class="mi mx" data-v="novidades" onclick="irPara('novidades')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="mtx">Novidades</span><span id="novDot" class="novdot hidden"></span></button>
@@ -744,6 +769,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div id="vw-casos" class="hidden"></div>
     <div id="vw-intimacoes" class="hidden"></div>
     <div id="vw-modulos" class="hidden"></div>
+    <div id="vw-equipe" class="hidden"></div>
     <div id="vw-conversas" class="hidden"></div>
     <div id="vw-agenda" class="hidden"></div>
     <div id="vw-demandas" class="hidden"></div>
@@ -771,6 +797,9 @@ var NOVIDADES=[
   'Financeiro 2.0: despesas e outras receitas com categoria, fornecedor, forma de pagamento, parcelamento e conta fixa que se lança sozinha todo mês',
   'Gráfico entrou × saiu por mês, resultado mensal (melhor e pior mês) com exportação pra planilha, fluxo de caixa das próximas semanas e painel de inadimplência com botão Cobrar',
   'Clipe no chat: envie foto, vídeo, PDF, Word, Excel ou áudio direto do computador ou do celular, com legenda — o arquivo fica baixável na conversa e na pasta do caso (pedido de um escritório parceiro)',
+  'Nova aba Equipe (pro administrador): convide pessoas com papel de escritório — sócio, advogado, estagiário, comercial, financeiro ou secretária — e escolha quem não vê, só vê ou vê e edita o Financeiro',
+  'Na equipe: lápis edita, sino manda um aviso direto pro celular da pessoa e os três pontinhos desativam (o histórico fica) ou excluem. O plano comporta até 20 pessoas ativas',
+  'Dados do escritório (CPF ou CNPJ, endereço e contato) num lugar só — base pros contratos e cobranças',
   'Menu organizado em Comercial, Escritório, Gestão e Ajuda — e o botão "Recolher barra" deixa só os ícones, pra sobrar mais tela',
   'No celular: os 5 atalhos mais usados na barra de baixo e o resto no botão "Mais", sem precisar arrastar',
   'Painel com seta e porcentagem em relação ao período anterior: leads novos, compromissos realizados, vendas e conversão — subiu ou caiu, você vê na hora',
@@ -1093,6 +1122,7 @@ function iniciar(){
   api('/api/crm/origens').then(function(d){ORIGENS=d.origens}).catch(function(){});
   atualizarNovDot();
   carregarModulos();
+  carregarEu();
   atualizarBadgeIntim();
   irPara('painel');
   // tour das novidades: abre sozinho só quando muda versão GRANDE (x.y) —
@@ -1206,7 +1236,7 @@ function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
   var mm=document.querySelector('aside .mmais');if(mm){var dentro=document.querySelector('aside .mi.mx[data-v="'+v+'"]');mm.classList.toggle('on',!!dentro)}
   INTIM_PG=v==='intimacoes';
-  ['painel','funil','leads','casos','intimacoes','conversas','agenda','demandas','financeiro','modulos','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  ['painel','funil','leads','casos','intimacoes','conversas','agenda','demandas','financeiro','modulos','equipe','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v!=='casos')CASO=null;
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
@@ -1214,6 +1244,7 @@ function irPara(v){
   if(v==='casos')carregarLeads().then(renderCasos);
   if(v==='intimacoes')carregarLeads().then(renderIntimPg);
   if(v==='modulos')renderModulos();
+  if(v==='equipe')renderEquipe();
   if(v==='conversas')carregarLeads().then(renderConversas);
   if(v==='agenda')renderAgenda();
   if(v==='demandas')carregarDemandas();
@@ -1753,7 +1784,7 @@ function renderPainel(dias){
     var fups=(d.reunioes_semana||[]).filter(function(e){return e.tipo==='followup'&&String(e.inicio).slice(0,10)===hoje});
     if(fups.length)h+='<div class="pop">'+SBELL+' <b>'+fups.length+' follow-up(s) hoje:</b> '+fups.map(function(e){return esc(e.titulo)}).join(' · ')+'</div>';
     h+=semanaHtml(d14);
-    h+='<div class="kpis">';
+    h+='<div class="kpis kpis7">';
     var conv=k.leads_novos>0?Math.round(k.fechadas/k.leads_novos*100)+'%':'—';
     // seta e % sobre o período anterior (mesmo tamanho, logo antes)
     var kA=dA&&dA.kpis;
@@ -1764,15 +1795,15 @@ function renderPainel(dias){
       var p=Math.round((atual-ant)/ant*100);if(!p)return '<span class="finvar">= período anterior</span>';
       return '<span class="finvar '+(p>0?'up':'dn')+'">'+(p>0?'▲ ':'▼ ')+Math.abs(p)+'% vs anterior</span>'};
     var convN=k.leads_novos>0?k.fechadas/k.leads_novos*100:0;var convA=kA&&kA.leads_novos>0?kA.fechadas/kA.leads_novos*100:null;
-    var TR={'Leads novos':vs(k.leads_novos,kA&&kA.leads_novos),'Compromissos realizados':vs(k.reunioes_realizadas,kA&&kA.reunioes_realizadas),'Vendas fechadas':vs(k.fechadas,kA&&kA.fechadas),'Conversão em venda':convA==null?'':vs(convN,convA,true)};
-    [[k.leads_novos,'Leads novos',"irPara('leads')"],
-     [k.em_triagem,'Em triagem','verTriagem()'],
-     [k.reunioes_agendadas,'Compromissos agendados',"irPara('agenda')"],
-     [k.reunioes_realizadas,'Compromissos realizados',"irPara('agenda')"],
-     [k.fechadas,'Vendas fechadas',"irPara('casos')"],
-     [conv,'Conversão em venda',"irPara('funil')"],
-     [k.tempo_medio_min+'min','Tempo médio triagem','']].forEach(function(x){
-      h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+'><div class="n">'+x[0]+'</div><div class="l">'+x[1]+(TR[x[1]]||'')+'</div></div>'});
+    var TR={'Leads novos':vs(k.leads_novos,kA&&kA.leads_novos),'Realizados':vs(k.reunioes_realizadas,kA&&kA.reunioes_realizadas),'Vendas':vs(k.fechadas,kA&&kA.fechadas),'Conversão':convA==null?'':vs(convN,convA,true)};
+    [[k.leads_novos,'Leads novos',"irPara('leads')",'Leads que chegaram no período'],
+     [k.em_triagem,'Em triagem','verTriagem()','Conversas que a Júria ainda está qualificando'],
+     [k.reunioes_agendadas,'Agendados',"irPara('agenda')",'Compromissos marcados daqui pra frente (reuniões, audiências…)'],
+     [k.reunioes_realizadas,'Realizados',"irPara('agenda')",'Compromissos realizados no período'],
+     [k.fechadas,'Vendas',"irPara('casos')",'Contratos fechados no período'],
+     [conv,'Conversão',"irPara('funil')",'Vendas ÷ leads novos no período'],
+     [k.tempo_medio_min+'min','Triagem média','','Tempo médio da triagem feita pela Júria']].forEach(function(x){
+      h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+' data-dica="'+esc(x[3]||'')+'"><div class="kvar">'+(TR[x[1]]||'&nbsp;')+'</div><div class="n">'+x[0]+'</div><div class="l" title="'+esc(x[3]||'')+'">'+x[1]+'</div></div>'});
     h+='</div>';
     // gráfico + reuniões
     var max=Math.max.apply(null,d.serie.map(function(s){return s.total}).concat([1]));
@@ -1793,7 +1824,8 @@ function renderPainel(dias){
     h+='</div></div>';
     // honorários + origem
     var ho=d.honorarios;
-    h+='<div class="g2"><div class="card"><h3>Retorno no período</h3><div class="hono">'+
+    if(ho&&ho.oculto)h+='<div class="g2"><div class="card"><h3>Retorno no período</h3><div class="mini" style="padding:10px 0">Valores do Financeiro ficam com quem o administrador liberou.</div></div>';
+    else h+='<div class="g2"><div class="card"><h3>Retorno no período</h3><div class="hono">'+
       '<div class="h green"><div class="v">'+dinheiro(ho.inicial_recebido)+'</div><div class="t">Iniciais recebidos</div></div>'+
       '<div class="h gold"><div class="v">'+dinheiro(ho.inicial_total-ho.inicial_recebido)+'</div><div class="t">A receber</div></div>'+
       '<div class="h gold"><div class="v">'+dinheiro(ho.finais_estimados)+'</div><div class="t">Estimativa de finais</div></div>'+
@@ -3205,6 +3237,165 @@ function brl(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',c
 function carregarFinanceiro(){
   api('/api/crm/parcelas').then(function(d){PARC=d.parcelas||[];PARC_MIG=!!d.pendenteMigracao;renderFinanceiro()})
    .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
+}
+// =============== EQUIPE (papéis e permissões) + DADOS DO ESCRITÓRIO ===============
+var EU={admin:true,financeiro:'edita',papel:'admin'};
+var EQ={membros:[],limite:20,ativos:0,pend:false,esc:null};
+var PAPEL_INFO={
+  admin:['Sócio / Administrador','Vê e faz tudo, inclusive a equipe e o Financeiro'],
+  advogado:['Advogado(a)','Casos, intimações, agenda, demandas e conversas · Financeiro só consulta'],
+  estagiario:['Estagiário(a)','Casos, intimações, agenda e demandas · sem Financeiro'],
+  comercial:['Comercial','Funil, leads, conversas e agenda · sem Financeiro'],
+  financeiro:['Financeiro','Financeiro completo + casos e conversas'],
+  secretaria:['Secretária / Recepção','Agenda, conversas, leads e casos · sem Financeiro']
+};
+var FIN_INFO={padrao:'Padrão do papel',nao:'Não vê',ve:'Só vê',edita:'Vê e edita'};
+function carregarEu(){
+  return api('/api/crm/eu').then(function(d){EU=d||EU;aplicarPermissoes()}).catch(function(){});
+}
+function aplicarPermissoes(){
+  var bf=document.querySelector('aside .mi[data-v="financeiro"]');if(bf)bf.classList.toggle('hidden',EU.financeiro==='nao');
+  var be=document.querySelector('aside .mi[data-v="equipe"]');if(be)be.classList.toggle('hidden',!EU.admin);
+  document.body.classList.toggle('finro',EU.financeiro==='ve');
+}
+function iniciais(n){return String(n||'?').trim().split(/\\s+/).slice(0,2).map(function(p){return p.charAt(0).toUpperCase()}).join('')}
+function renderEquipe(){
+  var el=document.getElementById('vw-equipe');if(!el)return;
+  el.innerHTML='<div class="row"><h2>Equipe</h2></div>'+skl();
+  Promise.all([api('/api/crm/equipe'),api('/api/crm/escritorio').catch(function(){return null})]).then(function(rs){
+    var d=rs[0];EQ.membros=d.membros||[];EQ.limite=d.limite||20;EQ.ativos=d.ativos||0;EQ.pend=!!d.pendenteMigracao;EQ.esc=rs[1];
+    desenhaEquipe();
+  }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+function desenhaEquipe(){
+  var el=document.getElementById('vw-equipe');if(!el)return;
+  var pc=Math.min(100,Math.round(EQ.ativos/Math.max(1,EQ.limite)*100));
+  var h='<div class="row"><h2>Equipe <small class="mini" style="font-weight:500">'+EQ.ativos+' ativa(s)</small></h2>'+
+    (EU.admin&&!EQ.pend?'<button class="btn" onclick="drawerMembro()">+ Convidar pessoa</button>':'')+'</div>';
+  if(EQ.pend)h+='<div class="card mini" style="margin-bottom:12px">Peça pra HENRIQUECER ativar a Equipe (migração no banco). Por enquanto todos têm acesso completo, como sempre.</div>';
+  h+='<div class="card eqvagas"><div class="mini">Vagas do plano</div><b>'+EQ.ativos+' de '+EQ.limite+'</b><div class="ipbar"><i style="width:'+pc+'%"></i></div>'+
+    '<div class="mini">Quem foi desativado não ocupa vaga e o histórico fica guardado.</div></div>';
+  h+='<div class="card" style="padding:0;overflow:auto"><table class="eqtab"><thead><tr><th>Pessoa</th><th>Papel</th><th>Financeiro</th><th>Status</th><th></th></tr></thead><tbody>';
+  EQ.membros.forEach(function(m,k){
+    var pi=PAPEL_INFO[m.papel||'admin']||[m.papel,''];
+    var on=m.ativo!==false;
+    h+='<tr style="cursor:default'+(on?'':';opacity:.55')+'"><td><div class="eqp"><span class="eqava">'+esc(iniciais(m.nome||m.email))+'</span><span><b>'+esc(m.nome||'(sem nome)')+(m.voce?' <span class="chip ipc">você</span>':'')+'</b><small>'+esc(m.email||'')+'</small></span></div></td>'+
+      '<td>'+esc(pi[0])+'</td><td>'+(m.financeiro?'<span class="chip ipc">'+esc(FIN_INFO[m.financeiro]||m.financeiro)+'</span>':'—')+'</td>'+
+      '<td>'+(on?'<span class="stp pago">Ativo</span>':'<span class="stp">Desativado</span>')+'</td>'+
+      '<td style="white-space:nowrap;text-align:right">'+(EU.admin&&!EQ.pend?
+        '<button class="bico" title="Editar" onclick="drawerMembro('+k+')">'+ic('pen',15)+'</button>'+
+        (on&&!m.voce?'<button class="bico" title="Mandar um aviso pra essa pessoa" onclick="avisarMembro('+k+')">'+ic('sino',15)+'</button>':'')+
+        (!m.voce?'<button class="bico" title="Mais ações" onclick="menuMembro(event,'+k+')"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>':'')
+        :'')+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  // dados do escritório
+  var E=(EQ.esc&&EQ.esc.escritorio)||{};var pode=EQ.esc&&EQ.esc.podeEditar;
+  h+='<h3 style="margin:22px 0 10px">Dados do escritório</h3><div class="card">'+
+    '<p class="mini" style="margin-top:0">Usados nos contratos, cobranças e na assinatura eletrônica.</p>'+
+    '<div class="duo"><div><label>Nome do escritório</label><input value="'+esc(E.nome_escritorio||'')+'" disabled title="Pra mudar o nome, fale com a HENRIQUECER (ele aparece nas mensagens da Júria)"/></div>'+
+    '<div><label>CPF ou CNPJ</label><input id="es_doc" inputmode="numeric" value="'+esc(fmtDoc(E.documento))+'"'+(pode?'':' disabled')+' placeholder="Advogado autônomo: CPF · Sociedade: CNPJ"/></div></div>'+
+    '<div class="duo"><div><label>OAB</label><input value="'+esc(E.oab_numero?E.oab_numero+'/'+(E.oab_uf||''):'— cadastre em Intimações')+'" disabled/></div>'+
+    '<div><label>Telefone de contato</label><input id="es_tel" inputmode="tel" value="'+esc(E.telefone_contato||'')+'"'+(pode?'':' disabled')+'/></div></div>'+
+    '<label>E-mail de contato</label><input id="es_mail" value="'+esc(E.email_contato||'')+'"'+(pode?'':' disabled')+'/>'+
+    '<label>Endereço</label><input id="es_end" value="'+esc(E.endereco||'')+'"'+(pode?'':' disabled')+' placeholder="Rua, número, bairro, cidade/UF, CEP"/>'+
+    (EQ.esc&&EQ.esc.pendenteMigracao?'<div class="mini" style="margin-top:8px">Peça pra HENRIQUECER ativar os dados do escritório (migração).</div>':'')+
+    (pode&&!(EQ.esc&&EQ.esc.pendenteMigracao)?'<div class="erroMsg" id="es_err"></div><button class="btn" style="margin-top:6px" id="es_bt" onclick="salvarEscritorio()">Salvar dados</button>':'')+
+    '</div>';
+  el.innerHTML=h;
+}
+function fmtDoc(d){d=String(d||'');if(d.length===11)return d.replace(/(\\d{3})(\\d{3})(\\d{3})(\\d{2})/,'$1.$2.$3-$4');if(d.length===14)return d.replace(/(\\d{2})(\\d{3})(\\d{3})(\\d{4})(\\d{2})/,'$1.$2.$3/$4-$5');return d}
+function salvarEscritorio(){
+  var g=function(i){var e=document.getElementById(i);return e?e.value:''};
+  var bt=document.getElementById('es_bt');bt.disabled=true;
+  api('/api/crm/escritorio',{method:'PATCH',body:JSON.stringify({documento:g('es_doc'),telefone_contato:g('es_tel'),email_contato:g('es_mail'),endereco:g('es_end')})})
+    .then(function(){toast('Dados do escritório salvos');bt.disabled=false})
+    .catch(function(e){bt.disabled=false;var er=document.getElementById('es_err');if(er)er.textContent=e.message});
+}
+// ----- painel lateral (drawer) -----
+function abrirDrawer(html){
+  fecharDrawer();
+  var d=document.createElement('div');d.id='drawerOv';d.className='drawerov';d.onclick=function(ev){if(ev.target===d)fecharDrawer()};
+  d.innerHTML='<aside class="drawer" role="dialog">'+html+'</aside>';
+  document.body.appendChild(d);
+  setTimeout(function(){d.classList.add('on')},10);
+}
+function fecharDrawer(){var d=document.getElementById('drawerOv');if(d)d.remove()}
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape')fecharDrawer()});
+function drawerMembro(k){
+  var m=k==null?null:EQ.membros[k];
+  var papel=m?(m.papel||'admin'):'advogado';
+  var fin=m?(m.acesso_financeiro||'padrao'):'padrao';
+  var h='<div class="drhead"><div><h3>'+(m?esc(m.nome||'Editar pessoa'):'Convidar pessoa')+'</h3><div class="mini">'+(m?esc(m.email):'A pessoa entra com o e-mail e a senha que você definir aqui')+'</div></div><button class="fechar" onclick="fecharDrawer()">×</button></div>'+
+    '<div class="drbody">'+
+    '<div class="duo"><div><label>Nome *</label><input id="mb_nome" maxlength="80"/></div><div><label>Telefone (WhatsApp)</label><input id="mb_tel" inputmode="tel"/></div></div>'+
+    '<label>E-mail de acesso *</label><input id="mb_mail" type="email"'+(m?' disabled':'')+'/>'+
+    '<label>'+(m?'Nova senha (deixe vazio pra manter)':'Senha inicial *')+'</label><input id="mb_senha" type="text" autocomplete="new-password" placeholder="mínimo 8 caracteres"/>'+
+    '<label>Papel no escritório</label><select id="mb_papel" onchange="descPapel()"'+(m&&m.voce?' disabled':'')+'>'+Object.keys(PAPEL_INFO).map(function(p){return '<option value="'+p+'"'+(p===papel?' selected':'')+'>'+PAPEL_INFO[p][0]+'</option>'}).join('')+'</select>'+
+    '<div class="mini" id="mb_pdesc" style="margin-top:5px"></div>'+
+    '<label>Acesso ao Financeiro</label><select id="mb_fin"'+(m&&m.voce?' disabled':'')+'>'+Object.keys(FIN_INFO).map(function(f){return '<option value="'+f+'"'+(f===fin?' selected':'')+'>'+FIN_INFO[f]+'</option>'}).join('')+'</select>'+
+    '<div class="mini" style="margin-top:5px">"Padrão do papel" segue a regra acima. O administrador sempre vê e edita. Ninguém muda o próprio acesso.</div>'+
+    '<div class="erroMsg" id="mb_err"></div></div>'+
+    '<div class="drfoot"><button class="btn ghost" onclick="fecharDrawer()">Cancelar</button><button class="btn" id="mb_bt" onclick="salvarMembro('+(m?k:'null')+')">'+(m?'Salvar':'Criar acesso')+'</button></div>';
+  abrirDrawer(h);
+  if(m){document.getElementById('mb_nome').value=m.nome||'';document.getElementById('mb_tel').value=m.telefone||'';document.getElementById('mb_mail').value=m.email||''}
+  descPapel();
+}
+function descPapel(){var p=(document.getElementById('mb_papel')||{}).value;var d=document.getElementById('mb_pdesc');if(d&&PAPEL_INFO[p])d.textContent=PAPEL_INFO[p][1]}
+function salvarMembro(k){
+  var m=k==null?null:EQ.membros[k];
+  var g=function(i){var e=document.getElementById(i);return e?e.value:''};
+  var er=document.getElementById('mb_err');var bt=document.getElementById('mb_bt');
+  var body={nome:g('mb_nome').trim(),telefone:g('mb_tel')};
+  if(!body.nome){er.textContent='Informe o nome.';return}
+  if(!m||!m.voce){body.papel=g('mb_papel');body.acesso_financeiro=g('mb_fin')}
+  var senha=g('mb_senha');
+  if(!m){body.email=g('mb_mail').trim();if(!body.email){er.textContent='Informe o e-mail.';return}if(senha.length<8){er.textContent='A senha precisa ter pelo menos 8 caracteres.';return}body.senha=senha}
+  else if(senha){if(senha.length<8){er.textContent='A senha precisa ter pelo menos 8 caracteres.';return}body.senha=senha}
+  bt.disabled=true;
+  api(m?'/api/crm/equipe/'+m.id:'/api/crm/equipe',{method:m?'PATCH':'POST',body:JSON.stringify(body)})
+    .then(function(){fecharDrawer();toast(m?'Alterações salvas':'Acesso criado — passe o e-mail e a senha pra pessoa');renderEquipe()})
+    .catch(function(e){bt.disabled=false;er.textContent=e.message});
+}
+function menuMembro(ev,k){
+  ev.stopPropagation();fecharMenuMb();
+  var m=EQ.membros[k];if(!m)return;
+  var on=m.ativo!==false;
+  var r=ev.currentTarget.getBoundingClientRect();
+  var d=document.createElement('div');d.className='popmenu';d.id='popMb';
+  d.innerHTML='<button onclick="fecharMenuMb();ativarMembro('+k+','+(on?'false':'true')+')">'+(on?'Desativar acesso':'Reativar acesso')+'</button>'+
+    '<button class="perigo" onclick="fecharMenuMb();excluirMembro('+k+')">'+ic('x',14)+' Excluir</button>';
+  d.style.top=(r.bottom+6+window.scrollY)+'px';d.style.left=Math.max(8,r.right-190)+'px';
+  document.body.appendChild(d);
+  setTimeout(function(){document.addEventListener('click',fecharMenuMb,{once:true})},0);
+}
+function fecharMenuMb(){var d=document.getElementById('popMb');if(d)d.remove()}
+function ativarMembro(k,on){
+  var m=EQ.membros[k];if(!m)return;
+  if(!on&&!confirm('Desativar o acesso de '+(m.nome||m.email)+'?\\n\\nA pessoa sai do sistema na hora. Tudo o que ela fez continua guardado e você pode reativar depois.'))return;
+  api('/api/crm/equipe/'+m.id,{method:'PATCH',body:JSON.stringify({ativo:on})})
+    .then(function(){toast(on?'Acesso reativado':'Acesso desativado');renderEquipe()}).catch(function(e){toast(e.message,'erro')});
+}
+function excluirMembro(k){
+  var m=EQ.membros[k];if(!m)return;
+  if(!confirm('Excluir '+(m.nome||m.email)+' de vez?\\n\\nSe a pessoa já trabalhou no sistema, o certo é Desativar — o histórico fica.'))return;
+  api('/api/crm/equipe/'+m.id,{method:'DELETE'})
+    .then(function(){toast('Pessoa excluída da equipe');renderEquipe()}).catch(function(e){toast(e.message,'erro')});
+}
+function avisarMembro(k){
+  var m=EQ.membros[k];if(!m)return;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Aviso pra '+esc(m.nome||m.email)+'</h3>'+
+    '<p class="mini">Chega no sininho do CRM e no celular dela (se as notificações estiverem ativas).</p>'+
+    '<label>Título</label><input id="av_t" maxlength="80" placeholder="Ex.: Reunião às 15h"/>'+
+    '<label>Mensagem</label><textarea id="av_m" rows="3" maxlength="500"></textarea><div class="erroMsg" id="av_e"></div>'+
+    '<button class="btn" style="width:100%;margin-top:10px" id="av_b" onclick="enviarAvisoMb('+k+')">Enviar aviso</button>');
+}
+function enviarAvisoMb(k){
+  var m=EQ.membros[k];var t=document.getElementById('av_t').value.trim();var msg=document.getElementById('av_m').value.trim();
+  if(!msg){document.getElementById('av_e').textContent='Escreva a mensagem.';return}
+  var b=document.getElementById('av_b');b.disabled=true;
+  api('/api/crm/equipe/'+m.id+'/avisar',{method:'POST',body:JSON.stringify({titulo:t,mensagem:msg})})
+    .then(function(){fecharModal();toast('Aviso enviado')}).catch(function(e){b.disabled=false;document.getElementById('av_e').textContent=e.message});
 }
 // =============== FINANCEIRO 2.0 (abas) ===============
 var FIN={aba:'geral',rel:null,meses:'6',lanc:[],lancPend:false,cats:null,mes:hojeISOf().slice(0,7),status:'todos',busca:'',ordem:'mes',honLead:null};

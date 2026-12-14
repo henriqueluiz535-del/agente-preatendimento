@@ -30,6 +30,11 @@ export interface CrmUsuario {
   tenant_id: string;
   email: string;
   nome: string | null;
+  /** Papel no escritório (admin, advogado, estagiario, comercial, financeiro, secretaria).
+   *  Ausente = conta antiga ou migração pendente → tratada como admin (acesso de antes). */
+  papel?: string | null;
+  /** Acesso ao Financeiro: padrao (segue o papel) | nao | ve | edita. */
+  acesso_financeiro?: string | null;
 }
 
 export async function criarUsuarioCrm(
@@ -89,13 +94,17 @@ export async function login(email: string, senha: string): Promise<{ token: stri
     return null;
   }
   if (!verificarSenha(senha, data.senha_hash)) return null;
+  if (data.ativo === false) return null; // desativado pelo escritório
 
   const token = randomBytes(24).toString('hex');
   const expira = new Date(Date.now() + SESSAO_DIAS * 86400_000).toISOString();
   const { error: sesErr } = await db.from('crm_sessoes').insert({ token, usuario_id: data.id, expira_em: expira });
   if (sesErr) throw sesErr;
 
-  return { token, usuario: { id: data.id, tenant_id: data.tenant_id, email: data.email, nome: data.nome } };
+  return {
+    token,
+    usuario: { id: data.id, tenant_id: data.tenant_id, email: data.email, nome: data.nome, papel: data.papel ?? null, acesso_financeiro: data.acesso_financeiro ?? null },
+  };
 }
 
 /**
@@ -111,7 +120,7 @@ export async function criarSessaoPorEmail(
     .eq('email', email.trim().toLowerCase())
     .maybeSingle();
   if (error) throw error;
-  if (!data) return null;
+  if (!data || data.ativo === false) return null;
   const token = randomBytes(24).toString('hex');
   const expira = new Date(Date.now() + SESSAO_DIAS * 86400_000).toISOString();
   const { error: sesErr } = await db.from('crm_sessoes').insert({ token, usuario_id: data.id, expira_em: expira });
@@ -121,11 +130,19 @@ export async function criarSessaoPorEmail(
 
 export async function usuarioPorToken(token: string): Promise<CrmUsuario | null> {
   if (!token) return null;
+  // Com papel/ativo (equipe); se a migração da equipe ainda não rodou, cai nas reservas abaixo.
   let { data, error } = await db
     .from('crm_sessoes')
-    .select('expira_em, crm_usuarios(id, tenant_id, email, nome, tenants(ativo))')
+    .select('expira_em, crm_usuarios(id, tenant_id, email, nome, papel, acesso_financeiro, ativo, tenants(ativo))')
     .eq('token', token)
     .maybeSingle();
+  if (error) {
+    ({ data, error } = await db
+      .from('crm_sessoes')
+      .select('expira_em, crm_usuarios(id, tenant_id, email, nome, tenants(ativo))')
+      .eq('token', token)
+      .maybeSingle());
+  }
   if (error) {
     // Reserva: se a consulta com o escritório falhar, não derruba o login de todos.
     ({ data, error } = await db
@@ -140,5 +157,7 @@ export async function usuarioPorToken(token: string): Promise<CrmUsuario | null>
   if (!u) return null;
   // Escritório excluído (ativo=false) perde o acesso na hora, inclusive sessões abertas.
   if (u.tenants && u.tenants.ativo === false) return null;
-  return { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome };
+  // Membro desativado pelo escritório perde o acesso na hora.
+  if (u.ativo === false) return null;
+  return { id: u.id, tenant_id: u.tenant_id, email: u.email, nome: u.nome, papel: u.papel ?? null, acesso_financeiro: u.acesso_financeiro ?? null };
 }

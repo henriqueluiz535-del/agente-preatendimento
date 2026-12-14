@@ -7,6 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, ehAdmin } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
@@ -15,6 +16,14 @@ import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, convit
 import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda, enviarPushAgencia } from '../core/central.js';
+
+/** Financeiro: 403 educado pra quem o escritório não liberou (true = bloqueou). */
+function semFinanceiro(u: CrmUsuario, reply: FastifyReply, editar = false): boolean {
+  const ok = editar ? podeEditarFinanceiro(u) : podeVerFinanceiro(u);
+  if (ok) return false;
+  reply.code(403).send({ error: editar ? 'seu acesso ao Financeiro é só de consulta' : 'seu acesso não inclui o Financeiro', semAcesso: true });
+  return true;
+}
 
 // Etapas válidas do funil
 const ETAPAS = ['novo', 'qualificado', 'reuniao', 'followup', 'proposta', 'negociacao', 'fechado', 'perdido'];
@@ -1167,6 +1176,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/fechamentos', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply)) return;
     const { data, error } = await db
       .from('crm_fechamentos')
       .select('*, leads(nome)')
@@ -1696,6 +1706,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/crm/parcelas', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply)) return;
     const { data, error } = await db
       .from('crm_parcelas')
       .select('*, leads(nome)')
@@ -1709,6 +1720,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/crm/parcelas', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply, true)) return;
     const b = (req.body ?? {}) as any;
     const valor = Number(b.valor ?? 0);
     const venc = String(b.vencimento ?? '');
@@ -1738,6 +1750,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/api/crm/parcelas/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
     const b = (req.body ?? {}) as any;
     const patch: Record<string, unknown> = {};
@@ -1760,6 +1773,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.delete('/api/crm/parcelas/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
     const { error } = await db.from('crm_parcelas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
@@ -1772,6 +1786,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/crm/parcelas/:id/cobrar', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
+    if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
     const texto = String(((req.body ?? {}) as any).texto ?? '').trim();
     if (!texto) return reply.code(400).send({ error: 'escreva a mensagem de cobrança' });
@@ -2541,10 +2556,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       }
       const casoPorLead = new Map<string, any>();
       for (const c of casosQ.data ?? []) casoPorLead.set((c as any).lead_id, c);
+      const verFin = podeVerFinanceiro(u);
       const casos = (leadsQ.data ?? []).map((l: any) => ({
         lead: l,
-        fechamento: fechPorLead.get(l.id) ?? null,
-        parcelas: parcPorLead.get(l.id) ?? { pagas: 0, pendentes: 0, atrasadas: 0 },
+        fechamento: verFin ? fechPorLead.get(l.id) ?? null : null,
+        parcelas: verFin ? parcPorLead.get(l.id) ?? { pagas: 0, pendentes: 0, atrasadas: 0 } : { pagas: 0, pendentes: 0, atrasadas: 0 },
         caso: casoPorLead.get(l.id) ?? null,
       }));
       return reply.send({ casos, metaDisponivel: !casosQ.error });
@@ -2574,6 +2590,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       db.from('crm_casos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).maybeSingle(),
       db.from('crm_processo_movs').select('data, nome, complemento').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('data', { ascending: false }).limit(15),
     ]);
+    if (!podeVerFinanceiro(u)) {
+      // pasta do caso sem contrato e parcelas pra quem o escritório não liberou o Financeiro
+      (fechQ as any).data = [];
+      (parcQ as any).data = [];
+    }
     // Documentos do caso: anexos que circularam na conversa do WhatsApp
     const documentos: { path: string; em: string; de: string }[] = [];
     if ((lead as any).conversation_id) {
@@ -2742,7 +2763,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const fim = new Date(ini.getTime() + 86_400_000);
       const em7 = new Date(ini.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
 
-      const [eventosQ, parcelasQ, demandasQ] = await Promise.all([
+      const [eventosQ, parcelasQ0, demandasQ] = await Promise.all([
         db
           .from('crm_eventos')
           .select('id, titulo, inicio, tipo, local, status, concluido')
@@ -2767,6 +2788,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
           .lte('prazo', hojeStr)
           .limit(500),
       ]);
+      // resumo do dia não mostra parcelas pra quem não tem acesso ao Financeiro
+      const parcelasQ = podeVerFinanceiro(u) ? parcelasQ0 : { ...parcelasQ0, data: [] as any[] };
 
       // Conversas que precisam do escritório (mesmo critério do filtro da aba Conversas)
       let convQ = await db
@@ -2923,15 +2946,17 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
           tempo_medio_min: tempoMedioMin,
         },
         serie,
-        serie_vendas: serieVendas,
+        serie_vendas: podeVerFinanceiro(u) ? serieVendas : serieVendas.map((x) => ({ ...x, total: 0 })),
         serie_reunioes: serieReunioes,
         reunioes_semana: reunioesFuturas,
-        honorarios: {
-          inicial_total: soma('honorario_inicial'),
-          inicial_recebido: soma('inicial_recebido'),
-          finais_estimados: soma('honorario_final_estimado'),
-          contratos: fech.length,
-        },
+        honorarios: podeVerFinanceiro(u)
+          ? {
+              inicial_total: soma('honorario_inicial'),
+              inicial_recebido: soma('inicial_recebido'),
+              finais_estimados: soma('honorario_final_estimado'),
+              contratos: fech.length,
+            }
+          : { inicial_total: 0, inicial_recebido: 0, finais_estimados: 0, contratos: fech.length, oculto: true },
         origens: origemCont,
       });
     } catch (err) {

@@ -3173,6 +3173,27 @@ function grafMeses(lista){
   });
   return s+'</svg>';
 }
+// gráfico de área/linhas (estilo do relatório): séries com área, linha cheia ou tracejada
+function kmil(v){var a=Math.abs(v);var s=a>=1e6?(a/1e6).toFixed(1).replace('.',',')+' mi':a>=1e3?(a/1e3).toFixed(1).replace('.',',')+' mil':String(Math.round(a));return (v<0?'−':'')+s}
+function grafArea(rotulos,series,alt){
+  var W=960,H=alt||250,pl=54,pr=22,pt=14,pb=28,n=rotulos.length;
+  var mn=0,mx=1;series.forEach(function(se){se.vals.forEach(function(v){mx=Math.max(mx,v);mn=Math.min(mn,v)})});
+  var esc2=function(v){return pt+(H-pt-pb)*(mx-v)/((mx-mn)||1)};
+  var xs=function(i){return n<2?(pl+(W-pl-pr)/2):pl+(W-pl-pr)*i/(n-1)};
+  var id='ga'+Math.random().toString(36).slice(2,7);
+  var s='<svg viewBox="0 0 '+W+' '+H+'" class="fingraf" role="img"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--dourado);stop-opacity:.32"/><stop offset="1" style="stop-color:var(--dourado);stop-opacity:0"/></linearGradient></defs>';
+  [mx,(mx+mn)/2,mn].forEach(function(v){var y=esc2(v);s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--linha)"/><text x="'+(pl-6)+'" y="'+(y+4)+'" text-anchor="end" style="fill:var(--muted);font-size:10.5px">'+kmil(v)+'</text>'});
+  if(mn<0){var y0=esc2(0);s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y0+'" y2="'+y0+'" style="stroke:var(--muted);stroke-dasharray:3 4"/>'}
+  series.forEach(function(se){
+    var pts=se.vals.map(function(v,i){return xs(i)+','+esc2(v)}).join(' ');
+    if(se.area&&n>1)s+='<polygon points="'+xs(0)+','+esc2(Math.max(mn,0))+' '+pts+' '+xs(n-1)+','+esc2(Math.max(mn,0))+'" style="fill:url(#'+id+')"/>';
+    if(n>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:'+se.cor+';stroke-width:'+(se.area?2.6:1.6)+';stroke-linejoin:round'+(se.tracejado?';stroke-dasharray:4 4':'')+'"/>';
+    se.vals.forEach(function(v,i){s+='<circle cx="'+xs(i)+'" cy="'+esc2(v)+'" r="'+(se.area?3.5:2.5)+'" style="fill:'+se.cor+'"><title>'+rotulos[i]+' · '+se.nome+': '+brl(v)+'</title></circle>'});
+  });
+  rotulos.forEach(function(r,i){if(n>8&&i%2&&i!==n-1)return;s+='<text x="'+xs(i)+'" y="'+(H-8)+'" text-anchor="'+(i===0&&n>1?'start':i===n-1&&n>1?'end':'middle')+'" style="fill:var(--muted);font-size:11px">'+r+'</text>'});
+  s+='</svg><div class="mini">'+series.map(function(se){return '<span class="dotleg" style="background:'+se.cor+';margin-left:8px"></span>'+se.nome}).join(' ')+' · passe o mouse nos pontos pra ver os valores</div>';
+  return s;
+}
 function desenhaFinGeral(){
   var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
   var mesAt=r.mesAMes[r.mesAMes.length-1]||{entrou:0,saiu:0,resultado:0,aReceber:0,aPagar:0};
@@ -3214,6 +3235,11 @@ function desenhaResultado(){
     '<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+selMesesFin()+
     '<select style="max-width:190px" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
     '<button class="btn ghost sm" onclick="exportarResultado()">Exportar planilha (CSV)</button></div>';
+  h+='<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Resultado acumulado</h3>'+
+    grafArea(r.mesAMes.map(function(m){return mesRot(m.mes)}),[
+      {nome:'Resultado acumulado',cor:'var(--dourado)',area:true,vals:r.mesAMes.map(function(m){return m.acumulado||0})},
+      {nome:'Entrou',cor:'var(--ok)',tracejado:true,vals:r.mesAMes.map(function(m){return m.entrou})},
+      {nome:'Saiu',cor:'var(--erro)',tracejado:true,vals:r.mesAMes.map(function(m){return m.saiu})}])+'</div>';
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Resultado</th><th>Margem</th><th>Acumulado</th><th>A receber (aberto)</th><th>A pagar (aberto)</th></tr></thead><tbody>';
   L.forEach(function(m){
     h+='<tr style="cursor:default"><td><b>'+mesRot(m.mes)+'</b></td><td style="color:var(--ok)">'+brl(m.entrou)+'</td><td style="color:var(--erro)">'+brl(m.saiu)+'</td>'+
@@ -3247,6 +3273,11 @@ function desenhaFluxo(){
     '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoReceber)+'</div><div class="l">Atrasado pra receber</div></div>'+
     '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</div><div class="l">Atrasado pra pagar</div></div>'+
     '<div class="kpi"><div class="n din" style="color:'+((f.semanas.length&&f.semanas[f.semanas.length-1].saldo>=0)?'var(--ok)':'var(--erro)')+'">'+brl(f.semanas.length?f.semanas[f.semanas.length-1].saldo:0)+'</div><div class="l">Saldo previsto em 3 meses</div></div></div>';
+  if(f.semanas.length>1)h+='<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Saldo previsto, semana a semana</h3>'+
+    grafArea(f.semanas.map(function(s){return dataBR(s.de).slice(0,5)}),[
+      {nome:'Saldo acumulado',cor:'var(--dourado)',area:true,vals:f.semanas.map(function(s){return s.saldo})},
+      {nome:'Vai entrar',cor:'var(--ok)',tracejado:true,vals:f.semanas.map(function(s){return s.entra})},
+      {nome:'Vai sair',cor:'var(--erro)',tracejado:true,vals:f.semanas.map(function(s){return s.sai})}],230)+'</div>';
   var max=1;f.semanas.forEach(function(s){max=Math.max(max,Math.abs(s.saldo))});
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Semana</th><th>Vai entrar</th><th>Vai sair</th><th>Saldo acumulado</th><th style="width:30%"></th></tr></thead><tbody>';
   if(f.atrasadoReceber||f.atrasadoPagar)h+='<tr style="cursor:default;background:rgba(255,107,94,.05)"><td><b>Vencido em aberto</b></td><td style="color:var(--ok)">'+brl(f.atrasadoReceber)+'</td><td style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</td><td colspan="2" class="mini">já venceu e ainda não foi pago — não entra no saldo abaixo</td></tr>';

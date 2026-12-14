@@ -1,3 +1,4 @@
+import { baixarAnexoStorage } from '../db/storage.js';
 import type { FastifyInstance } from 'fastify';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
@@ -603,6 +604,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       .eq('autor', 'escritorio')
       .eq('lida_suporte', false);
     return reply.send({ mensagens: data ?? [] });
+  });
+
+  // Print/áudio/anexo de um "Reportar problema": a agência só baixa o que está na
+  // pasta de SUPORTE do escritório — documentos dos clientes continuam só no CRM.
+  app.get('/admin/suporte/:tenantId/arquivo', async (req, reply) => {
+    const { tenantId } = req.params as { tenantId: string };
+    const { path } = req.query as { path?: string };
+    if (!/^[0-9a-f-]{36}$/i.test(tenantId) || !path || !new RegExp(`^${tenantId}/suporte/[A-Za-z0-9._-]{1,120}$`).test(path) || path.includes('..'))
+      return reply.code(400).send({ error: 'arquivo inválido' });
+    const arq = await baixarAnexoStorage(path);
+    if (!arq) return reply.code(404).send({ error: 'arquivo não encontrado' });
+    return reply.header('Content-Type', arq.contentType).header('Cache-Control', 'private, no-store').send(arq.bytes);
   });
 
   app.post('/admin/suporte/:tenantId', async (req, reply) => {

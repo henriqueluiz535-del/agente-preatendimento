@@ -2158,6 +2158,76 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ mensagem: data });
   });
 
+  // ---------- Reportar problema: descrição ou áudio + print da tela + anexos → Suporte ----------
+  const MIMES_REPORTE: Record<string, number> = {
+    'image/jpeg': 6 * 1024 * 1024,
+    'image/png': 6 * 1024 * 1024,
+    'image/webp': 6 * 1024 * 1024,
+    'video/mp4': 20 * 1024 * 1024,
+    'video/webm': 20 * 1024 * 1024,
+    'video/quicktime': 20 * 1024 * 1024,
+    'application/pdf': 6 * 1024 * 1024,
+  };
+  app.post('/api/crm/suporte/reporte', { bodyLimit: 45 * 1024 * 1024 }, async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const texto = String(b.texto ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 2000);
+    const tela = String(b.tela ?? '').replace(/[^\p{L}\p{N} ()·\-]/gu, '').slice(0, 40);
+    const audio = b.audio && typeof b.audio === 'object' ? b.audio : null;
+    if (!texto && !audio) return reply.code(400).send({ error: 'descreva o problema ou grave um áudio' });
+    const anexos: any[] = Array.isArray(b.anexos) ? b.anexos.slice(0, 5) : [];
+    const base = `${u.tenant_id}/suporte/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const subir = async (b64: unknown, mime: string, sufixo: string, max: number): Promise<string | null> => {
+      const s64 = String(b64 ?? '');
+      if (!s64 || s64.length * 0.75 > max) return null;
+      const path = `${base}-${sufixo}.${extensaoDoMime(mime)}`;
+      await uploadAnexo(path, s64, mime);
+      return path;
+    };
+    let printPath: string | null = null;
+    let audioPath: string | null = null;
+    const extras: { path: string; nome: string }[] = [];
+    try {
+      if (b.print) printPath = await subir(b.print, 'image/jpeg', 'print', 6 * 1024 * 1024);
+      if (audio) {
+        const mime = MIMES_AUDIO.includes(String(audio.mime)) ? String(audio.mime) : 'audio/webm';
+        audioPath = await subir(audio.b64, mime, 'audio', 16 * 1024 * 1024);
+      }
+      for (let i = 0; i < anexos.length; i++) {
+        const mime = String(anexos[i]?.mime ?? '');
+        if (!MIMES_REPORTE[mime]) continue;
+        const pth = await subir(anexos[i].b64, mime, `anexo${i + 1}`, MIMES_REPORTE[mime]);
+        if (pth) extras.push({ path: pth, nome: String(anexos[i].nome ?? `anexo ${i + 1}`).replace(/[\u0000-\u001f\u007f/\\[\]]/g, '').slice(0, 80) });
+      }
+    } catch (err) {
+      logger.warn({ err, tenant: u.tenant_id }, 'Reportar problema: falha ao guardar arquivo');
+      return reply.code(502).send({ error: 'não consegui guardar o print/arquivos — tenta de novo' });
+    }
+    const corpo =
+      `🐞 Problema reportado${tela ? ` (tela: ${tela})` : ''}\n` +
+      (texto || '(descrição em áudio)') +
+      (printPath ? `[arquivo:${printPath}]` : '') +
+      (audioPath ? `[audio:${audioPath}]` : '');
+    const linhas = [
+      { tenant_id: u.tenant_id, autor: 'escritorio', autor_nome: u.nome || u.email, texto: corpo, lida_escritorio: true },
+      ...extras.map((x) => ({
+        tenant_id: u.tenant_id,
+        autor: 'escritorio',
+        autor_nome: u.nome || u.email,
+        texto: `📎 Anexo do reporte: ${x.nome}[arquivo:${x.path}]`,
+        lida_escritorio: true,
+      })),
+    ];
+    const { error } = await db.from('crm_suporte_mensagens').insert(linhas);
+    if (error) return reply.code(400).send({ error: 'o canal de suporte ainda está sendo preparado — fale com a HENRIQUECER pelo WhatsApp' });
+    logger.info({ tenant: u.tenant_id, print: !!printPath, audio: !!audioPath, anexos: extras.length }, 'Problema reportado pelo CRM');
+    db.from('tenants').select('nome_escritorio').eq('id', u.tenant_id).maybeSingle().then(({ data: t }) => {
+      enviarPushAgencia('suporte', `🐞 Problema reportado — ${t?.nome_escritorio ?? 'escritório'}`, (texto || 'descrição em áudio').slice(0, 120)).catch(() => {});
+    });
+    return reply.send({ ok: true });
+  });
+
   app.delete('/api/crm/comentarios/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;

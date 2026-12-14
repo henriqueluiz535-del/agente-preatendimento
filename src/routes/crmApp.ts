@@ -1,5 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { ICONE_512, ICONE_192, ICONE_180 } from './pwaIcons.js';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+
+// html2canvas (MIT) servido do próprio servidor — o print do "Reportar problema"
+// não depende de CDN de terceiros. Carregado só quando alguém clica no botão.
+let HTML2CANVAS = '';
+try {
+  HTML2CANVAS = readFileSync(createRequire(import.meta.url).resolve('html2canvas/dist/html2canvas.min.js'), 'utf8');
+} catch {
+  HTML2CANVAS = '';
+}
 
 // CRM HENRIQUECER — aplicação do advogado, servida em /crm.
 // Página única que consome /api/crm/*. Identidade: preto + dourado.
@@ -379,6 +390,11 @@ body.finro #vw-financeiro > .row .btn,body.finro #finConteudo td .btn,body.finro
 .eqseg button.on{color:#1a1408;background:var(--dourado)}.eqseg button.on.nao{background:var(--sup3);color:var(--erro)}.eqseg button.on.ve{background:rgba(232,184,75,.25);color:var(--dourado)}
 .eqseg button:disabled{cursor:default;opacity:.7}
 @media(max-width:520px){.eqrow{flex-direction:column;align-items:flex-start}}
+.bugbt{right:146px}
+body:has(.drawerov) #toasts{right:auto;left:20px;align-items:flex-start} /* não tampa os botões do painel lateral */
+.rpprint{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--linha2);margin:6px 0}
+.rpitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0}
+.rpitem .bico{margin-left:auto}
 /* demandas */
 .prz{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;margin-top:6px;background:#242424;color:var(--muted)}
 .prz.hj{background:rgba(232,184,75,.16);color:var(--dourado)}
@@ -719,6 +735,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 
 <button class="temabt hidden" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
 <button class="buscabt hidden" id="buscaBt" onclick="abrirBusca()" title="Buscar em tudo (Ctrl+K)" aria-label="Busca global"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+<button class="buscabt bugbt hidden" id="bugBt" onclick="reportarProblema()" title="Reportar problema (com print da tela)" aria-label="Reportar problema"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2"/><path d="M5 7l3 2"/><path d="M19 19l-3-2"/><path d="M5 19l3-2"/><path d="M20 13h-4"/><path d="M4 13h4"/><path d="M10 4l1 2"/><path d="M14 4l-1 2"/></svg></button>
 <button class="notifbt hidden" id="notifBt" onclick="abrirNotifs()" title="Avisos e menções da equipe" aria-label="Avisos"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="nb hidden" id="notifN"></span></button>
 
 <div id="telaLogin" class="login">
@@ -811,6 +828,7 @@ var NOVIDADES=[
   'Acesso por área: pra cada pessoa você escolhe, em Funil, Conversas, Casos, Intimações, Agenda, Demandas e Financeiro, se ela não vê, só vê ou vê e edita — o papel já traz um padrão e você ajusta o que quiser',
   'Na equipe: lápis edita, sino manda um aviso direto pro celular da pessoa e os três pontinhos desativam (o histórico fica) ou excluem. O plano comporta até 20 pessoas ativas',
   'Dados do escritório (CPF ou CNPJ, endereço e contato) num lugar só — base pros contratos e cobranças',
+  'Reportar problema: o botão do inseto no topo tira o print da tela sozinho — você descreve ou grava um áudio, anexa imagens ou vídeos (ou cola um print com Ctrl+V) e cai direto no Suporte HENRIQUECER',
   'Menu organizado em Comercial, Escritório, Gestão e Ajuda — e o botão "Recolher barra" deixa só os ícones, pra sobrar mais tela',
   'No celular: os 5 atalhos mais usados na barra de baixo e o resto no botão "Mais", sem precisar arrastar',
   'Painel com seta e porcentagem em relação ao período anterior: leads novos, compromissos realizados, vendas e conversão — subiu ou caiu, você vê na hora',
@@ -1051,6 +1069,7 @@ function sair(){
   document.getElementById('telaLogin').classList.remove('hidden');
   var tb=document.getElementById('temaBt');if(tb)tb.classList.add('hidden');
   var nb=document.getElementById('notifBt');if(nb)nb.classList.add('hidden');
+  var bg=document.getElementById('bugBt');if(bg)bg.classList.add('hidden');
   var sb=document.getElementById('buscaBt');if(sb)sb.classList.add('hidden');
 }
 function verSenha(){
@@ -1122,6 +1141,7 @@ function iniciar(){
   // o botão de tema só existe dentro do sistema (o login é sempre escuro)
   var tb=document.getElementById('temaBt');if(tb)tb.classList.remove('hidden');
   var nb=document.getElementById('notifBt');if(nb)nb.classList.remove('hidden');
+  var bg=document.getElementById('bugBt');if(bg)bg.classList.remove('hidden');
   var sb=document.getElementById('buscaBt');if(sb)sb.classList.remove('hidden');
   checarAvisos(true);
   pintarPerfil();
@@ -1371,7 +1391,7 @@ function carregarSuporte(){
     if(!ms.length){bx.innerHTML='<div class="mini">Nenhuma mensagem ainda. Manda a primeira — a equipe HENRIQUECER responde por aqui. 💛</div>';return}
     bx.innerHTML=ms.map(function(m){
       var minha=m.autor==='escritorio';
-      return '<div class="balao '+(minha?'ia':'lead')+'" style="align-self:'+(minha?'flex-end':'flex-start')+'">'+esc(m.texto)+
+      return '<div class="balao '+(minha?'ia':'lead')+'" style="align-self:'+(minha?'flex-end':'flex-start')+'">'+renderMsg(m.texto)+
         '<small>'+(minha?esc(m.autor_nome||'Você'):'HENRIQUECER')+' · '+new Date(m.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small></div>';
     }).join('');
     bx.scrollTop=bx.scrollHeight;
@@ -3249,6 +3269,109 @@ function carregarFinanceiro(){
   api('/api/crm/parcelas').then(function(d){PARC=d.parcelas||[];PARC_MIG=!!d.pendenteMigracao;renderFinanceiro()})
    .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
 }
+// =============== REPORTAR PROBLEMA (print da tela + áudio + anexos → Suporte) ===============
+var RP={print:null,audio:null,anexos:[],rec:null,recT0:0,recTimer:null,stream:null,tela:''};
+function carregarPrintLib(){
+  if(window.html2canvas)return Promise.resolve(window.html2canvas);
+  return new Promise(function(ok,falha){
+    var s=document.createElement('script');s.src='/crm/print.js';s.onload=function(){window.html2canvas?ok(window.html2canvas):falha(new Error('print indisponível'))};s.onerror=function(){falha(new Error('print indisponível'))};
+    document.head.appendChild(s);
+  });
+}
+function telaAtual(){var b=document.querySelector('aside .mi.on');return b?(b.title||b.dataset.v||''):''}
+function reportarProblema(){
+  RP={print:null,audio:null,anexos:[],rec:null,recT0:0,recTimer:null,stream:null,tela:telaAtual()};
+  var bt=document.getElementById('bugBt');if(bt)bt.disabled=true;
+  toast('Tirando o print da tela…');
+  carregarPrintLib().then(function(h2c){
+    var alvo=document.querySelector('.app')||document.body;
+    var fundo=getComputedStyle(document.body).backgroundColor||'#0e0d0a';
+    return h2c(alvo,{backgroundColor:fundo,scale:Math.min(1,1400/Math.max(1,window.innerWidth)),logging:false,useCORS:true,width:window.innerWidth,height:window.innerHeight,x:window.scrollX,y:window.scrollY});
+  }).then(function(cv){
+    try{RP.print=cv.toDataURL('image/jpeg',0.72)}catch(e){RP.print=null}
+  }).catch(function(){RP.print=null}).then(function(){
+    if(bt)bt.disabled=false;
+    abrirReporte();
+  });
+}
+function abrirReporte(){
+  var h='<div class="drhead"><div><h3>Reportar problema</h3><div class="mini">Cai direto no Suporte HENRIQUECER, com o print da tela'+(RP.tela?' ('+esc(RP.tela)+')':'')+'.</div></div><button class="fechar" onclick="fecharReporte()">×</button></div>'+
+    '<div class="drbody">'+
+    '<label>O que aconteceu?</label><textarea id="rp_tx" rows="5" maxlength="2000" placeholder="Descreva o problema — ou grave um áudio. Dá pra colar um print com Ctrl+V aqui."></textarea>'+
+    '<label>Áudio</label><div id="rp_aud"></div>'+
+    '<label>Print da tela</label><div id="rp_print"></div>'+
+    '<label>Imagens, vídeos ou PDF (até 5)</label><div id="rp_anx"></div>'+
+    '<button class="btn ghost sm" style="margin-top:6px" onclick="escolherAnexoReporte()">'+ic('clip',14)+' Anexar arquivos</button>'+
+    '<div class="mini" style="margin-top:4px">Imagens até 6 MB e vídeos até 20 MB.</div>'+
+    '<div class="erroMsg" id="rp_err"></div></div>'+
+    '<div class="drfoot"><button class="btn ghost" onclick="fecharReporte()">Cancelar</button><button class="btn" id="rp_bt" onclick="enviarReporte()">Enviar reporte</button></div>';
+  abrirDrawer(h);
+  var tx=document.getElementById('rp_tx');
+  if(tx){tx.focus();tx.addEventListener('paste',colarPrintReporte)}
+  desenhaReporte();
+}
+function fecharReporte(){pararGravReporte(true);fecharDrawer()}
+function desenhaReporte(){
+  var a=document.getElementById('rp_aud');
+  if(a)a.innerHTML=RP.rec?'<button class="btn sm" onclick="pararGravReporte()">'+ic('check',13)+' Parar e usar <span id="rp_t">0:00</span></button>':
+    RP.audio?'<div class="rpitem">'+ic('chat',14)+' Áudio gravado ('+RP.audio.dur+'s) <button class="bico" title="Apagar áudio" onclick="RP.audio=null;desenhaReporte()">'+ic('x',13)+'</button></div>':
+    '<button class="btn ghost sm" onclick="gravarReporte()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg> Gravar áudio</button>';
+  var p=document.getElementById('rp_print');
+  if(p)p.innerHTML=RP.print?'<img src="'+RP.print+'" class="rpprint" alt="Print da tela"/><button class="btn ghost sm" onclick="RP.print=null;desenhaReporte()">'+ic('x',13)+' Remover print</button>':'<div class="mini">Sem print — se quiser, anexe uma imagem ou cole com Ctrl+V.</div>';
+  var x=document.getElementById('rp_anx');
+  if(x)x.innerHTML=RP.anexos.map(function(f,i){return '<div class="rpitem">'+ic('doc',14)+' '+esc(f.nome)+' <small class="mini">'+Math.max(1,Math.round(f.tam/1024))+' KB</small><button class="bico" title="Remover" onclick="RP.anexos.splice('+i+',1);desenhaReporte()">'+ic('x',13)+'</button></div>'}).join('');
+}
+function addArquivoReporte(f){
+  var tipos=['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime','application/pdf'];
+  if(tipos.indexOf(f.type)<0){toast('Formato não aceito (imagem, vídeo ou PDF).','erro');return}
+  var max=/^video\\//.test(f.type)?20:6;
+  if(f.size>max*1048576){toast('Arquivo grande demais (máx. '+max+' MB).','erro');return}
+  if(RP.anexos.length>=5){toast('Até 5 arquivos por reporte.','erro');return}
+  var rd=new FileReader();
+  rd.onload=function(){RP.anexos.push({nome:f.name||'print-colado.png',mime:f.type,tam:f.size,b64:String(rd.result||'').split(',')[1]||''});desenhaReporte()};
+  rd.readAsDataURL(f);
+}
+function escolherAnexoReporte(){
+  var inp=document.createElement('input');inp.type='file';inp.multiple=true;inp.accept='image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,application/pdf';
+  inp.onchange=function(){[].slice.call(inp.files||[]).forEach(addArquivoReporte)};inp.click();
+}
+function colarPrintReporte(ev){
+  var it=(ev.clipboardData&&ev.clipboardData.items)||[];
+  for(var i=0;i<it.length;i++){if(it[i].kind==='file'&&/^image\\//.test(it[i].type)){var f=it[i].getAsFile();if(f){ev.preventDefault();addArquivoReporte(f)}}}
+}
+function gravarReporte(){
+  if(!navigator.mediaDevices||!window.MediaRecorder){toast('Este navegador não grava áudio.','erro');return}
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+    RP.stream=st;var ch=[];
+    var mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].filter(function(m){return MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m)})[0];
+    RP.rec=new MediaRecorder(st,mime?{mimeType:mime}:undefined);
+    RP.rec.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data)};
+    RP.rec.onstop=function(){
+      var tipo=String((RP.rec&&RP.rec.mimeType)||mime||'audio/webm').split(';')[0];
+      var dur=Math.round((Date.now()-RP.recT0)/1000);
+      if(RP.stream){RP.stream.getTracks().forEach(function(t){t.stop()});RP.stream=null}
+      clearInterval(RP.recTimer);RP.rec=null;
+      if(RP.descartar){RP.descartar=false;return}
+      var blob=new Blob(ch,{type:tipo});
+      var rd=new FileReader();rd.onload=function(){RP.audio={b64:String(rd.result||'').split(',')[1]||'',mime:tipo,dur:dur};desenhaReporte()};rd.readAsDataURL(blob);
+    };
+    RP.rec.start();RP.recT0=Date.now();desenhaReporte();
+    RP.recTimer=setInterval(function(){var s=Math.round((Date.now()-RP.recT0)/1000);var t=document.getElementById('rp_t');if(t)t.textContent=Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60;if(s>=180&&RP.rec)RP.rec.stop()},500);
+  }).catch(function(){toast('Não consegui acessar o microfone — libere a permissão no navegador.','erro')});
+}
+function pararGravReporte(descartar){if(RP.rec){RP.descartar=!!descartar;try{RP.rec.stop()}catch(e){}}}
+function enviarReporte(){
+  var tx=((document.getElementById('rp_tx')||{}).value||'').trim();
+  var er=document.getElementById('rp_err');
+  if(RP.rec){er.textContent='Pare a gravação antes de enviar.';return}
+  if(!tx&&!RP.audio){er.textContent='Informe uma descrição ou grave um áudio pra enviar.';return}
+  var bt=document.getElementById('rp_bt');bt.disabled=true;bt.textContent='Enviando…';
+  var body={texto:tx,tela:RP.tela,print:RP.print?RP.print.split(',')[1]:null,audio:RP.audio?{b64:RP.audio.b64,mime:RP.audio.mime}:null,
+    anexos:RP.anexos.map(function(f){return {nome:f.nome,mime:f.mime,b64:f.b64}})};
+  api('/api/crm/suporte/reporte',{method:'POST',body:JSON.stringify(body)})
+    .then(function(){fecharDrawer();toast('Reporte enviado — o Suporte HENRIQUECER já foi avisado');if(document.getElementById('vw-suporte')&&!document.getElementById('vw-suporte').classList.contains('hidden'))renderSuporte()})
+    .catch(function(e){bt.disabled=false;bt.textContent='Enviar reporte';er.textContent=e.message});
+}
 // =============== EQUIPE (papéis e permissões) + DADOS DO ESCRITÓRIO ===============
 var EU={admin:true,financeiro:'edita',papel:'admin',acessos:null,padroes:null};
 var AREAS_INFO=[['comercial','Funil e leads',['funil','leads']],['conversas','Conversas (WhatsApp)',['conversas']],['casos','Casos e processos',['casos']],['intimacoes','Intimações',['intimacoes']],['agenda','Agenda',['agenda']],['demandas','Demandas',['demandas']],['financeiro','Financeiro',['financeiro']]];
@@ -5023,6 +5146,10 @@ self.addEventListener('notificationclick',function(e){
 export async function crmAppRoutes(app: FastifyInstance): Promise<void> {
   app.get('/crm', async (_req, reply) => {
     reply.header('Content-Type', 'text/html; charset=utf-8').send(HTML);
+  });
+  app.get('/crm/print.js', async (_req, reply) => {
+    if (!HTML2CANVAS) return reply.code(404).send('');
+    reply.header('Content-Type', 'text/javascript; charset=utf-8').header('Cache-Control', 'public, max-age=86400').send(HTML2CANVAS);
   });
   app.get('/crm/manifest.json', async (_req, reply) => {
     reply.header('Content-Type', 'application/manifest+json').send(MANIFEST);

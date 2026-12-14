@@ -311,13 +311,34 @@ async function abrirSuporteAdm(tid){
     const ms=d.mensagens||[];
     bx.innerHTML=ms.length?ms.map(function(m){
       const meu=m.autor==='henriquecer';
-      return '<div style="align-self:'+(meu?'flex-end':'flex-start')+';max-width:80%;background:'+(meu?'rgba(232,184,75,.13)':'rgba(244,242,236,.05)')+';border:1px solid var(--linha);border-radius:11px;padding:8px 11px;font-size:13px;white-space:pre-wrap">'+esc(m.texto)+
+      return '<div style="align-self:'+(meu?'flex-end':'flex-start')+';max-width:80%;background:'+(meu?'rgba(232,184,75,.13)':'rgba(244,242,236,.05)')+';border:1px solid var(--linha);border-radius:11px;padding:8px 11px;font-size:13px;white-space:pre-wrap">'+renderSupP(m.texto,tid)+
         '<div class="muted" style="font-size:10px;margin-top:3px">'+esc(m.autor_nome||(meu?'HENRIQUECER':'Escritório'))+' · '+new Date(m.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div></div>';
     }).join(''):'<div class="muted">Sem mensagens.</div>';
     bx.scrollTop=bx.scrollHeight;
     const th=SUPTHREADS.find(function(x){return x.tenant_id===tid});if(th)th.nao_lidas=0;
     atualizarSupBadge(true);
   }catch(e){const bx=document.getElementById('supAdmMsgs');if(bx)bx.innerHTML='<div class="muted">Erro: '+esc(e.message)+'</div>'}
+}
+// Reporte do escritório: print, áudio e anexos ficam na pasta de SUPORTE dele —
+// o painel baixa só de lá (documentos dos clientes continuam exclusivos do CRM).
+function renderSupP(texto,tid){
+  var t=String(texto||'');var bts='';
+  t=t.replace(/\\[(arquivo|audio):([A-Za-z0-9._\\/-]{1,200})\\]/g,function(_,tipo,path){
+    if(path.indexOf(tid+'/suporte/')!==0)return '';
+    var rot=tipo==='audio'?'▶ Ouvir áudio':(/print/.test(path)?'Ver print da tela':'Abrir anexo');
+    bts+='<button class="btn ghost sm" style="margin:6px 6px 0 0" onclick="verArqSup(\\''+tid+'\\',\\''+path+'\\',\\''+tipo+'\\')">'+rot+'</button>';
+    return '';
+  });
+  return esc(t.trim())+(bts?'<div>'+bts+'</div>':'');
+}
+async function verArqSup(tid,path,tipo){
+  try{
+    var h={};if(chave())h['x-admin-key']=chave();else if(tok())h['x-admin-token']=tok();
+    var r=await fetch('/admin/suporte/'+encodeURIComponent(tid)+'/arquivo?path='+encodeURIComponent(path),{headers:h});
+    if(!r.ok)throw new Error('erro '+r.status);
+    var url=URL.createObjectURL(await r.blob());
+    if(tipo==='audio'){new Audio(url).play()}else{window.open(url,'_blank','noopener')}
+  }catch(e){alert('Não consegui abrir o arquivo: '+e.message)}
 }
 async function responderSuporteAdm(){
   const inp=document.getElementById('supAdmTx');

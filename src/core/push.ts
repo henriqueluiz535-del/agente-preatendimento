@@ -17,6 +17,40 @@
 import { generateVAPIDKeys, setVapidDetails, sendNotification } from 'web-push';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
+import { acessoArea, ehAdmin, type Area } from '../crm/permissoes.js';
+import type { CrmUsuario } from '../crm/auth.js';
+
+/**
+ * De que área do CRM é cada aviso. Quem não tem acesso à área não recebe o
+ * aviso dela: o comercial não recebe andamento de processo, o estagiário sem
+ * Funil não recebe lead chegando, quem não vê o Financeiro não recebe parcela.
+ * Aviso sem área aqui ('demanda', 'teste') já vai só pra pessoa certa.
+ */
+export const AREA_DO_AVISO: Record<string, Area> = {
+  novolead: 'comercial',
+  qualificado: 'comercial',
+  fechado: 'comercial',
+  reuniao: 'agenda',
+  lembrete: 'agenda',
+  parcela: 'financeiro',
+  radar: 'casos',
+  intimacao: 'intimacoes',
+};
+
+export const AVISO_SO_PRA_QUEM_EDITA = ['novolead', 'qualificado', 'radar'];
+
+/** Este usuário pode receber este tipo de aviso? (conta desativada não recebe nada) */
+export function podeReceberAviso(tipo: string, usuario: (CrmUsuario & { ativo?: boolean | null }) | null | undefined): boolean {
+  const area = AREA_DO_AVISO[tipo];
+  if (!area) return true;
+  if (!usuario) return true; // aparelho antigo, sem dono registrado: segue como sempre foi
+  if (usuario.ativo === false) return false;
+  if (ehAdmin(usuario)) return true;
+  const nivel = acessoArea(usuario, area);
+  // lead chegando e andamento de processo são pra quem TRABALHA na área (vê e edita);
+  // só poder consultar o Funil ou a pasta do caso não basta pra ser avisado
+  return AVISO_SO_PRA_QUEM_EDITA.includes(tipo) ? nivel === 'edita' : nivel !== 'nao';
+}
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
 
@@ -87,13 +121,31 @@ export async function enviarPushTenant(
     setVapidDetails(SUBJECT, chaves.publicKey, chaves.privateKey);
     let q = db
       .from('crm_push_subs')
-      .select('id, endpoint, p256dh, auth, prefs')
+      .select('id, endpoint, p256dh, auth, prefs, email')
       .eq('tenant_id', tenantId);
     if (soEmail) q = q.eq('email', soEmail);
     const { data: subs } = await q.limit(200);
+    // quem é o dono de cada aparelho e o que ele pode ver (só pra avisos de área)
+    const donos = new Map<string, CrmUsuario & { ativo?: boolean | null }>();
+    if (AREA_DO_AVISO[tipo] && (subs ?? []).length) {
+      const { data: us, error: eUs } = await db
+        .from('crm_usuarios')
+        .select('id, tenant_id, email, nome, papel, acesso_financeiro, permissoes, ativo')
+        .eq('tenant_id', tenantId)
+        .limit(500);
+      // banco ainda sem as colunas de equipe (ou oscilando): avisa todo mundo, como antes —
+      // perder o aviso de um prazo é pior do que alguém receber um aviso a mais
+      if (!eUs) for (const x of (us ?? []) as any[]) donos.set(String(x.email).toLowerCase(), x);
+    }
     for (const s of subs ?? []) {
       const prefs = (s.prefs ?? {}) as Record<string, unknown>;
       if (prefs[tipo] === false) continue;
+      if (donos.size) {
+        const email = String((s as any).email ?? '').toLowerCase();
+        const dono = donos.get(email);
+        if (email && !dono) continue; // aparelho de alguém que não é mais da equipe
+        if (!podeReceberAviso(tipo, dono)) continue;
+      }
       try {
         await sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

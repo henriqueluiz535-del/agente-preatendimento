@@ -951,7 +951,8 @@ var NOVIDADES=[
   'O contador de mensagens novas zera quando você abre a conversa',
   'O ✓✓ só fica azul quando o cliente leu de verdade (antes aparecia azul sempre)',
   'Anexar arquivo e mensagens rápidas foram pro lado esquerdo do campo de texto; no celular o campo ganhou a linha inteira',
-  'Conversas muito longas voltam a mostrar as mensagens mais recentes'
+  'Conversas muito longas voltam a mostrar as mensagens mais recentes',
+  'Notificações por função: cada pessoa recebe no celular só os avisos das áreas a que tem acesso (o comercial não recebe andamento de processo; quem não está no comercial não recebe lead chegando)'
  ]},
  {v:'2.7.6',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
   'Cartões com a linha de tendência dos últimos meses (entradas, saídas, resultado e atraso)',
@@ -3485,16 +3486,22 @@ function cancelarAgendada(aid){
 
 // =============== PUSH (notificações no celular) ===============
 var PUSH_TIPOS=[
- ['novolead','🚀 Novo lead na triagem','A Júria começou a atender um contato novo'],
- ['qualificado','✅ Triagem feita','A Júria concluiu a triagem e encaminhou o lead — hora de agir'],
- ['reuniao','📅 Reunião agendada','Alguém marcou reunião no CRM'],
- ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião'],
- ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado'],
- ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro'],
- ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)'],
- ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional'],
+ ['novolead','🚀 Novo lead na triagem','A Júria começou a atender um contato novo','comercial'],
+ ['qualificado','✅ Triagem feita','A Júria concluiu a triagem e encaminhou o lead — hora de agir','comercial'],
+ ['reuniao','📅 Reunião agendada','Alguém marcou reunião no CRM','agenda'],
+ ['lembrete','⏰ Lembrete de reunião','Aviso 30 minutos antes de cada reunião','agenda'],
+ ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado','comercial'],
+ ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro','financeiro'],
+ ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)','casos'],
+ ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional','intimacoes'],
  ['demanda','📋 Demanda pra você','Te atribuíram uma demanda — o aviso chega só nos seus aparelhos']
 ];
+function avisoDaMinhaArea(t){
+  if(!t[3]||!EU||EU.admin)return true;
+  if(t[3]==='financeiro')return !!EU.financeiro&&EU.financeiro!=='nao';
+  var n=EU.acessos?EU.acessos[t[3]]:null;
+  return ['novolead','qualificado','radar'].indexOf(t[0])>-1?n==='edita':n!=='nao';
+}
 function u8DaChave(b64){
   var pad='='.repeat((4-b64.length%4)%4);
   var base=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');
@@ -3529,10 +3536,14 @@ function renderPushBox(){
       }
       var p=prefsPush();
       var h='<div class="mini" style="color:var(--ok);font-weight:700">✓ Ativas neste aparelho</div>';
+      // cada pessoa só vê (e só recebe) os avisos das áreas a que tem acesso
+      var semArea=0;
       PUSH_TIPOS.forEach(function(t){
+        if(!avisoDaMinhaArea(t)){semArea++;return}
         var on=p[t[0]]!==false;
         h+='<label class="pushl"><input type="checkbox" '+(on?'checked':'')+' onchange="mudarPrefPush(\\''+t[0]+'\\',this.checked)"/> <span><b>'+t[1]+'</b><small>'+t[2]+'</small></span></label>';
       });
+      if(semArea)h+='<div class="mini" style="margin-top:6px">Avisos de áreas que você não acessa não aparecem aqui e não chegam no seu aparelho. Quem define é o administrador, em Equipe.</div>';
       h+='<div class="duo" style="margin-top:8px"><button class="btn ghost sm" onclick="testarPush(this)">Enviar teste</button><button class="btn danger sm" onclick="desativarPush()">Desativar aqui</button></div>';
       bx.innerHTML=h;
     });

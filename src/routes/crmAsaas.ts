@@ -26,7 +26,7 @@ import {
   listarWebhooks,
   validarChave,
 } from '../asaas/client.js';
-import { UUID_RE, aplicarCobranca, conferirTrocaDeConta, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
+import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
 import { canalDeEnvio, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
@@ -105,8 +105,10 @@ async function propagarNotificacoes(tenantId: string, cfg: AsaasCfg, desligar: b
   logger.info({ tenant: tenantId, clientes: ids.length, desligar }, 'Asaas: notificações dos clientes ajustadas');
 }
 
-// evento que falha sempre não pode travar a fila do Asaas pra sempre (ela é em ordem)
-const falhasEvento = new Map<string, number>();
+// evento que falha SEMPRE não pode travar a fila do Asaas pra sempre (ela é em ordem).
+// Mas queda passageira (banco, Asaas fora) não pode fazer um pagamento se perder: só
+// desiste de um evento que vem falhando há mais de 30 minutos e pelo menos 4 vezes.
+const falhasEvento = new Map<string, { n: number; desde: number }>();
 
 export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
   // Erro inesperado nestas rotas: resposta genérica (o detalhe do banco fica só no log)
@@ -170,7 +172,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const conta = { chave, ambiente: info.ambiente };
     let trocouDeConta = false;
     try {
-      trocouDeConta = await conferirTrocaDeConta(u.tenant_id, conta);
+      trocouDeConta = await contaEhOutra(u.tenant_id, conta);
     } catch {
       return reply.code(502).send({ error: 'não consegui conferir a conta agora — tente de novo em instantes' });
     }
@@ -219,6 +221,13 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     if (erro) {
       logger.error({ tenant: u.tenant_id }, 'Asaas: falha ao gravar a conexão');
       return reply.code(500).send({ error: 'não consegui salvar a conexão' });
+    }
+    if (trocouDeConta) {
+      try {
+        await soltarVinculosDaContaAntiga(u.tenant_id); // só depois de a conexão nova estar gravada
+      } catch {
+        await db.from('crm_asaas_config').update({ ultimo_erro: 'A conta mudou, mas não consegui soltar os links da conta antiga. Desconecte e conecte de novo.' }).eq('tenant_id', u.tenant_id);
+      }
     }
     // a conta antiga (se era outra) fica com um webhook órfão — limpa
     const contaAntes = contaDe(antes);
@@ -412,6 +421,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
         .is('lead_id', null)
         .select('id');
       ligadas = outras?.length ?? 0;
+      // só grava o pagador no cliente se ESTA chamada ligou alguma cobrança (dois cliques ao mesmo tempo: o segundo não liga nada)
+      if (!ligadas) return reply.code(409).send({ error: 'essa cobrança já está ligada a um cliente' });
       await db.from('leads').update({ asaas_cliente_id: parc.asaas_cliente_id }).eq('id', leadId).eq('tenant_id', u.tenant_id);
     } else {
       await db.from('crm_parcelas').update({ lead_id: leadId }).eq('id', parcela).eq('tenant_id', u.tenant_id);
@@ -502,13 +513,14 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       return reply.send({ ok: true });
     } catch (err) {
       // erro nosso ou do Asaas: 500 faz o Asaas reenviar. Mas a fila dele é em ordem —
-      // um evento que falha sempre travaria todos os outros. Na 4ª falha da mesma
-      // cobrança, aceita (200), deixa o aviso na tela e segue.
-      const n = (falhasEvento.get(chaveEv) ?? 0) + 1;
-      falhasEvento.set(chaveEv, n);
+      // um evento que falha sempre travaria todos os outros. Depois de 30 minutos e 4
+      // falhas da mesma cobrança, aceita (200), deixa o aviso na tela e segue.
+      const f = falhasEvento.get(chaveEv) ?? { n: 0, desde: Date.now() };
+      f.n++;
+      falhasEvento.set(chaveEv, f);
       if (falhasEvento.size > 2000) falhasEvento.clear();
-      logger.error({ err: (err as Error).message, tenant, evento, tentativa: n }, 'Asaas: falha ao aplicar evento');
-      if (n < 4) return reply.code(500).send({ error: 'falha ao processar' });
+      logger.error({ err: (err as Error).message, tenant, evento, tentativa: f.n }, 'Asaas: falha ao aplicar evento');
+      if (f.n < 4 || Date.now() - f.desde < 30 * 60_000) return reply.code(500).send({ error: 'falha ao processar' });
       falhasEvento.delete(chaveEv);
       await db
         .from('crm_asaas_config')

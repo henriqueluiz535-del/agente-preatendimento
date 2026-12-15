@@ -789,9 +789,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         await logoutInstance(avisos).catch(() => undefined);
         await deleteInstance(avisos).catch(() => undefined);
       }
-      await esquecerContaDoTenant(tenant.id); // tira o webhook do Asaas e apaga a chave guardada
     } catch {
       // tabela ainda não existe: nada a limpar
+    }
+    try {
+      await esquecerContaDoTenant(tenant.id); // tira o webhook do Asaas e apaga a chave guardada
+    } catch (err) {
+      logger.error({ err: (err as Error).message, instance }, 'Exclusão: não consegui apagar a chave do Asaas — apague pelo banco (crm_asaas_config)');
     }
     await desativarTenant(tenant.id);
     logger.info({ instance, tenant: tenant.nome_escritorio }, 'Escritório excluído (tenant desativado)');

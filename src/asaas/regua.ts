@@ -15,7 +15,7 @@ import { parseIncoming } from '../evolution/webhook.js';
 import { addMessage, getConversation, marcarEntregaPorWaId } from '../db/repositories.js';
 import { enviarPushTenant } from '../core/push.js';
 import { type AsaasCfg, PAGO_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
-import { obterCobranca } from './client.js';
+import { AsaasErro, obterCobranca } from './client.js';
 
 export interface Etapa {
   id: string;
@@ -139,6 +139,8 @@ export interface Pendencia {
   asaasId: string | null;
   /** o mesmo cliente já recebe (ou já recebeu) outro lembrete hoje: este não é enviado */
   repetida: boolean;
+  /** repetida porque o cliente JÁ recebeu um lembrete hoje (envio gravado) */
+  jaEnviadoHoje: boolean;
 }
 
 async function emLotes<T>(ids: string[], buscar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
@@ -201,7 +203,8 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
   const parcsDeHoje = await emLotes<any>([...new Set((deHoje ?? []).map((a: any) => String(a.parcela_id)))], (l) =>
     db.from('crm_parcelas').select('lead_id').eq('tenant_id', tenantId).in('id', l),
   );
-  const jaAvisados = new Set(parcsDeHoje.map((x) => String(x.lead_id)));
+  const enviadosHoje = new Set(parcsDeHoje.map((x) => String(x.lead_id)));
+  const jaAvisados = new Set(enviadosHoje);
   const out: Pendencia[] = [];
   faltam.sort((a, b) => b.e.dias - a.e.dias); // do mesmo cliente, vale o mais atrasado
   for (const { p, e } of faltam) {
@@ -226,6 +229,7 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
       temLink: !!p.asaas_url,
       asaasId: p.asaas_id ?? null,
       repetida: jaAvisados.has(String(lead.id)),
+      jaEnviadoHoje: enviadosHoje.has(String(lead.id)),
     });
     jaAvisados.add(String(lead.id));
   }
@@ -254,10 +258,15 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
   }
   const hoje = hojeBRT();
   const todas = await pendenciasDeHoje(tenantId, regua, hoje);
-  for (const r of todas.filter((x) => x.repetida)) {
-    // um lembrete por cliente por dia: os demais ficam registrados como pulados (e não voltam)
-    await db.from('crm_cobranca_avisos').insert({ tenant_id: tenantId, parcela_id: r.parcelaId, etapa: r.etapa, status: 'pulado', texto: r.texto });
-  }
+  // Um lembrete por cliente por dia. O excedente só é registrado como "pulado" DEPOIS que o
+  // lembrete principal daquele cliente saiu de verdade — se o principal falhar ou for
+  // descartado (já estava pago), o seguinte assume no próximo ciclo.
+  const pular = async (lista: Pendencia[]) => {
+    for (const r of lista) {
+      await db.from('crm_cobranca_avisos').insert({ tenant_id: tenantId, parcela_id: r.parcelaId, etapa: r.etapa, status: 'pulado', texto: r.texto });
+    }
+  };
+  await pular(todas.filter((x) => x.repetida && x.jaEnviadoHoje));
   const pend = todas.filter((x) => !x.repetida);
   if (!pend.length) return;
   const conta = contaDe(cfg);
@@ -275,13 +284,13 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     .limit(TETO_DIA + 1);
   let restam = TETO_DIA - (hojeEnviados?.length ?? 0);
   let enviados = 0;
-  for (const p of pend.slice(0, POR_CICLO)) {
-    if (restam <= 0) break;
+  // percorre a lista toda (um item travado não segura a fila), até mandar POR_CICLO
+  for (const p of pend) {
+    if (enviados >= POR_CICLO || restam <= 0) break;
     // a parcela pode ter sido paga entre a lista e o envio
     const { data: fresca } = await db.from('crm_parcelas').select('status').eq('id', p.parcelaId).eq('tenant_id', tenantId).maybeSingle();
     if (fresca?.status !== 'pendente') continue;
-    // tem cobrança no Asaas: confere LÁ se já foi paga (o aviso de pagamento pode ter se perdido).
-    // Não deu pra conferir agora? Não manda — tenta de novo no próximo ciclo.
+    // tem cobrança no Asaas: confere LÁ se já foi paga (o aviso de pagamento pode ter se perdido)
     if (p.asaasId && conta) {
       try {
         const real = await obterCobranca(conta, p.asaasId);
@@ -289,8 +298,18 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
           await aplicarCobranca(tenantId, cfg, 'SYNC', real);
           continue;
         }
-      } catch {
-        continue;
+      } catch (err) {
+        if (err instanceof AsaasErro && err.status === 401) {
+          await marcarErro(tenantId, 'Lembretes parados: o Asaas recusou a chave da conta. Conecte a conta de novo.');
+          return;
+        }
+        if (err instanceof AsaasErro && err.status === 404) {
+          // a cobrança não existe nesta conta: o link estaria morto. Fica registrado e não volta.
+          await db
+            .from('crm_cobranca_avisos')
+            .insert({ tenant_id: tenantId, parcela_id: p.parcelaId, etapa: p.etapa, status: 'falhou', erro: 'cobrança não encontrada no Asaas', texto: p.texto });
+        }
+        continue; // falha passageira: este fica pro próximo ciclo; os outros seguem
       }
     }
     // reserva a etapa ANTES de mandar: o índice único garante que o mesmo lembrete nunca sai duas vezes
@@ -298,14 +317,10 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
       .from('crm_cobranca_avisos')
       .insert({ tenant_id: tenantId, parcela_id: p.parcelaId, etapa: p.etapa, status: 'enviado', canal: canal.canal, texto: p.texto });
     if (eRes) continue;
+    let waId: string | null = null;
     try {
       if (enviados > 0) await espera(Number(process.env.REGUA_INTERVALO_MS) || 20_000 + Math.floor(Math.random() * 15_000));
-      const waId = await sendText(canal.instancia, p.contato, p.texto, { manual: true });
-      await addMessage(p.conversaId, 'advogado', p.texto, 'agendada', { waId, canal: canal.canal === 'avisos' ? 'avisos' : null });
-      const agoraIso = new Date().toISOString();
-      await db.from('conversations').update({ cobranca_em: agoraIso }).eq('id', p.conversaId).eq('tenant_id', tenantId);
-      enviados++;
-      restam--;
+      waId = await sendText(canal.instancia, p.contato, p.texto, { manual: true });
     } catch (err) {
       await db
         .from('crm_cobranca_avisos')
@@ -314,6 +329,17 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
         .eq('parcela_id', p.parcelaId)
         .eq('etapa', p.etapa);
       logger.warn({ tenant: tenantId, parcela: p.parcelaId }, 'Régua: falha ao enviar lembrete');
+      continue;
+    }
+    enviados++;
+    restam--;
+    // a mensagem JÁ saiu: daqui pra frente é só registro — falha aqui não vira "não enviado"
+    try {
+      await pular(todas.filter((x) => x.repetida && !x.jaEnviadoHoje && x.conversaId === p.conversaId));
+      await addMessage(p.conversaId, 'advogado', p.texto, 'agendada', { waId, canal: canal.canal === 'avisos' ? 'avisos' : null });
+      await db.from('conversations').update({ cobranca_em: new Date().toISOString() }).eq('id', p.conversaId).eq('tenant_id', tenantId);
+    } catch (err) {
+      logger.warn({ tenant: tenantId, parcela: p.parcelaId, err: (err as Error).message }, 'Régua: lembrete enviado, mas não consegui registrar na conversa');
     }
   }
   if (enviados) {

@@ -58,6 +58,17 @@ export async function desativarTenant(tenantId: string): Promise<void> {
 }
 
 /** Conversa completa de um lead (para o painel da agência). */
+// Enquanto o banco não tem a coluna `canal` (SQL do Asaas ainda não rodou), evita
+// tentar o filtro a cada mensagem: lembra por 10 minutos que ela não existe.
+let semColunaCanalAte = 0;
+const filtrarCanal = (): boolean => Date.now() > semColunaCanalAte;
+const semColunaCanal = (): void => {
+  semColunaCanalAte = Date.now() + 10 * 60_000;
+};
+/** O erro é "essa coluna não existe" (migração pendente)? Qualquer outro erro NÃO desliga filtro nenhum. */
+const colunaInexistente = (e: { code?: string; message?: string } | null): boolean =>
+  !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|could not find .* column/i.test(e.message ?? ''));
+
 export async function listLeadMessages(leadId: string): Promise<any[]> {
   const { data: lead, error: e1 } = await db
     .from('leads')
@@ -66,12 +77,17 @@ export async function listLeadMessages(leadId: string): Promise<any[]> {
     .maybeSingle();
   if (e1) throw e1;
   if (!lead?.conversation_id) return [];
-  const { data, error } = await db
-    .from('messages')
-    .select('role, content, created_at')
-    .eq('conversation_id', lead.conversation_id)
-    .order('created_at', { ascending: true })
-    .limit(200);
+  const consulta = (semAvisos: boolean) => {
+    let q = db.from('messages').select('role, content, created_at').eq('conversation_id', lead.conversation_id);
+    if (semAvisos) q = q.is('canal', null); // cobrança é assunto do escritório com o cliente, não da agência
+    return q.order('created_at', { ascending: true }).limit(200);
+  };
+  const filtra = filtrarCanal();
+  let { data, error } = await consulta(filtra);
+  if (error && filtra && colunaInexistente(error)) {
+    semColunaCanal();
+    ({ data, error } = await consulta(false));
+  }
   if (error) throw error;
   return data ?? [];
 }
@@ -313,14 +329,6 @@ export async function listFollowupCandidates(maxFollowups: number): Promise<any[
 }
 
 /** Última mensagem de uma conversa (para saber se o lead está sem responder). */
-// Enquanto o banco não tem a coluna `canal` (SQL do Asaas ainda não rodou), evita
-// tentar o filtro a cada mensagem: lembra por 10 minutos que ela não existe.
-let semColunaCanalAte = 0;
-const filtrarCanal = (): boolean => Date.now() > semColunaCanalAte;
-const semColunaCanal = (): void => {
-  semColunaCanalAte = Date.now() + 10 * 60_000;
-};
-
 export async function getLastMessage(conversationId: string): Promise<Message | null> {
   const consulta = (semAvisos: boolean) => {
     let q = db
@@ -334,7 +342,7 @@ export async function getLastMessage(conversationId: string): Promise<Message | 
   };
   const filtra = filtrarCanal();
   let { data, error } = await consulta(filtra);
-  if (error && filtra) {
+  if (error && filtra && colunaInexistente(error)) {
     semColunaCanal(); // banco ainda sem a coluna canal
     ({ data, error } = await consulta(false));
   }
@@ -429,6 +437,9 @@ export async function addMessage(
   if (Object.keys(extras).length > 0) {
     const { error } = await db.from('messages').insert({ ...comOrigem, ...extras });
     if (!error) return;
+    // mensagem do número de cobrança nunca é gravada SEM a marca (a Júria leria): só
+    // cai pro caminho antigo se o problema for coluna que ainda não existe
+    if (extras.canal && !colunaInexistente(error)) throw error;
   }
   if (origem) {
     const { error } = await db
@@ -482,11 +493,11 @@ export async function getRecentMessages(conversationId: string, limit = 30): Pro
   };
   const filtra = filtrarCanal();
   let { data, error } = await consulta(filtra);
-  if (error && filtra) {
+  if (error && filtra && colunaInexistente(error)) {
     semColunaCanal(); // banco ainda sem a coluna canal
     ({ data, error } = await consulta(false));
   }
-  if (error) throw error;
+  if (error) throw error; // soluço do banco: melhor a Júria não responder agora do que ler cobrança
   return (data as Message[]).reverse();
 }
 

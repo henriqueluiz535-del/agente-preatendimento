@@ -108,14 +108,12 @@ async function garantirCliente(conta: Conta, cfg: AsaasCfg, lead: any, cpfInform
   const conv = Array.isArray(lead.conversations) ? lead.conversations[0] : lead.conversations;
   const nome = String(lead.nome || conv?.nome_contato || 'Cliente').slice(0, 100);
   // O Asaas aceita vários cadastros com o mesmo CPF (inclusive criados pelo próprio
-  // pagador num link de pagamento). Só reaproveita um que já existe se foi criado
-  // por este CRM pra este cliente, ou se é o único e tem o MESMO celular. Senão
-  // cria um novo — os avisos do Asaas nunca vão pra um contato que não é o nosso.
+  // pagador num link de pagamento, com o e-mail que ele quiser). Só reaproveita um
+  // cadastro que ESTE CRM criou pra ESTE cliente; senão cria um novo — os avisos do
+  // Asaas nunca vão pra um contato que não veio do escritório.
   const cel = celularParaAsaas(conv?.contato);
   const achados = await clientesPorCpf(conta, cpf);
-  let cli =
-    achados.find((c) => c.externalReference === lead.id) ??
-    (achados.length === 1 && cel && celularParaAsaas(achados[0].mobilePhone) === cel ? achados[0] : null);
+  let cli = achados.find((c) => c.externalReference === lead.id) ?? null;
   if (!cli) {
     const corpo: Record<string, unknown> = {
       name: nome,
@@ -320,13 +318,12 @@ export async function aoEditar(tenantId: string, parc: any, patch: { valor?: num
 }
 
 /**
- * A conta que está sendo conectada é a mesma dos vínculos já gravados? Confere
- * buscando nela cobranças e pagadores que este escritório já tinha. Se NENHUM
- * existir lá, é outra conta (ou saiu do sandbox pra produção): solta os vínculos
- * das parcelas em aberto e dos clientes — senão link de teste iria pra cliente de
- * verdade e as próximas cobranças falhariam. Devolve true se soltou.
+ * A conta que está sendo conectada é OUTRA em relação aos vínculos já gravados?
+ * Confere buscando nela cobranças e pagadores que este escritório já tinha. Se
+ * NENHUM existir lá, é outra conta (ou saiu do sandbox pra produção). Só responde;
+ * quem solta os vínculos é soltarVinculosDaContaAntiga, depois de gravar a conexão.
  */
-export async function conferirTrocaDeConta(tenantId: string, conta: Conta): Promise<boolean> {
+export async function contaEhOutra(tenantId: string, conta: Conta): Promise<boolean> {
   const [parcs, leads] = await Promise.all([
     db.from('crm_parcelas').select('asaas_id').eq('tenant_id', tenantId).not('asaas_id', 'is', null).order('created_at', { ascending: false }).limit(2),
     db.from('leads').select('asaas_cliente_id').eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null).limit(2),
@@ -342,14 +339,30 @@ export async function conferirTrocaDeConta(tenantId: string, conta: Conta): Prom
       await sonda();
       return false; // achou pelo menos um: é a mesma conta
     } catch (err) {
-      if (!(err instanceof AsaasErro) || err.status !== 404) throw err;
+      // "não é desta conta" pode vir como 404 ou 403; qualquer outra coisa é falha de comunicação
+      if (!(err instanceof AsaasErro) || (err.status !== 404 && err.status !== 403)) throw err;
     }
   }
-  const a = await db.from('crm_parcelas').update({ asaas_id: null, asaas_url: null, asaas_status: null }).eq('tenant_id', tenantId).eq('status', 'pendente').not('asaas_id', 'is', null);
-  const b = await db.from('leads').update({ asaas_cliente_id: null }).eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null);
-  if (a.error || b.error) throw new Error('asaas_troca: ' + (a.error ?? b.error)!.message);
-  logger.info({ tenant: tenantId }, 'Asaas: conta diferente da anterior — vínculos antigos soltos');
   return true;
+}
+
+/**
+ * Solta tudo o que apontava pra conta antiga (chamar DEPOIS de gravar a conexão nova):
+ * cobranças em aberto que só existiam lá somem, parcelas do CRM e clientes perdem o vínculo.
+ * Parcela já paga fica como está — é histórico de caixa.
+ */
+export async function soltarVinculosDaContaAntiga(tenantId: string): Promise<void> {
+  const a = await db.from('crm_parcelas').delete().eq('tenant_id', tenantId).eq('origem', 'asaas').eq('status', 'pendente');
+  const b = await db
+    .from('crm_parcelas')
+    .update({ asaas_id: null, asaas_url: null, asaas_status: null, asaas_cliente_id: null })
+    .eq('tenant_id', tenantId)
+    .eq('status', 'pendente')
+    .not('asaas_id', 'is', null);
+  const c = await db.from('leads').update({ asaas_cliente_id: null }).eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null);
+  const erro = a.error ?? b.error ?? c.error;
+  if (erro) throw new Error('asaas_troca: ' + erro.message);
+  logger.info({ tenant: tenantId }, 'Asaas: conta diferente da anterior — vínculos antigos soltos');
 }
 
 /** Escritório excluído: apaga o webhook no Asaas e a chave guardada (não fica credencial de quem saiu). */
@@ -358,10 +371,11 @@ export async function esquecerContaDoTenant(tenantId: string): Promise<void> {
   if (!migrado || !cfg) return;
   const conta = contaDe(cfg);
   if (conta && cfg.webhook_id) await excluirWebhook(conta, cfg.webhook_id).catch(() => undefined);
-  await db
+  const { error } = await db
     .from('crm_asaas_config')
     .update({ chave_cifrada: null, chave_final: null, ambiente: null, webhook_id: null, webhook_token: null, conectado_em: null, regua: {} })
     .eq('tenant_id', tenantId);
+  if (error) throw new Error('asaas_esquecer: ' + error.message);
 }
 
 // ---------- Asaas → CRM ----------
@@ -427,14 +441,18 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
     }
   }
 
-  if (evento === 'PAYMENT_DELETED' || p.deleted === true) {
+  // Excluída: só quando o próprio Asaas diz (deleted=true, ou a cobrança sumiu de lá —
+  // a rota do webhook monta esse caso). O nome do evento, sozinho, não apaga nada.
+  if (p.deleted === true) {
     if (!parc) return 'ignorada';
     if (parc.origem === 'asaas' && parc.status !== 'pago') {
-      await db.from('crm_parcelas').delete().eq('id', parc.id).eq('tenant_id', tenantId);
+      const del = await db.from('crm_parcelas').delete().eq('id', parc.id).eq('tenant_id', tenantId);
+      if (del.error) throw new Error('asaas_remover: ' + del.error.message);
       return 'removida';
     }
     // nasceu no CRM (ou já tem dinheiro recebido): a parcela fica, só perde o vínculo
-    await db.from('crm_parcelas').update({ asaas_id: null, asaas_url: null, asaas_status: 'DELETED' }).eq('id', parc.id).eq('tenant_id', tenantId);
+    const upd = await db.from('crm_parcelas').update({ asaas_id: null, asaas_url: null, asaas_status: 'DELETED' }).eq('id', parc.id).eq('tenant_id', tenantId);
+    if (upd.error) throw new Error('asaas_remover: ' + upd.error.message);
     return 'atualizada';
   }
 

@@ -288,7 +288,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (error && comProcesso) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
     if (error) return reply.code(500).send({ error: error.message });
     // CPF/CNPJ e o id do pagador no Asaas são dado do Financeiro: quem não vê o Financeiro não recebe
-    const leads = podeVerFinanceiro(u)
+    const leads = podeVerFinanceiro(u) && !ehSuporteHenriquecer(u)
       ? data
       : ((data ?? []) as any[]).map((l) => {
           const { cpf_cnpj: _c, asaas_cliente_id: _a, ...resto } = l;

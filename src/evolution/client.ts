@@ -25,10 +25,13 @@ export function urlWebhook(instance: string, base?: string): string {
   return `${raiz}?k=${tokenWebhook(instance)}`;
 }
 
+const PRAZO_MIDIA_MS = 240_000;
+
 async function evoFetch(path: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(`${config.evolution.url}${path}`, {
-    // prazo padrão: uma chamada pendurada não pode travar fila de envio nem ciclo de lembretes
-    signal: AbortSignal.timeout(45_000),
+    // prazo padrão (2 min): uma chamada pendurada não pode travar fila de envio nem ciclo de
+    // lembretes. Mídia passa o próprio prazo, mais longo (arquivo grande demora de verdade).
+    signal: AbortSignal.timeout(120_000),
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -157,6 +160,7 @@ export async function sendMedia(
     enviadosPeloCrm.set(chaveEnvio(instance, number, opts.caption.trim()), Date.now() + TTL_ENVIO_MS);
   }
   const r = await evoFetch(`/message/sendMedia/${instance}`, {
+    signal: AbortSignal.timeout(PRAZO_MIDIA_MS),
     method: 'POST',
     body: JSON.stringify({
       number,
@@ -174,6 +178,7 @@ export async function sendMedia(
 export async function sendAudio(instance: string, number: string, base64: string): Promise<string | null> {
   enviadosPeloCrm.set(chaveEnvio(instance, number, '[áudio]'), Date.now() + TTL_ENVIO_MS);
   const r = await evoFetch(`/message/sendWhatsAppAudio/${instance}`, {
+    signal: AbortSignal.timeout(PRAZO_MIDIA_MS),
     method: 'POST',
     body: JSON.stringify({ number, audio: base64 }),
   });
@@ -290,6 +295,7 @@ export async function getBase64FromMediaMessage(
 ): Promise<{ base64: string; mimetype: string } | null> {
   try {
     const res = await evoFetch(`/chat/getBase64FromMediaMessage/${instance}`, {
+      signal: AbortSignal.timeout(PRAZO_MIDIA_MS),
       method: 'POST',
       body: JSON.stringify({ message: { key: { id: messageId } }, convertToMp4: false }),
     });

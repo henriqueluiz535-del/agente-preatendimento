@@ -284,6 +284,7 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     .limit(TETO_DIA + 1);
   let restam = TETO_DIA - (hojeEnviados?.length ?? 0);
   let enviados = 0;
+  let asaasFalhou = 0; // Asaas fora do ar: depois de 2 falhas seguidas, não insiste neste ciclo
   // percorre a lista toda (um item travado não segura a fila), até mandar POR_CICLO
   for (const p of pend) {
     if (enviados >= POR_CICLO || restam <= 0) break;
@@ -292,8 +293,10 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     if (fresca?.status !== 'pendente') continue;
     // tem cobrança no Asaas: confere LÁ se já foi paga (o aviso de pagamento pode ter se perdido)
     if (p.asaasId && conta) {
+      if (asaasFalhou >= 2) continue; // sem conferir no Asaas não manda; os sem cobrança seguem
       try {
         const real = await obterCobranca(conta, p.asaasId);
+        asaasFalhou = 0;
         if (PAGO_ASAAS.includes(String(real?.status)) || real?.deleted === true) {
           await aplicarCobranca(tenantId, cfg, 'SYNC', real);
           continue;
@@ -309,6 +312,7 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
             .from('crm_cobranca_avisos')
             .insert({ tenant_id: tenantId, parcela_id: p.parcelaId, etapa: p.etapa, status: 'falhou', erro: 'cobrança não encontrada no Asaas', texto: p.texto });
         }
+        else asaasFalhou++;
         continue; // falha passageira: este fica pro próximo ciclo; os outros seguem
       }
     }

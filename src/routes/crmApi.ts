@@ -378,6 +378,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .select('*')
       .eq('conversation_id', lead.conversation_id)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false }) // desempate fixo: a conferência (40) e a carga (500) têm que ver a mesma ordem
       .limit(limiteMsgs(req));
     if (error) return reply.code(500).send({ error: error.message });
     // as 500 mais recentes, em ordem de conversa (conversa longa não pode esconder o que acabou de chegar)
@@ -1494,6 +1495,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .select('*')
       .eq('conversation_id', cid)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false }) // desempate fixo: a conferência (40) e a carga (500) têm que ver a mesma ordem
       .limit(limiteMsgs(req));
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ contato: conv.contato, nome: conv.nome_contato, mensagens: (data ?? []).reverse() });

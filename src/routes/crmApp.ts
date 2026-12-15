@@ -2624,6 +2624,9 @@ function horaCurta(iso){
 }
 function renderConversas(){
   var el=document.getElementById('vw-conversas');
+  // a tela volta pro "Selecione uma conversa": nada fica aberto por baixo (senão o contador dela
+  // ficaria escondido e as mensagens novas seriam dadas como vistas sem ninguém ver)
+  if(!CHAT_ABRIR){CHAT_ATUAL=null;OUTRO_ATUAL=null;MSGS_CHAT=[];CHAT_CARREGANDO=false}
   var h='<div class="row"><h2>Conversas</h2></div>';
   h+='<div class="convgrid"><div class="walist">'+
     '<div class="wlhd">'+
@@ -2712,7 +2715,7 @@ function desenhaListaConv(){
     var fix=FIXADAS.indexOf(l.conversation_id)>-1;
     var previa=p?previaTexto(p):esc(l.resumo_caso||l.area_juridica||c.contato||'');
     var hora=p?horaCurta(p.em):horaCurta(l.updated_at);
-    var novas=CHAT_ATUAL===l.id&&!document.hidden?0:naoLidas(l.conversation_id,p);
+    var novas=CHAT_ATUAL===l.id&&telaEmUso()?0:naoLidas(l.conversation_id,p);
     return '<div class="witem'+(fix?' fx':'')+(CHAT_ATUAL===l.id?' on':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
       '<div class="wava" id="wav-'+l.id+'">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
       '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
@@ -2723,22 +2726,28 @@ function desenhaListaConv(){
   lista.forEach(function(l){pintarFotoLead(l.id,'wav-'+l.id)});
 }
 // ---------- conversa ao vivo: atualiza sozinha, marca o que já foi visto ----------
-var VISTO={};try{VISTO=JSON.parse(localStorage.getItem('crm_visto')||'{}')||{}}catch(e){VISTO={}}
-var CHAT_BUSY=false,CHAT_CARREGANDO=false,CONV_N=0,PREV_SIG='';
+var VISTO={},VISTO_DE='';
+function chaveVisto(){return 'crm_visto_'+((EU&&EU.id)||'')}
+function carregarVisto(){var k=chaveVisto();if(k===VISTO_DE)return;VISTO_DE=k;try{VISTO=JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){VISTO={}}}
+function telaEmUso(){return !document.hidden&&(!document.hasFocus||document.hasFocus())}
+var CHAT_BUSY=false,CHAT_CARREGANDO=false,CONV_N=0,PREV_SIG='',CONV_ERROS=0,LEADS_BUSY=false;
 function convAberta(){if(OUTRO_ATUAL)return OUTRO_ATUAL;if(!CHAT_ATUAL)return null;var l=LEADS.find(function(x){return x.id===CHAT_ATUAL});return l?l.conversation_id:null}
 function marcarVisto(){
-  var cid=convAberta();if(!cid||document.hidden)return;
+  carregarVisto();
+  var cid=convAberta();if(!cid||!telaEmUso())return;
+  if(!(MSGS_CHAT||[]).length)return;
   var ult=(MSGS_CHAT||[])[(MSGS_CHAT||[]).length-1];
   var quando=ult&&ult.created_at?ult.created_at:new Date().toISOString();
   if(VISTO[cid]&&Date.parse(VISTO[cid])>=Date.parse(quando))return;
   VISTO[cid]=quando;
   var ks=Object.keys(VISTO);
   if(ks.length>400){ks.sort(function(a,b){return Date.parse(VISTO[a])-Date.parse(VISTO[b])}).slice(0,ks.length-400).forEach(function(k){delete VISTO[k]})}
-  try{localStorage.setItem('crm_visto',JSON.stringify(VISTO))}catch(e){}
+  try{localStorage.setItem(chaveVisto(),JSON.stringify(VISTO))}catch(e){}
   desenhaListaConv();
 }
 // quantas mensagens do cliente chegaram DEPOIS da última vez que esta conversa foi aberta aqui
 function naoLidas(cid,p){
+  carregarVisto();
   if(!p)return 0;var v=VISTO[cid];if(!v)return p.novas||0;var t=Date.parse(v);
   if(p.novasEm)return p.novasEm.filter(function(x){return Date.parse(x)>t}).length;
   return t>=Date.parse(p.em)?0:(p.novas||0);
@@ -2768,6 +2777,7 @@ function atualizarChatAberto(){
     CHAT_BUSY=false;
     if(id!==CHAT_ATUAL||cid!==OUTRO_ATUAL)return;
     var novas=d.mensagens||[],ant=MSGS_CHAT||[];
+    if(!novas.length&&!ant.length)return;
     var cresceu=novas.length>ant.length;
     var base=ant.length>0&&novas.length>=ant.length;
     for(var i=0;base&&i<ant.length;i++)if(novas[i].id!==ant[i].id)base=false;
@@ -2793,14 +2803,17 @@ function atualizarChatAberto(){
     if(perto||!base)box.scrollTop=box.scrollHeight;
     if(chegouDoCliente&&novas.slice(ant.length).some(function(m){return m.canal==='avisos'}))ajustarCanalChat();
     marcarVisto();
-  }).catch(function(){CHAT_BUSY=false});
+  }).catch(function(){CHAT_BUSY=false;CONV_ERROS++});
 }
 function convSondar(){
   var vw=document.getElementById('vw-conversas');
   if(!vw||vw.classList.contains('hidden')||document.hidden||!tk())return;
   CONV_N++;
-  if(CONV_N%12===0){
-    carregarLeads().then(carregarPrevias).catch(function(){});
+  // servidor com problema: confere bem mais devagar (5 s → 20 s → 40 s) até voltar
+  if(CONV_ERROS>0&&CONV_N%(CONV_ERROS>3?8:4)!==0)return;
+  if(CONV_N%12===0&&!LEADS_BUSY){
+    LEADS_BUSY=true;
+    carregarLeads().then(function(){LEADS_BUSY=false;carregarPrevias()}).catch(function(){LEADS_BUSY=false;CONV_ERROS++});
     if(WCV.filtro==='outros'&&OUTROS!==null)api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()}).catch(function(){});
   }else if(CONV_N%3===0)carregarPrevias();
   atualizarChatAberto();
@@ -2813,14 +2826,17 @@ function previaTexto(p){
   var quem=p.role==='advogado'?'Você:'+tickHtml(p)+' ':p.role==='assistant'?'Júria:'+tickHtml(p)+' ':'';
   return quem+esc(String(p.content||'').replace(/\\[(arquivo|audio):[^\\]]+\\]/g,'').trim());
 }
+var PREV_BUSY=false;
 function carregarPrevias(){
+  if(PREV_BUSY)return;PREV_BUSY=true;
   api('/api/crm/conversas-previa').then(function(d){
+    PREV_BUSY=false;CONV_ERROS=0;
     var nv=(d&&d.previas)||{},sig=JSON.stringify(nv)+'|'+LEADS.length;
     PREVIAS=nv;
     if(sig===PREV_SIG&&document.getElementById('wlitens')&&document.getElementById('wlitens').children.length)return;
     PREV_SIG=sig;
     desenhaListaConv();
-  }).catch(function(){});
+  }).catch(function(){PREV_BUSY=false;CONV_ERROS++});
 }
 function pintarFotoLead(leadId,elId){
   var aplica=function(url){var av=document.getElementById(elId);
@@ -2851,7 +2867,7 @@ function desenhaListaOutros(){
     var p=PREVIAS[c.id];
     var fix=FIXADAS.indexOf(c.id)>-1;
     var previa=p?previaTexto(p):esc(c.contato||'');
-    var novas=OUTRO_ATUAL===c.id&&!document.hidden?0:naoLidas(c.id,p);
+    var novas=OUTRO_ATUAL===c.id&&telaEmUso()?0:naoLidas(c.id,p);
     return '<div class="witem'+(fix?' fx':'')+(OUTRO_ATUAL===c.id?' on':'')+'" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
       '<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
       '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+

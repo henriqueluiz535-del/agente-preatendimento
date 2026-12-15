@@ -339,8 +339,9 @@ export async function contaEhOutra(tenantId: string, conta: Conta): Promise<bool
       await sonda();
       return false; // achou pelo menos um: é a mesma conta
     } catch (err) {
-      // "não é desta conta" pode vir como 404 ou 403; qualquer outra coisa é falha de comunicação
-      if (!(err instanceof AsaasErro) || (err.status !== 404 && err.status !== 403)) throw err;
+      // só 404 quer dizer "não existe nesta conta"; qualquer outra resposta (403 de chave
+      // restrita, queda) NÃO autoriza soltar vínculo nenhum — a conexão é recusada e tenta-se de novo
+      if (!(err instanceof AsaasErro) || err.status !== 404) throw err;
     }
   }
   return true;

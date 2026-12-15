@@ -515,7 +515,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       // erro nosso ou do Asaas: 500 faz o Asaas reenviar. Mas a fila dele é em ordem —
       // um evento que falha sempre travaria todos os outros. Depois de 30 minutos e 4
       // falhas da mesma cobrança, aceita (200), deixa o aviso na tela e segue.
-      const f = falhasEvento.get(chaveEv) ?? { n: 0, desde: Date.now() };
+      let f = falhasEvento.get(chaveEv) ?? { n: 0, desde: Date.now() };
+      if (Date.now() - f.desde > 24 * 3600_000) f = { n: 0, desde: Date.now() }; // contagem velha não vale pra uma falha nova
       f.n++;
       falhasEvento.set(chaveEv, f);
       if (falhasEvento.size > 2000) falhasEvento.clear();

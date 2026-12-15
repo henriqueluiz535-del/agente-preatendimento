@@ -893,12 +893,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.5';
+var VERSAO='2.7.6';
 var NOVIDADES=[
- {v:'2.7.5',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
+ {v:'2.7.6',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
   'Cartões com a linha de tendência dos últimos meses (entradas, saídas, resultado e atraso)',
   'Gráfico de barras com escala de valores no eixo, tons de verde e vermelho mais sóbrios e a linha do resultado de cada mês',
-  'Tabelas no padrão livro-caixa: valores em branco, só o negativo em vermelho; situação de cada conta num ponto discreto'
+  'Tabelas no padrão livro-caixa: valores em branco, só o negativo em vermelho; situação de cada conta num ponto discreto',
+  'Nos gráficos de Resultado e Fluxo de caixa, as linhas de entrada e saída são pontilhadas, com o ponto de cada mês'
  ]},
  {v:'2.7.3',data:'15/12/2026',titulo:'Grupo do caso com a equipe',itens:[
   'Financeiro com visual mais sóbrio: valores em branco, cor só num ponto ao lado do rótulo, e barras em tons que não se confundem nem pra quem tem daltonismo',
@@ -3900,10 +3901,10 @@ function grafArea(rotulos,series,alt){
   series.forEach(function(se){
     var pts=se.vals.map(function(v,i){return xs(i)+','+esc2(v)}).join(' ');
     if(se.area&&n>1)s+='<polygon points="'+xs(0)+','+esc2(Math.max(mn,0))+' '+pts+' '+xs(n-1)+','+esc2(Math.max(mn,0))+'" style="fill:url(#'+id+')"/>';
-    if(n>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:'+se.cor+';stroke-width:'+(se.area?2.2:1.5)+';stroke-linejoin:round;stroke-linecap:round'+(se.area?'':';opacity:.85')+'"/>';
+    if(n>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:'+se.cor+';stroke-width:'+(se.area?2.2:1.7)+';stroke-linejoin:round;stroke-linecap:round'+(se.area?'':';stroke-dasharray:1 6')+'"/>';
     se.vals.forEach(function(v,i){s+=(se.area
       ?'<circle cx="'+xs(i)+'" cy="'+esc2(v)+'" r="3.5" style="fill:'+se.cor+';stroke:var(--sup2);stroke-width:2">'
-      :'<circle cx="'+xs(i)+'" cy="'+esc2(v)+'" r="7" style="fill:transparent">')+'<title>'+rotulos[i]+' · '+se.nome+': '+brl(v)+'</title></circle>'});
+      :'<circle cx="'+xs(i)+'" cy="'+esc2(v)+'" r="3" style="fill:'+se.cor+';stroke:transparent;stroke-width:9">')+'<title>'+rotulos[i]+' · '+se.nome+': '+brl(v)+'</title></circle>'});
   });
   rotulos.forEach(function(r,i){if(n>8&&i%2&&i!==n-1)return;s+='<text x="'+xs(i)+'" y="'+(H-8)+'" text-anchor="'+(i===0&&n>1?'start':i===n-1&&n>1?'end':'middle')+'" style="fill:var(--muted);font-size:11px">'+r+'</text>'});
   s+='</svg><div class="mini">'+series.map(function(se){return '<span class="dotleg" style="background:'+se.cor+';margin-left:8px"></span>'+se.nome}).join(' ')+' · passe o mouse nos pontos pra ver os valores</div>';

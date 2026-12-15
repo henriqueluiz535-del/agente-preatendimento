@@ -106,7 +106,12 @@ input::placeholder,textarea::placeholder{color:var(--t4)}
 .btn.danger:hover{background:rgba(255,107,94,.1);border-color:var(--erro)}
 /* ---------- layout sidebar ---------- */
 .app{display:flex;min-height:100vh}
-aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:14px 12px 0;display:flex;flex-direction:column;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:14px 12px 0;display:flex;flex-direction:column;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+aside::-webkit-scrollbar{display:none}
+aside .perfilbt{padding-right:10px}
+aside .marca{min-height:48px}
+aside button.mi{line-height:16px;height:30px}
+.mrecolhe{min-height:34px;flex-shrink:0}
 aside .marca{display:flex;align-items:center;gap:9px;padding:2px 8px 10px;flex-shrink:0}
 aside .marca img{width:28px;height:28px;border-radius:8px;border:1px solid rgba(232,184,75,.35)}
 aside .marca b{font-size:13.5px;font-weight:700;letter-spacing:1.6px;font-family:var(--display)}
@@ -118,7 +123,7 @@ aside button.mi.on svg{color:var(--dourado)}
 aside button.mi.on::before{content:'';position:absolute;left:-12px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--dourado)}
 aside button.mi:hover{background:rgba(244,242,236,.05);color:var(--t2)}
 aside .rodape{margin-top:auto;padding:10px 6px 10px;font-size:11px;color:var(--muted);border-top:1px solid var(--linha);position:sticky;bottom:0;background:var(--bg);flex-shrink:0;z-index:2}
-@media(max-height:760px){aside button.mi{padding-top:5px;padding-bottom:5px}aside .marca{padding-bottom:6px}.mgrp{padding-top:6px!important}}
+@media(max-height:760px){aside button.mi{padding-top:5px;padding-bottom:5px;height:26px!important}aside .marca{padding-bottom:6px;min-height:44px!important}.mgrp{padding-top:6px!important}}
 aside .rodape b{color:var(--texto);display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
 aside .sair{color:var(--erro);background:none;border:none;font-size:12px;cursor:pointer;padding:4px 0;font-weight:700}
 .conteudo{flex:1;padding:26px 28px 70px;max-width:1180px;min-width:0;margin:0 auto}
@@ -179,6 +184,9 @@ h2{font-weight:700;font-size:21px;margin:0;letter-spacing:-.3px}
 /* kanban */
 .kb{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px}
 .col{min-width:216px;background:var(--sup1);border:1px solid var(--linha);border-radius:var(--r3);padding:10px;flex-shrink:0}
+.kb .col{min-height:min(56vh,440px)}
+.colvz{border:1.5px dashed var(--linha2);border-radius:10px;padding:22px 10px;text-align:center;font-size:12.5px;color:var(--muted);margin:2px}
+.colvz small{display:block;font-size:11px;opacity:.75;margin-top:3px}
 .col.drag{border-color:var(--dourado)}
 .col h4{margin:2px 4px 10px;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);font-family:var(--sans)}
 .col h4 b{color:var(--t2);font-weight:700}
@@ -337,8 +345,10 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 /* barra recolhida (só computador) */
 @media(min-width:761px){
   body.sbmini aside{width:64px;padding-left:8px;padding-right:8px}
-  body.sbmini aside .mtx,body.sbmini aside .mgrp,body.sbmini aside .marca div,body.sbmini .pfhint,body.sbmini .pfgear,body.sbmini aside .rodape b,body.sbmini aside .cargo,body.sbmini aside .sair{display:none}
+  body.sbmini aside .mtx,body.sbmini aside .marca div,body.sbmini .pfhint,body.sbmini .pfgear,body.sbmini aside .rodape b,body.sbmini aside .cargo,body.sbmini aside .sair{display:none}
   body.sbmini aside button.mi{justify-content:center;padding-left:0;padding-right:0}
+  body.sbmini aside .mgrp{color:transparent;overflow:hidden;white-space:nowrap;position:relative;padding-left:0;padding-right:0}
+  body.sbmini aside .mgrp::after{content:'';position:absolute;left:14px;right:14px;top:60%;height:1px;background:var(--linha)}
   body.sbmini aside .mibadge{position:absolute;top:2px;right:2px;margin:0;font-size:9px;padding:0 4px}
   body.sbmini aside .novdot{position:absolute;top:8px;right:10px;margin:0}
   body.sbmini aside .mrecolhe{justify-content:center}
@@ -392,6 +402,8 @@ body.finro #vw-financeiro > .row .btn,body.finro #finConteudo td .btn,body.finro
 .eqseg button:disabled{cursor:default;opacity:.7}
 @media(max-width:520px){.eqrow{flex-direction:column;align-items:flex-start}}
 .bugbt{right:146px}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 8px);right:0;white-space:nowrap;background:var(--sup3);border:1px solid var(--linha2);color:var(--texto);font:600 11.5px var(--sans);letter-spacing:0;padding:5px 9px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;z-index:60}
+@media(hover:none){[data-tip]::after{display:none!important}}
 body:has(.drawerov) #toasts{right:auto;left:20px;align-items:flex-start} /* não tampa os botões do painel lateral */
 .rpprint{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--linha2);margin:6px 0}
 .rpitem{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0}
@@ -780,10 +792,10 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 </head>
 <body>
 
-<button class="temabt hidden" id="temaBt" onclick="alternarTema()" title="Alternar entre visual escuro e claro" aria-label="Alternar tema"></button>
-<button class="buscabt hidden" id="buscaBt" onclick="abrirBusca()" title="Buscar em tudo (Ctrl+K)" aria-label="Busca global"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
-<button class="buscabt bugbt hidden" id="bugBt" onclick="reportarProblema()" title="Reportar problema (com print da tela)" aria-label="Reportar problema"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2"/><path d="M5 7l3 2"/><path d="M19 19l-3-2"/><path d="M5 19l3-2"/><path d="M20 13h-4"/><path d="M4 13h4"/><path d="M10 4l1 2"/><path d="M14 4l-1 2"/></svg></button>
-<button class="notifbt hidden" id="notifBt" onclick="abrirNotifs()" title="Avisos e menções da equipe" aria-label="Avisos"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="nb hidden" id="notifN"></span></button>
+<button class="temabt hidden" id="temaBt" onclick="alternarTema()" data-tip="Tema claro ou escuro" aria-label="Alternar tema"></button>
+<button class="buscabt hidden" id="buscaBt" onclick="abrirBusca()" data-tip="Buscar em tudo (Ctrl+K)" aria-label="Busca global"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+<button class="buscabt bugbt hidden" id="bugBt" onclick="reportarProblema()" data-tip="Reportar problema" aria-label="Reportar problema"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2"/><path d="M5 7l3 2"/><path d="M19 19l-3-2"/><path d="M5 19l3-2"/><path d="M20 13h-4"/><path d="M4 13h4"/><path d="M10 4l1 2"/><path d="M14 4l-1 2"/></svg></button>
+<button class="notifbt hidden" id="notifBt" onclick="abrirNotifs()" data-tip="Avisos e menções" aria-label="Avisos"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="nb hidden" id="notifN"></span></button>
 
 <div id="telaLogin" class="login">
   <div class="lgbeams"></div>
@@ -860,11 +872,17 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.1';
+var VERSAO='2.7.2';
 var NOVIDADES=[
+ {v:'2.7.2',data:'15/12/2026',titulo:'Ajustes de uso',itens:[
+  'Intimações agora é fixa no menu (saiu dos Módulos)',
+  'Quadro de Demandas: as colunas têm corpo mesmo vazias, com a dica do que vai ali',
+  'Barra lateral recolhida mantém os itens na mesma altura: dá pra recolher e abrir sem mover o mouse',
+  'Reportar problema: recorte da área ou tela inteira'
+ ]},
  {v:'2.7.1',data:'15/12/2026',titulo:'Painel do escritório + ajustes da 2.7',itens:[
   'Painel de controle com a linha do Escritório: demandas abertas, atrasadas, vencendo em 3 dias, em dia, pra você conferir e intimações sem destino. Clique em qualquer número pra abrir',
-  'Reportar problema: a tela escurece e você arrasta pra marcar só a parte com problema (ou escolhe a tela inteira)',
+  'Reportar problema: a tela escurece e você arrasta pra marcar só a parte com problema, ou escolhe a tela inteira',
   'Menu lateral mais compacto: o seu perfil fica sempre à vista, mesmo em tela menor',
   'Intimações saíram de dentro de Casos: cadastro e troca da OAB ficam só na página Intimações'
  ]},
@@ -1670,7 +1688,7 @@ var TOUR_PASSOS=[
  {t:'Bem-vindo ✨',p:'Seu CRM ganhou funções novas. Este tour de 30 segundos mostra onde está cada coisa — pode pular quando quiser.'},
  {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
  {el:'aside .mi[data-v="intimacoes"]',t:'Intimações — página nova',p:'Todas as publicações da sua OAB numa tela só, com busca, filtros e triagem em lote. O número ao lado mostra quantas ainda esperam destino. E o botão "Não é meu" some com publicação de homônimo.'},
- {el:'aside .mi[data-v="modulos"]',t:'Módulos',p:'Ligue e desligue o que aparece no seu menu. É por aqui que chegam os próximos módulos: cobrança Asaas, aviso de andamento ao cliente e marcas no INPI.'},
+ {el:'aside .mi[data-v="modulos"]',t:'Módulos',p:'É por aqui que chegam os próximos módulos, pra ligar só o que o seu escritório usa: cobrança Asaas, aviso de andamento ao cliente e marcas no INPI.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
  {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. E com o número do processo salvo, o radar avisa quando ele se movimentar (consulta pública do CNJ). ⚖️'},
@@ -3364,7 +3382,7 @@ function reportarProblema(){
 function recorteReporte(pCanvas){
   var ov=document.createElement('div');ov.id='rpCorte';ov.className='rpcorte';
   ov.innerHTML='<div class="rpcbar" id="rpcBar"><span>Arraste pra marcar só a parte com problema</span>'+
-    '<button class="btn sm" id="rpcTudo">Tela inteira</button><button class="btn ghost sm" id="rpcSem">Sem print</button></div><div class="rpcsel hidden" id="rpcSel"></div>';
+    '<button class="btn sm" id="rpcTudo">Tela inteira</button></div><div class="rpcsel hidden" id="rpcSel"></div>';
   document.body.appendChild(ov);
   var sel=document.getElementById('rpcSel'),bar=document.getElementById('rpcBar');
   var x0=0,y0=0,arr=false,feito=false;
@@ -3392,7 +3410,6 @@ function recorteReporte(pCanvas){
   function tecla(ev){if(ev.key==='Escape'){ev.stopPropagation();fim(false)}}
   document.addEventListener('keydown',tecla,true);
   document.getElementById('rpcTudo').onclick=function(ev){ev.stopPropagation();fim(false)};
-  document.getElementById('rpcSem').onclick=function(ev){ev.stopPropagation();fim(null)};
   function ini(ev){
     if(feito||(ev.target&&ev.target.closest&&ev.target.closest('.rpcbar')))return;
     var p=pt(ev);x0=p.x;y0=p.y;arr=true;ov.classList.add('arr');
@@ -4710,6 +4727,7 @@ function renderDemandas(){
       var lista=DEMANDAS.filter(function(d){return passaDem(d)&&colQ(d)===st[0]}).sort(ordDemanda);
       h+='<div class="col" style="min-width:250px;flex:1" data-st="'+st[0]+'" ondragover="event.preventDefault();this.classList.add(\\'drag\\')" ondragleave="this.classList.remove(\\'drag\\')" ondrop="soltarDemanda(event,this)">';
       h+='<h4><b>'+st[1]+'</b><span class="ct">'+lista.length+'</span></h4>';
+      if(!lista.length)h+='<div class="colvz">'+(st[0]==='a_fazer'?'Nenhuma demanda a fazer<small>Crie em + Nova demanda</small>':(st[0]==='em_andamento'?'Nada em andamento<small>Arraste uma demanda pra cá ao começar</small>':(st[0]==='conferir'?'Nada pra conferir':'Nada concluído ainda<small>Arraste pra cá ao terminar</small>')))+'</div>';
       lista.forEach(function(d){h+=cardDemanda(d)});
       h+='</div>'});
     h+='</div><p class="mini">Arraste as demandas entre as colunas. Vencidas ficam em vermelho e no topo. Clique numa demanda para editar.</p>';
@@ -5226,9 +5244,8 @@ function vigiarHistorico(){
   },4000);
 }
 // ---------- Módulos do escritório ----------
-var MODS={intimacoes:true};var MOD_CAT=[];var MOD_PEND=false;
+var MODS={};var MOD_CAT=[];var MOD_PEND=false;
 var MOD_INFO={
-  intimacoes:['scale','Intimações (DJEN)','Publicações da sua OAB no Diário oficial com controle de prazos: cada publicação pede um destino — vira demanda ou "ciente".'],
   aviso_cliente:['msg','Aviso de andamento ao cliente','Quando o processo anda, o cliente recebe a novidade no WhatsApp em linguagem simples. Você aprova antes de enviar.'],
   inpi:['tag','Marcas no INPI','Vigia a revista semanal do INPI e avisa cada despacho dos processos de marca do escritório.'],
   asaas:['din','Cobrança Asaas','Boleto e Pix gerados no Financeiro, baixa automática quando o cliente paga e lembretes pelo WhatsApp do escritório — sem pagar aviso ao Asaas.']
@@ -5259,10 +5276,10 @@ function renderModulos(){
 function desenhaModulos(){
   var el=document.getElementById('vw-modulos');if(!el)return;
   var h='<div class="row"><h2>Módulos</h2></div>'+
-    '<p class="mini" style="margin:-6px 0 16px;max-width:640px">Cada escritório usa o CRM do seu jeito: ligue só o que faz sentido pra sua área. Módulo desligado some do menu — liga de volta quando quiser, nada se perde.</p>';
+    '<p class="mini" style="margin:-6px 0 16px;max-width:640px">Os próximos recursos chegam por aqui. Quando um ficar pronto, você liga só o que faz sentido pro seu escritório — e desliga quando quiser, sem perder nada.</p>';
   if(MOD_PEND)h+='<div class="card mini" style="margin-bottom:12px">Peça pra HENRIQUECER ativar os módulos (migração no banco) — por enquanto vale o padrão.</div>';
   h+='<div class="modgrid">';
-  var cat=MOD_CAT.length?MOD_CAT:[{id:'intimacoes',pronto:true}];
+  var cat=MOD_CAT;
   cat.forEach(function(m){
     var inf=MOD_INFO[m.id];if(!inf)return;
     var on=!!MODS[m.id];

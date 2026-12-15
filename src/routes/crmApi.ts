@@ -1936,7 +1936,6 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   // Cada escritório escolhe o que usa: desligado, o módulo some do menu e
   // não incomoda quem não precisa. `pronto: false` = chega em breve (só vitrine).
   const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
-    { id: 'intimacoes', padrao: true, pronto: true },
     { id: 'aviso_cliente', padrao: false, pronto: false },
     { id: 'inpi', padrao: false, pronto: false },
     { id: 'asaas', padrao: false, pronto: false },

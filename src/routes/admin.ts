@@ -780,6 +780,17 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       logger.warn({ err, instance }, 'Delete da instância falhou durante exclusão (seguindo)');
     }
+    // o 2º número (avisos e cobrança), se existir, sai junto — senão ficaria uma sessão de WhatsApp órfã
+    try {
+      const { data: asaas } = await db.from('crm_asaas_config').select('instancia_avisos').eq('tenant_id', tenant.id).maybeSingle();
+      const avisos = (asaas as any)?.instancia_avisos;
+      if (avisos) {
+        await logoutInstance(avisos).catch(() => undefined);
+        await deleteInstance(avisos).catch(() => undefined);
+      }
+    } catch {
+      // tabela ainda não existe: nada a limpar
+    }
     await desativarTenant(tenant.id);
     logger.info({ instance, tenant: tenant.nome_escritorio }, 'Escritório excluído (tenant desativado)');
     return reply.send({ ok: true });

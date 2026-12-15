@@ -9,6 +9,8 @@ import { crmApiRoutes } from './routes/crmApi.js';
 import { crmAppRoutes } from './routes/crmApp.js';
 import { crmFinanceiroRoutes, iniciarRecorrencias } from './routes/crmFinanceiro.js';
 import { crmEquipeRoutes } from './routes/crmEquipe.js';
+import { crmAsaasRoutes } from './routes/crmAsaas.js';
+import { iniciarRegua } from './asaas/regua.js';
 import { iniciarFollowups } from './core/followups.js';
 import { iniciarAgendadas } from './core/agendadas.js';
 import { iniciarNotificacoes } from './core/notificacoes.js';
@@ -28,6 +30,7 @@ async function main(): Promise<void> {
   await app.register(crmAppRoutes);
   await app.register(crmFinanceiroRoutes);
   await app.register(crmEquipeRoutes);
+  await app.register(crmAsaasRoutes);
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   logger.info(`Agente de pré-atendimento no ar na porta ${config.port}`);
@@ -38,6 +41,7 @@ async function main(): Promise<void> {
   iniciarRadar();
   iniciarIntimacoes();
   iniciarRecorrencias();
+  iniciarRegua();
 }
 
 main().catch((err) => {

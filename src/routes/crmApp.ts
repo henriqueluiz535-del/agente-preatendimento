@@ -339,6 +339,45 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .fkico{display:inline-flex;margin-right:6px;color:var(--dourado);opacity:.9}
 .fkx .finvar{margin:0}
 .kpisfin{grid-template-columns:repeat(6,minmax(0,1fr))}
+.asgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:900px){.asgrid{grid-template-columns:1fr}}
+.asst{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--linha)}
+.asst:first-of-type{border-top:none}
+.asst>i{flex:0 0 8px;height:8px;border-radius:50%;margin-top:6px;background:var(--fin-in)}
+.asst.av>i{background:var(--dourado)}
+.asst b{display:block;font-size:13.5px;font-weight:600}
+.asst span{display:block;font-size:12px;color:var(--muted);line-height:1.45;margin-top:1px}
+.aslinha{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--linha)}
+.aslinha b{display:block;font-size:13px;font-weight:600}
+.aslinha small{display:block;font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+.asbts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.asalerta{display:flex;gap:9px;align-items:flex-start;background:color-mix(in srgb,var(--dourado) 9%,var(--sup2));border:1px solid color-mix(in srgb,var(--dourado) 30%,var(--linha));border-radius:var(--r2,10px);padding:10px 12px;font-size:12.5px;line-height:1.45;margin-bottom:12px}
+.asalerta svg{flex-shrink:0;color:var(--dourado);margin-top:1px}
+.asopc{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:13px}
+.asopc select{width:auto;display:inline-block;margin:0 0 0 6px;padding:6px 8px}
+.asopc>label{margin:0;font-size:13px;color:var(--texto);text-transform:none;letter-spacing:0;font-weight:500}
+.asck{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--texto);text-transform:none;letter-spacing:0;font-weight:500;cursor:pointer}
+.asck input{width:auto;margin:0;accent-color:var(--dourado)}
+.aset{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--linha)}
+.asetc{display:flex;align-items:center;gap:9px;padding-top:6px}
+.asetc b{font-size:13px;font-weight:600}
+.asetc input[type=number]{width:58px;margin:0;padding:6px 8px;text-align:center}
+.aset textarea{margin:0;font-size:12.5px;line-height:1.45;min-height:84px;resize:vertical}
+@media(max-width:700px){.aset{grid-template-columns:1fr;gap:6px}}
+.asprev{margin-top:14px;border-top:1px solid var(--linha);padding-top:12px;font-size:13px}
+.asprl{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--linha);font-size:12.5px;margin-top:6px}
+.aspt{white-space:pre-wrap;font:inherit;font-size:12.5px;background:var(--sup1);border:1px solid var(--linha);border-radius:8px;padding:10px 12px;margin:0 0 4px;line-height:1.5}
+.aschip{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);border:1px solid var(--linha);border-radius:5px;padding:1px 5px;vertical-align:1px;white-space:nowrap}
+.aschip.av{color:var(--dourado);border-color:color-mix(in srgb,var(--dourado) 35%,var(--linha))}
+.asqr{display:flex;justify-content:center;padding:14px;background:#fff;border-radius:10px;margin:10px 0}
+.asqr img{width:230px;height:230px;image-rendering:pixelated}
+.wcob{font-weight:700;color:#e8b84b}
+body.claro .wcob{color:#8f6a15}
+.wcanal{flex-basis:100%;display:flex;align-items:center;gap:6px;font-size:11.5px;color:#aebac1;min-width:0;flex-wrap:wrap}
+.wcanal button{background:none;border:1px solid rgba(134,150,160,.35);color:inherit;border-radius:999px;padding:3px 10px;font:inherit;cursor:pointer}
+.wcanal button.on{background:rgba(232,184,75,.16);border-color:#e8b84b;color:#e8b84b;font-weight:600}
+body.claro .wcanal{color:#54656f}
+body.claro .wcanal button.on{color:#8f6a15;border-color:#b98a1c;background:rgba(185,138,28,.12)}
 @media(max-width:1280px){.kpisfin{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.kpisfin{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fintot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--linha);font-size:12.5px;color:var(--muted)}.fintot b{color:var(--texto);font-size:14px;font-variant-numeric:tabular-nums}
@@ -1157,7 +1196,7 @@ function api(path,opts){
   return fetch(path,opts).then(function(r){
     if(r.status===401){sair();throw new Error('sessão expirada')}
     return r.text().then(function(t){var d;try{d=t?JSON.parse(t):{}}catch(e){d={}}
-      if(!r.ok)throw new Error(d.error||('erro '+r.status));return d});
+      if(!r.ok){var er=new Error(d.error||('erro '+r.status));er.dados=d;throw er}return d});
   });
 }
 function fazerLogin(){
@@ -2731,7 +2770,7 @@ function abrirChatOutro(cid){
     return;
   }
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
+  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
     '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
@@ -2749,6 +2788,7 @@ function abrirChatOutro(cid){
       roleAnt=m.role;
     });
     box.innerHTML=h||'<div class="vazio" style="color:#8696a0">Sem mensagens ainda.</div>';
+    ajustarCanalChat();
     box.scrollTop=box.scrollHeight;
   }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
 }
@@ -2760,7 +2800,7 @@ function enviarRespostaOutro(){
   var cid=OUTRO_ATUAL;
   var rQo=REPLY?{id:REPLY.id,texto:REPLY.texto,role:REPLY.role}:null;
   if(bt)bt.disabled=true;
-  api('/api/crm/outros/'+cid+'/responder',{method:'POST',body:JSON.stringify({texto:texto,reply_to:rQo?rQo.id:undefined})})
+  api('/api/crm/outros/'+cid+'/responder',{method:'POST',body:JSON.stringify({texto:texto,reply_to:rQo?rQo.id:undefined,canal:CANAL_RESP||undefined})})
     .then(function(){
       cancelarReply();
       var box=document.getElementById('cchat');
@@ -2800,6 +2840,7 @@ function renderMsgWA(m,ini){
   var quem=m.role==='advogado'
     ?(m.origem==='celular'?' · pelo celular':m.origem==='crm'?' · pelo CRM':m.origem==='agendada'?' · agendada 🕐':' · Advogado')
     :'';
+  if(m.canal==='avisos')quem+=' · <b class="wcob">Cobrança</b>';
   var meta='<span class="wmeta">'+hora+quem+tickHtml(m)+'</span>';
   var citacao=m.quote_texto?'<div class="wquote"><b>'+rotuloQuote(m.quote_role)+'</b><span>'+esc(String(m.quote_texto).slice(0,160))+'</span></div>':'';
   var btResp=m.id?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">'+ic('undo',14)+'</button>':'';
@@ -2880,7 +2921,7 @@ function abrirChat(id){
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
+  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
     '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
@@ -2900,6 +2941,7 @@ function abrirChat(id){
       roleAnt=m.role;
     });
     box.innerHTML=h||'<div class="vazio" style="color:#8696a0">Sem mensagens.</div>';
+    ajustarCanalChat();
     box.scrollTop=box.scrollHeight;
   }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
 }
@@ -2980,7 +3022,7 @@ function enviarResposta(){
   var id=CHAT_ATUAL;
   var rQ=REPLY?{id:REPLY.id,texto:REPLY.texto,role:REPLY.role}:null;
   if(bt)bt.disabled=true;
-  api('/api/crm/leads/'+id+'/responder',{method:'POST',body:JSON.stringify({texto:texto,reply_to:rQ?rQ.id:undefined})})
+  api('/api/crm/leads/'+id+'/responder',{method:'POST',body:JSON.stringify({texto:texto,reply_to:rQ?rQ.id:undefined,canal:CANAL_RESP||undefined})})
     .then(function(){
       cancelarReply();
       var box=document.getElementById('cchat');
@@ -3821,11 +3863,13 @@ function renderFinanceiro(){
   if(FIN.aba==='despesa')bts='<button class="btn sm" onclick="modalLanc(\\'despesa\\')">+ Nova despesa</button>';
   else if(FIN.aba==='receita')bts='<button class="btn sm" onclick="modalLanc(\\'receita\\')">+ Nova receita</button>';
   else if(FIN.aba==='honorarios')bts='<button class="btn sm" onclick="modalParcela()">+ Nova parcela</button>';
+  else if(FIN.aba==='asaas')bts='';
   else bts='<button class="btn ghost sm" onclick="FIN.aba=\\'despesa\\';renderFinanceiro();modalLanc(\\'despesa\\')">+ Despesa</button><button class="btn sm" onclick="FIN.aba=\\'honorarios\\';renderFinanceiro();modalParcela()">+ Parcela de honorários</button>';
   var h='<div class="row"><h2 class="finh2"><span>'+ic('bars',20)+'</span>Financeiro</h2><div style="display:flex;gap:8px;flex-wrap:wrap">'+bts+'</div></div>'+
-    '<div class="ipabas finabas">'+FIN_ABAS.map(function(a){return '<button class="'+(FIN.aba===a[0]?'on':'')+'" onclick="FIN.aba=\\''+a[0]+'\\';renderFinanceiro()">'+a[1]+'</button>'}).join('')+'</div>'+
+    '<div class="ipabas finabas">'+FIN_ABAS.concat(MODS.asaas?[['asaas','Cobrança Asaas']]:[]).map(function(a){return '<button class="'+(FIN.aba===a[0]?'on':'')+'" onclick="FIN.aba=\\''+a[0]+'\\';renderFinanceiro()">'+a[1]+'</button>'}).join('')+'</div>'+
     '<div id="finConteudo">'+skl()+'</div>';
   el.innerHTML=h;
+  if(FIN.aba==='asaas'){if(!MODS.asaas){FIN.aba='geral';renderFinanceiro();return}renderAsaas();return}
   if(FIN.aba==='honorarios'){renderHonorarios();return}
   if(FIN.aba==='despesa'||FIN.aba==='receita'){carregarLanc();return}
   carregarRelatorio();
@@ -4187,6 +4231,8 @@ function salvarLanc(tipo,id){
 }
 function renderHonorarios(){
   var el=document.getElementById('finConteudo');if(!el)return;
+  if(MODS.asaas&&ASA===null){ASA={};carregarAsaas().then(function(){if(FIN.aba==='honorarios')renderHonorarios()})}
+  var asOk=asaasPronto()&&ASA.podeEditar;
   var mes=hojeISOf().slice(0,7);
   var recMes=0,atr=0,pagoMes=0,pend=0;
   PARC.forEach(function(p){
@@ -4217,11 +4263,15 @@ function renderHonorarios(){
     var st=stParc(p);
     var nome=(p.leads&&p.leads.nome)||'';
     var rot=nome?esc(nome)+(p.descricao?' <span class="mini">· '+esc(p.descricao)+'</span>':''):esc(p.descricao||'—');
+    if(!nome&&p.origem==='asaas')rot=esc(p.asaas_cliente_nome||'Pagador do Asaas')+(p.descricao?' <span class="mini">· '+esc(p.descricao)+'</span>':'')+' <span class="aschip av" title="Ligue a um cliente na aba Cobrança Asaas">sem cliente</span>';
+    rot+=asChipParc(p);
     var vc=String(p.vencimento).split('-');var venc=vc.length===3?vc[2]+'/'+vc[1]+'/'+vc[0]:p.vencimento;
     h+='<tr><td>'+rot+'</td><td style="font-weight:700">'+brl(p.valor)+'</td><td>'+venc+'</td>'+
       '<td><span class="stp '+st+'">'+(st==='pago'?'Pago':(st==='atrasado'?'Atrasado':'Pendente'))+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
       (st!=='pago'&&p.lead_id?'<button class="btn ghost sm" title="Envia a cobrança pelo WhatsApp do escritório (mensagem editável)" onclick="modalCobrar(\\''+p.id+'\\')">'+ic('chat',13)+' Cobrar</button> ':'')+
+      (st!=='pago'&&p.asaas_url?'<button class="btn ghost sm" title="Copia o link de pagamento (boleto, Pix ou cartão) pra mandar ao cliente" onclick="copiarLinkAsaas(\\''+p.id+'\\')">'+ic('down',13)+' Link</button> ':'')+
+      (st!=='pago'&&asOk&&p.lead_id&&!p.asaas_id?'<button class="btn ghost sm" title="Gera boleto, Pix ou cartão no Asaas pra esta parcela" onclick="gerarCobrancaAsaas(\\''+p.id+'\\')">'+ic('wallet',13)+' Gerar cobrança</button> ':'')+
       (st==='pago'
         ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>'
         :'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">'+ic('check',13)+' Pago</button>')+
@@ -4277,7 +4327,7 @@ function enviarCobranca(id){
     .then(function(){fecharModal();toast('Cobrança enviada no WhatsApp ✓')})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar cobrança'}if(er)er.textContent=e.message});
 }
-function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
+function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
 function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
 function modalParcela(leadId){
   var ops='<option value="">(sem vínculo com cliente)</option>';
@@ -4290,6 +4340,7 @@ function modalParcela(leadId){
    '<div class="duo"><div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500"/></div>'+
    '<div><label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'"/></div></div>'+
    '<label>Quantas parcelas</label><select id="pc_rep">'+[1,2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+(n===1?'Só uma':n+'x (uma por mês)')+'</option>'}).join('')+'</select>'+
+   (asaasPronto()&&ASA.podeEditar?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="pc_asaas" checked/> Gerar a cobrança no Asaas (boleto, Pix ou cartão)</label>':'')+
    '<div class="erroMsg" id="pc_erro"></div>'+
    '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarParcela()">Salvar</button>');
 }
@@ -4302,9 +4353,252 @@ function salvarParcela(){
     repetir:parseInt(document.getElementById('pc_rep').value||'1',10)};
   if(!b.valor||b.valor<=0){er.textContent='Informe o valor.';return}
   if(!b.vencimento){er.textContent='Informe o vencimento.';return}
-  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(){fecharModal();toast('Parcelas criadas');
+  var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&b.lead_id);
+  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(d){fecharModal();toast('Parcelas criadas');
+    if(comAsaas&&d&&d.parcelas&&d.parcelas.length){gerarCobrancaAsaas(d.parcelas.map(function(x){return x.id}));return}
     if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
    .catch(function(e){er.textContent=e.message});
+}
+
+// =============== ASAAS (cobrança, WhatsApp de avisos e régua) ===============
+var ASA=null;var ASA_X={sem:[],previa:null,avisos:[],qrN:0};
+function carregarAsaas(){return api('/api/crm/asaas').then(function(d){ASA=d;return d}).catch(function(){ASA={ligado:false};return ASA})}
+function asaasPronto(){return !!(MODS.asaas&&ASA&&ASA.ligado&&ASA.conectado)}
+function asDataHora(iso){var d=new Date(iso);if(isNaN(d))return '';return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+function asEtapaRot(id){var e=((ASA&&ASA.regua&&ASA.regua.etapas)||[]).find(function(x){return x.id===id});if(!e)return esc(String(id||''));
+  return e.dias===0?'No dia do vencimento':(Math.abs(e.dias)+(Math.abs(e.dias)===1?' dia ':' dias ')+(e.dias<0?'antes':'depois'))}
+function asLinha(tit,sub,id,on,pode,campo){
+  return '<div class="aslinha"><span><b>'+tit+'</b><small>'+sub+'</small></span><label class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+(pode?'':' disabled')+' onchange="salvarPrefAsaas(\\''+campo+'\\',this.checked,this)"/><i></i></label></div>';
+}
+function asSt(ok,tit,sub){return '<div class="asst '+(ok?'ok':'av')+'"><i></i><div><b>'+tit+'</b><span>'+sub+'</span></div></div>'}
+function renderAsaas(){
+  var el=document.getElementById('finConteudo');if(!el)return;
+  el.innerHTML=skl();
+  carregarAsaas().then(function(){
+    if(FIN.aba!=='asaas')return;
+    desenhaAsaas();
+    if(ASA.ligado&&!ASA.pendenteMigracao){
+      api('/api/crm/asaas/sem-vinculo').then(function(d){ASA_X.sem=d.parcelas||[];pintaSemVinculo()}).catch(function(){});
+      carregarPreviaRegua();
+      api('/api/crm/asaas/avisos').then(function(d){ASA_X.avisos=d.avisos||[];pintaAvisosAsaas()}).catch(function(){});
+    }
+  });
+}
+function desenhaAsaas(){
+  var el=document.getElementById('finConteudo');if(!el||!ASA)return;
+  if(!ASA.ligado){el.innerHTML='<div class="card">A cobrança pelo Asaas está desligada neste escritório. O administrador liga em <b>Módulos</b>.</div>';return}
+  if(ASA.pendenteMigracao){el.innerHTML='<div class="card">A cobrança pelo Asaas ainda está sendo preparada pra este escritório — avise a HENRIQUECER.</div>';return}
+  var adm=!!ASA.podeConfigurar,dis=adm?'':' disabled',h='';
+  if(ASA.reconectar)h+='<div class="asalerta">'+ic('lock',15)+'<span>A chave guardada não pôde ser lida. Cole a chave da API de novo para reconectar.</span></div>';
+  if(ASA.ultimoErro)h+='<div class="asalerta">'+ic('clock',15)+'<span>'+esc(ASA.ultimoErro)+'</span></div>';
+  h+='<div class="asgrid"><div class="card"><h3 class="cth">'+ic('wallet',16)+'Conta do Asaas</h3>';
+  if(ASA.conectado){
+    h+=asSt(true,'Conectada'+(ASA.contaNome?' · '+esc(ASA.contaNome):''),(ASA.ambiente==='sandbox'?'Ambiente de teste (sandbox): nenhuma cobrança é de verdade':'Conta de produção')+' · chave terminada em '+esc(ASA.chaveFinal||''));
+    h+=asSt(!!ASA.webhookOk,ASA.webhookOk?'Baixa automática ligada':'Baixa automática desligada',ASA.webhookOk?'Quando o cliente paga, a parcela fica paga aqui sozinha.'+(ASA.ultimoWebhookEm?' Último aviso do Asaas: '+asDataHora(ASA.ultimoWebhookEm)+'.':''):'O Asaas não está avisando os pagamentos. Desconecte e conecte de novo.');
+    h+=asLinha('Desligar os avisos pagos do Asaas','O Asaas cobra pelos e-mails, SMS e mensagens que ele mesmo envia. Ligue isto se os lembretes vão sair pelo WhatsApp do escritório.','as_notif',ASA.desligarNotif,adm,'desligar_notif');
+    h+='<div class="asbts">'+(ASA.podeEditar?'<button class="btn ghost sm" id="as_sinc" title="Busca no Asaas as cobranças dos últimos 90 dias" onclick="sincronizarAsaas()">Sincronizar agora</button>':'')+
+      (adm?'<button class="btn ghost sm" style="color:var(--erro)" onclick="desconectarAsaas()">Desconectar</button>':'')+'</div>';
+  }else if(adm){
+    h+='<p class="mini" style="margin:0 0 10px">Cole a chave da API da conta do escritório. No Asaas: menu do usuário, <b>Integrações</b>, <b>Chaves de API</b>. Ela fica guardada criptografada e não aparece de novo na tela.</p>'+
+      '<label>Chave da API</label><input id="as_chave" type="password" autocomplete="off" spellcheck="false" placeholder="$aact_..." onkeydown="if(event.key===\\'Enter\\')conectarAsaas()"/>'+
+      '<div class="erroMsg" id="as_err"></div><button class="btn" id="as_con" style="margin-top:10px" onclick="conectarAsaas()">Conectar conta</button>';
+  }else h+='<p class="mini" style="margin:0">A conta do Asaas ainda não foi conectada. Só o administrador do escritório faz isso.</p>';
+  h+='</div>';
+  var av=ASA.avisos||{},avOk=av.conectado===true;
+  h+='<div class="card"><h3 class="cth">'+ic('chat',16)+'WhatsApp de avisos e cobrança</h3>'+
+    '<p class="mini" style="margin:0 0 10px">Um segundo número, só para lembretes e cobrança. O número em que a Júria atende fica protegido, e a Júria nunca responde neste.</p>'+
+    asSt(avOk,avOk?'Número conectado':(av.temNumero?'Número desconectado':'Nenhum número conectado'),avOk?'Os lembretes saem por ele. As respostas dos clientes aparecem em Conversas, com a marca Cobrança.':'Sem este número, os lembretes não são enviados.')+
+    asLinha('Usar o número principal se este estiver fora','Não recomendado: cobrança em volume pode levar o WhatsApp a bloquear o número em que a Júria atende.','as_princ',ASA.usarPrincipal,adm,'usar_principal');
+  if(adm)h+='<div class="asbts">'+(avOk?'<button class="btn ghost sm" style="color:var(--erro)" onclick="desconectarAvisos()">Desconectar número</button>':'<button class="btn sm" id="as_qr" onclick="conectarAvisos()">'+(av.temNumero?'Reconectar número':'Conectar número')+'</button>')+'</div>';
+  h+='</div></div>';
+  var r=ASA.regua||{etapas:[]};
+  h+='<div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:4px"><h3 class="cth">'+ic('clock',16)+'Régua de lembretes</h3>'+
+    '<label class="asck" style="margin:0"><span>'+(r.ativa?'Ligada':'Desligada')+'</span><label class="sw" title="Liga ou desliga os lembretes automáticos"><input type="checkbox" id="rg_ativa"'+(r.ativa?' checked':'')+dis+' onchange="this.parentNode.previousSibling.textContent=this.checked?\\'Ligada\\':\\'Desligada\\'"/><i></i></label></label></div>'+
+    '<p class="mini" style="margin:0 0 12px;max-width:720px">Mensagens prontas, sem IA, enviadas pelo WhatsApp do escritório nos dias que você definir. Pagou, os lembretes daquela parcela param.</p>'+
+    '<div class="asopc"><label>Enviar a partir das <select id="rg_hora"'+dis+'>'+[7,8,9,10,11,12,13,14,15,16,17,18,19].map(function(x){return '<option value="'+x+'"'+(r.hora===x?' selected':'')+'>'+x+'h</option>'}).join('')+'</select></label>'+
+    '<label class="asck"><input type="checkbox" id="rg_fds"'+(r.fds?' checked':'')+dis+'/> Enviar também no sábado e no domingo</label></div>';
+  r.etapas.forEach(function(e,i){
+    var antes=e.dias<0,nodia=e.dias===0;
+    h+='<div class="aset"><div class="asetc"><label class="sw" title="Liga ou desliga esta etapa"><input type="checkbox" id="rg_on'+i+'"'+(e.on?' checked':'')+dis+'/><i></i></label>'+
+      (nodia?'<b>No dia do vencimento</b>':'<input type="number" id="rg_d'+i+'" min="1" max="'+(antes?30:60)+'" value="'+Math.abs(e.dias)+'"'+dis+' aria-label="Quantos dias"/><b>'+(antes?'dias antes':'dias depois')+'</b>')+'</div>'+
+      '<textarea id="rg_t'+i+'" rows="4" maxlength="700"'+dis+' aria-label="Texto do lembrete">'+esc(e.texto)+'</textarea></div>';
+  });
+  h+='<div class="mini" style="margin-top:8px">Campos que o sistema preenche: <code>{nome}</code> <code>{valor}</code> <code>{vencimento}</code> <code>{link}</code> <code>{escritorio}</code>. Parcela sem cobrança no Asaas vai sem a linha do link. Lembrete que cairia no fim de semana é adiantado para a sexta; o de atraso vai na segunda.</div>';
+  if(adm)h+='<div class="asbts"><button class="btn sm" id="rg_bt" onclick="salvarRegua()">Salvar régua</button></div>';
+  h+='<div id="rg_previa"></div></div><div id="as_sem"></div><div id="as_avisos"></div>';
+  el.innerHTML=h;
+  pintaSemVinculo();pintaPreviaRegua();pintaAvisosAsaas();
+}
+function conectarAsaas(){
+  var inp=document.getElementById('as_chave'),er=document.getElementById('as_err'),bt=document.getElementById('as_con');
+  var chave=((inp&&inp.value)||'').trim();
+  if(chave.length<20){if(er)er.textContent='Cole a chave inteira (ela começa com $aact_).';return}
+  if(bt){bt.disabled=true;bt.textContent='Conferindo a chave…'}
+  api('/api/crm/asaas/conectar',{method:'POST',body:JSON.stringify({chave:chave})})
+    .then(function(d){if(inp)inp.value='';toast(d.aviso||('Conta conectada'+(d.ambiente==='sandbox'?' (ambiente de teste)':'')),d.aviso?'erro':undefined);ASA=null;renderAsaas()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Conectar conta'}if(er)er.textContent=e.message});
+}
+function desconectarAsaas(){
+  if(!confirm('Desconectar a conta do Asaas?\\n\\nAs parcelas e cobranças já geradas continuam aqui, mas a baixa automática para de funcionar.'))return;
+  api('/api/crm/asaas/desconectar',{method:'POST'}).then(function(){toast('Conta desconectada');ASA=null;renderAsaas()}).catch(function(e){toast(e.message,'erro')});
+}
+function sincronizarAsaas(){
+  var bt=document.getElementById('as_sinc');if(bt){bt.disabled=true;bt.textContent='Sincronizando…'}
+  api('/api/crm/asaas/sincronizar',{method:'POST'})
+    .then(function(d){toast('Sincronizado: '+(d.novas||0)+' nova(s), '+(d.atualizadas||0)+' atualizada(s)');carregarFinanceiro()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Sincronizar agora'}toast(e.message,'erro')});
+}
+function salvarPrefAsaas(campo,valor,inp){
+  if(inp)inp.disabled=true;var b={};b[campo]=valor;
+  api('/api/crm/asaas/config',{method:'PATCH',body:JSON.stringify(b)})
+    .then(function(){if(inp)inp.disabled=false;if(campo==='desligar_notif')ASA.desligarNotif=valor;else ASA.usarPrincipal=valor;toast('Salvo');carregarPreviaRegua()})
+    .catch(function(e){if(inp){inp.disabled=false;inp.checked=!valor}toast(e.message,'erro')});
+}
+function conectarAvisos(){
+  var bt=document.getElementById('as_qr');if(bt)bt.disabled=true;
+  api('/api/crm/asaas/whatsapp/conectar',{method:'POST'}).then(function(d){
+    if(bt)bt.disabled=false;
+    if(d.conectado){toast('Número já conectado');ASA=null;renderAsaas();return}
+    abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Conectar o WhatsApp de avisos</h3>'+
+      '<p class="mini" style="margin-top:-4px">Use um número <b>diferente</b> do que a Júria atende. No celular desse número: WhatsApp, <b>Aparelhos conectados</b>, <b>Conectar um aparelho</b>, e aponte para o código.</p>'+
+      '<div class="asqr"><img id="as_qrimg" alt="Código QR para conectar o WhatsApp" src="'+esc(d.qr)+'"/></div>'+
+      '<div class="mini" id="as_qrst" style="text-align:center">Aguardando a leitura do código…</div>'+
+      '<button class="btn ghost" style="width:100%;margin-top:10px" onclick="conectarAvisos()">Gerar outro código</button>');
+    var meu=++ASA_X.qrN,voltas=0;
+    (function olhar(){
+      if(meu!==ASA_X.qrN||!document.getElementById('as_qrimg')||++voltas>40)return;
+      setTimeout(function(){
+        if(meu!==ASA_X.qrN||!document.getElementById('as_qrimg'))return;
+        api('/api/crm/asaas').then(function(s){
+          if(s.avisos&&s.avisos.conectado===true){fecharModal();toast('WhatsApp de avisos conectado');ASA=null;if(FIN.aba==='asaas')renderAsaas()}else olhar();
+        }).catch(olhar);
+      },3000);
+    })();
+  }).catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function desconectarAvisos(){
+  if(!confirm('Desconectar o WhatsApp de avisos?\\n\\nOs lembretes param de sair até você conectar de novo.'))return;
+  api('/api/crm/asaas/whatsapp/desconectar',{method:'POST'}).then(function(){toast('Número desconectado');ASA=null;renderAsaas()}).catch(function(e){toast(e.message,'erro')});
+}
+function salvarRegua(){
+  var bt=document.getElementById('rg_bt');var r=ASA.regua;
+  var nova={ativa:document.getElementById('rg_ativa').checked,hora:parseInt(document.getElementById('rg_hora').value,10),fds:document.getElementById('rg_fds').checked,etapas:[]};
+  for(var i=0;i<r.etapas.length;i++){
+    var e=r.etapas[i],d=document.getElementById('rg_d'+i),tx=(document.getElementById('rg_t'+i).value||'').trim();
+    if(!tx){toast('O texto da etapa "'+asEtapaRot(e.id)+'" está vazio.','erro');return}
+    var n=d?Math.max(1,parseInt(d.value,10)||Math.abs(e.dias)):0;
+    nova.etapas.push({id:e.id,dias:e.dias<0?-n:(e.dias===0?0:n),on:document.getElementById('rg_on'+i).checked,texto:tx});
+  }
+  if(nova.ativa&&!(ASA.avisos&&ASA.avisos.conectado===true)&&!ASA.usarPrincipal&&!confirm('O WhatsApp de avisos não está conectado.\\n\\nA régua fica ligada, mas nenhum lembrete sai até você conectar o número. Salvar assim mesmo?'))return;
+  if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  api('/api/crm/asaas/config',{method:'PATCH',body:JSON.stringify({regua:nova})})
+    .then(function(d){ASA.regua=d.regua;toast(d.regua.ativa?'Régua salva e ligada':'Régua salva (desligada)');desenhaAsaas();carregarPreviaRegua()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar régua'}toast(e.message,'erro')});
+}
+function carregarPreviaRegua(){api('/api/crm/asaas/regua/previa').then(function(d){ASA_X.previa=d;pintaPreviaRegua()}).catch(function(){})}
+function pintaPreviaRegua(){
+  var el=document.getElementById('rg_previa'),p=ASA_X.previa;if(!el||!p)return;
+  var h='<div class="asprev"><b>'+(p.total?(p.ativa?'Hoje saem ':'Se a régua estivesse ligada, hoje sairiam ')+p.total+(p.total===1?' lembrete':' lembretes'):'Nenhum lembrete para hoje')+'</b>';
+  if(p.ativa&&p.motivoParado)h+='<div class="asalerta" style="margin:8px 0 0">'+ic('clock',15)+'<span>Parado: '+esc(p.motivoParado)+'.</span></div>';
+  else if(p.total&&p.canal)h+='<span class="mini"> · pelo '+(p.canal==='avisos'?'número de avisos':'número principal')+'</span>';
+  (p.hoje||[]).slice(0,8).forEach(function(x,i){
+    h+='<div class="asprl"><span><b>'+esc(x.cliente)+'</b> · '+brl(x.valor)+' · vence '+dataBR(x.vencimento)+' · '+asEtapaRot(x.etapa)+(x.temLink?'':' · sem link do Asaas')+'</span>'+
+      '<button class="btn ghost sm" onclick="var t=document.getElementById(\\'aspt'+i+'\\');t.classList.toggle(\\'hidden\\')">Ver texto</button></div><pre class="aspt hidden" id="aspt'+i+'">'+esc(x.texto)+'</pre>';
+  });
+  if(p.total>8)h+='<div class="mini">e mais '+(p.total-8)+'.</div>';
+  el.innerHTML=h+'</div>';
+}
+function pintaSemVinculo(){
+  var el=document.getElementById('as_sem');if(!el)return;var L=ASA_X.sem||[];
+  if(!L.length){el.innerHTML='';return}
+  var ops='<option value="">Escolha o cliente…</option>'+LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).map(function(l){return l.nome?'<option value="'+l.id+'">'+esc(l.nome)+'</option>':''}).join('');
+  var h='<div class="card" style="margin-top:14px;padding:0;overflow:auto"><div style="padding:14px 16px 4px"><h3 class="cth">'+ic('wallet',16)+'Cobranças do Asaas sem cliente no CRM</h3>'+
+    '<p class="mini" style="margin:0 0 6px">Foram criadas direto no Asaas e não encontrei o cliente pelo CPF nem pelo telefone. Ligue uma vez e as próximas do mesmo pagador entram sozinhas.</p></div>'+
+    '<table><thead><tr><th>Pagador no Asaas</th><th>Valor</th><th>Vencimento</th><th>Cliente no CRM</th><th></th></tr></thead><tbody>';
+  L.forEach(function(p,i){
+    h+='<tr><td>'+esc(p.asaas_cliente_nome||'Sem nome')+(p.descricao?' <span class="mini">· '+esc(p.descricao)+'</span>':'')+'</td><td style="font-weight:600">'+brl(p.valor)+'</td><td>'+dataBR(String(p.vencimento).slice(0,10))+'</td>'+
+      '<td><select id="as_v'+i+'" style="min-width:160px"'+(ASA.podeEditar?'':' disabled')+'>'+ops+'</select></td>'+
+      '<td style="text-align:right">'+(ASA.podeEditar?'<button class="btn ghost sm" onclick="vincularAsaas('+i+')">Vincular</button>':'')+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div>';
+}
+function vincularAsaas(i){
+  var p=(ASA_X.sem||[])[i],s=document.getElementById('as_v'+i);if(!p||!s)return;
+  if(!s.value){toast('Escolha o cliente primeiro.','erro');return}
+  api('/api/crm/asaas/vincular',{method:'POST',body:JSON.stringify({parcela:p.id,lead_id:s.value})})
+    .then(function(d){toast(d.ligadas>1?d.ligadas+' cobranças ligadas ao cliente':'Cobrança ligada ao cliente');carregarFinanceiro()})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function pintaAvisosAsaas(){
+  var el=document.getElementById('as_avisos');if(!el)return;var L=ASA_X.avisos||[];
+  if(!L.length){el.innerHTML='';return}
+  var h='<div class="card" style="margin-top:14px"><h3 class="cth">'+ic('chat',16)+'Últimos lembretes enviados</h3>';
+  L.slice(0,12).forEach(function(a){
+    h+='<div class="asprl"><span><i class="fdot" style="background:'+(a.status==='enviado'?'var(--fin-in)':'var(--fin-out)')+'"></i>'+asDataHora(a.created_at)+' · '+asEtapaRot(a.etapa)+' · '+(a.status==='enviado'?'enviado':'não enviado'+(a.erro?' ('+esc(String(a.erro).slice(0,60))+')':''))+
+      '</span><span class="mini" style="max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(String(a.texto||'').replace(/\\s+/g,' ').slice(0,90))+'</span></div>';
+  });
+  el.innerHTML=h+'</div>';
+}
+// ----- cobrança da parcela (Honorários) -----
+function gerarCobrancaAsaas(ids,cpf,forma){
+  ids=[].concat(ids);
+  var b={parcelas:ids};if(cpf)b.cpf=cpf;if(forma)b.forma=forma;
+  toast(ids.length>1?'Gerando '+ids.length+' cobranças no Asaas…':'Gerando a cobrança no Asaas…');
+  return api('/api/crm/asaas/cobrancas',{method:'POST',body:JSON.stringify(b)}).then(function(d){
+    fecharModal();
+    var f=(d.falhas||[]).length;
+    if(f)toast(((d.feitas||[]).length)+' cobrança(s) gerada(s); '+f+' não: '+d.falhas[0].erro,'erro');
+    else toast(ids.length>1?'Cobranças geradas no Asaas':'Cobrança gerada. Use o botão Link para copiar e mandar ao cliente.');
+    if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro();
+  }).catch(function(e){
+    if(e.dados&&e.dados.precisaCpf){modalCpfAsaas(ids,e.message,cpf);return}
+    var er=document.getElementById('cpf_err');if(er)er.textContent=e.message;else toast(e.message,'erro');
+    var bt=document.getElementById('cpf_bt');if(bt){bt.disabled=false;bt.textContent='Gerar cobrança'}
+  });
+}
+function modalCpfAsaas(ids,msg,tentado){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>CPF ou CNPJ do cliente</h3>'+
+    '<p class="mini" style="margin-top:-4px">O Asaas exige o documento de quem vai pagar. Ele fica guardado no cadastro do cliente e não é pedido de novo.</p>'+
+    '<label>CPF ou CNPJ</label><input id="cpf_in" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="'+esc(tentado||'')+'" onkeydown="if(event.key===\\'Enter\\')confirmarCpfAsaas()"/>'+
+    '<label>Como o cliente paga</label><select id="cpf_forma"><option value="">O cliente escolhe (boleto, Pix ou cartão)</option><option value="PIX">Só Pix</option><option value="BOLETO">Só boleto</option><option value="CREDIT_CARD">Só cartão de crédito</option></select>'+
+    '<div class="erroMsg" id="cpf_err">'+(tentado?esc(msg||''):'')+'</div>'+
+    '<button class="btn" id="cpf_bt" style="width:100%;margin-top:10px" onclick="confirmarCpfAsaas()">Gerar cobrança</button>');
+  ASA_X.cpfIds=ids;
+  var i=document.getElementById('cpf_in');if(i)i.focus();
+}
+function confirmarCpfAsaas(){
+  var v=((document.getElementById('cpf_in')||{}).value||'').replace(/\\D/g,''),er=document.getElementById('cpf_err'),bt=document.getElementById('cpf_bt');
+  if(v.length!==11&&v.length!==14){if(er)er.textContent='Digite os 11 números do CPF ou os 14 do CNPJ.';return}
+  if(bt){bt.disabled=true;bt.textContent='Gerando…'}
+  gerarCobrancaAsaas(ASA_X.cpfIds||[],v,(document.getElementById('cpf_forma')||{}).value||'');
+}
+function copiarLinkAsaas(id){
+  var p=PARC.find(function(x){return x.id===id});if(!p||!p.asaas_url)return;
+  var ok=function(){toast('Link da cobrança copiado')};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(p.asaas_url).then(ok,function(){window.prompt('Copie o link:',p.asaas_url)});
+  else window.prompt('Copie o link:',p.asaas_url);
+}
+function asChipParc(p){
+  if(p.asaas_status==='REFUNDED')return ' <span class="aschip av" title="O pagamento foi estornado no Asaas">estornada no Asaas</span>';
+  if(p.asaas_status==='DELETED')return ' <span class="aschip av" title="A cobrança foi excluída no painel do Asaas. A parcela continua aqui.">cobrança excluída no Asaas</span>';
+  if(p.asaas_id)return ' <span class="aschip" title="'+(p.origem==='asaas'?'Cobrança criada no Asaas':'Tem cobrança gerada no Asaas')+'">Asaas</span>';
+  return '';
+}
+// ----- conversa: por qual número a resposta sai -----
+var CANAL_RESP=null;
+function ajustarCanalChat(){
+  var el=document.getElementById('wcanal');if(!el)return;
+  var tem=(MSGS_CHAT||[]).some(function(m){return m.canal==='avisos'});
+  if(!tem){CANAL_RESP=null;el.classList.add('hidden');el.innerHTML='';return}
+  var ult=null;(MSGS_CHAT||[]).forEach(function(m){if(m.role==='user')ult=m});
+  CANAL_RESP=ult&&ult.canal==='avisos'?'avisos':null;
+  pintaCanalChat();
+}
+function pintaCanalChat(){
+  var el=document.getElementById('wcanal');if(!el)return;
+  el.classList.remove('hidden');
+  el.innerHTML='<span>Texto sai pelo:</span><button class="'+(CANAL_RESP?'':'on')+'" onclick="CANAL_RESP=null;pintaCanalChat()">Número principal</button>'+
+    '<button class="'+(CANAL_RESP?'on':'')+'" onclick="CANAL_RESP=\\'avisos\\';pintaCanalChat()" title="Arquivos e áudios continuam saindo pelo número principal">Número de cobrança</button>';
 }
 
 // =============== AGENDA ===============

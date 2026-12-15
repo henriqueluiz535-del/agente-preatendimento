@@ -90,7 +90,7 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
   // quem recebeu a demanda mexe no andamento dela mesmo só "vendo" Demandas (a rota confere se é envolvido)
   if (r === '/demandas/:id' && metodo === 'PATCH') return 'demandas_envolvido';
   if (r.startsWith('/demandas') || r.startsWith('/workflows') || r.startsWith('/grupos')) return 'demandas';
-  if (r.startsWith('/parcelas') || r.startsWith('/fechamentos') || r.startsWith('/fin/')) {
+  if (r.startsWith('/parcelas') || r.startsWith('/fechamentos') || r.startsWith('/fin/') || r.startsWith('/asaas')) {
     // registrar o fechamento no funil é gesto comercial
     if (r === '/fechamentos' && escrita) return 'comercial';
     return 'financeiro';

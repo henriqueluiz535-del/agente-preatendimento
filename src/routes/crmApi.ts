@@ -7,7 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoArea } from '../crm/permissoes.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoArea, ehSuporteHenriquecer } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
@@ -16,6 +16,8 @@ import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, convit
 import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda, enviarPushAgencia } from '../core/central.js';
+import { aoMarcarPaga, aoReabrir, aoExcluir, aoEditar, lerCfg as lerCfgAsaas } from '../asaas/servico.js';
+import { estadoAvisos } from '../asaas/regua.js';
 
 /** Financeiro: 403 educado pra quem o escritório não liberou (true = bloqueou). */
 function semFinanceiro(u: CrmUsuario, reply: FastifyReply, editar = false): boolean {
@@ -23,6 +25,29 @@ function semFinanceiro(u: CrmUsuario, reply: FastifyReply, editar = false): bool
   if (ok) return false;
   reply.code(403).send({ error: editar ? 'seu acesso ao Financeiro é só de consulta' : 'seu acesso não inclui o Financeiro', semAcesso: true });
   return true;
+}
+
+/**
+ * Por qual número a resposta do CRM sai: o principal, ou o de avisos e
+ * cobrança quando o cliente escreveu por lá (a tela manda canal: 'avisos').
+ */
+async function instanciaDeResposta(
+  tenantId: string,
+  canalPedido: unknown,
+): Promise<{ instancia: string; canal: 'avisos' | null } | { erro: string }> {
+  if (canalPedido === 'avisos') {
+    let inst: string | null = null;
+    try {
+      inst = (await lerCfgAsaas(tenantId)).cfg?.instancia_avisos ?? null;
+    } catch {
+      inst = null;
+    }
+    if (!inst || (await estadoAvisos(inst)) !== true) return { erro: 'o WhatsApp de avisos e cobrança está desconectado' };
+    return { instancia: inst, canal: 'avisos' };
+  }
+  const { data: tenant } = await db.from('tenants').select('evolution_instance, modo_atendimento').eq('id', tenantId).maybeSingle();
+  if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') return { erro: 'este escritório não tem WhatsApp conectado' };
+  return { instancia: tenant.evolution_instance, canal: null };
 }
 
 // Etapas válidas do funil
@@ -411,19 +436,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!lead?.conversation_id || !contato) {
       return reply.code(400).send({ error: 'este lead não tem conversa no WhatsApp' });
     }
-    const { data: tenant } = await db
-      .from('tenants')
-      .select('evolution_instance, modo_atendimento')
-      .eq('id', u.tenant_id)
-      .maybeSingle();
-    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
-      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
-    }
+    const saida = await instanciaDeResposta(u.tenant_id, b.canal);
+    if ('erro' in saida) return reply.code(400).send({ error: saida.erro });
     // Responder mensagem específica (citação estilo WhatsApp)
     const citacao = await buscarCitacao(String(b.reply_to ?? ''), lead.conversation_id);
     let waId: string | null = null;
     try {
-      waId = await sendText(tenant.evolution_instance, contato, texto, {
+      waId = await sendText(saida.instancia, contato, texto, {
         manual: true,
         quotedId: citacao?.waId ?? null,
         quotedText: citacao?.texto ?? null,
@@ -436,6 +455,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       waId,
       quoteTexto: citacao?.texto ?? null,
       quoteRole: citacao?.role ?? null,
+      canal: saida.canal,
     });
     return reply.send({ ok: true, quote_texto: citacao?.texto ?? null, quote_role: citacao?.role ?? null });
   });
@@ -1471,18 +1491,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
     const conv = await conversaEspelhoDoTenant(u, cid);
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
-    const { data: tenant } = await db
-      .from('tenants')
-      .select('evolution_instance, modo_atendimento')
-      .eq('id', u.tenant_id)
-      .maybeSingle();
-    if (!tenant?.evolution_instance || tenant.modo_atendimento === 'somente_crm') {
-      return reply.code(400).send({ error: 'este escritório não tem WhatsApp conectado' });
-    }
+    const saidaO = await instanciaDeResposta(u.tenant_id, bo.canal);
+    if ('erro' in saidaO) return reply.code(400).send({ error: saidaO.erro });
     const citacaoO = await buscarCitacao(String(bo.reply_to ?? ''), cid);
     let waIdO: string | null = null;
     try {
-      waIdO = await sendText(tenant.evolution_instance, conv.contato, texto, {
+      waIdO = await sendText(saidaO.instancia, conv.contato, texto, {
         manual: true,
         quotedId: citacaoO?.waId ?? null,
         quotedText: citacaoO?.texto ?? null,
@@ -1494,6 +1508,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       waId: waIdO,
       quoteTexto: citacaoO?.texto ?? null,
       quoteRole: citacaoO?.role ?? null,
+      canal: saidaO.canal,
     });
     await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', cid);
     return reply.send({ ok: true });
@@ -1788,22 +1803,42 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'parcela inválida' });
     const b = (req.body ?? {}) as any;
+    const { data: atual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!atual) return reply.code(404).send({ error: 'parcela não encontrada' });
     const patch: Record<string, unknown> = {};
+    const edicao: { valor?: number; vencimento?: string; descricao?: string } = {};
+    if (b.valor !== undefined) {
+      const v = Math.round((Number(b.valor) || 0) * 100) / 100;
+      if (!(v > 0) || v > 100_000_000) return reply.code(400).send({ error: 'informe o valor' });
+      patch.valor = edicao.valor = v;
+    }
+    if (b.vencimento !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)) patch.vencimento = edicao.vencimento = b.vencimento;
+    if (b.descricao !== undefined) patch.descricao = edicao.descricao = String(b.descricao).slice(0, 200);
+    // parcela com cobrança no Asaas: a mudança vale lá primeiro (senão o boleto fica diferente do CRM)
+    if (Object.keys(edicao).length) {
+      const g = await aoEditar(u.tenant_id, atual, edicao);
+      if (g.bloqueia) return reply.code(409).send({ error: g.bloqueia });
+    }
+    const marcarPaga = b.status === 'pago' && atual.status !== 'pago';
     if (b.status === 'pago') {
       patch.status = 'pago';
-      patch.pago_em = new Date().toISOString();
+      if (marcarPaga) patch.pago_em = new Date().toISOString();
     } else if (b.status === 'pendente') {
+      if (atual.status === 'pago') {
+        const g = await aoReabrir(u.tenant_id, atual);
+        if (g.bloqueia) return reply.code(409).send({ error: g.bloqueia });
+      }
       patch.status = 'pendente';
       patch.pago_em = null;
     }
-    if (b.valor !== undefined) patch.valor = Number(b.valor) || 0;
-    if (b.vencimento !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)) patch.vencimento = b.vencimento;
-    if (b.descricao !== undefined) patch.descricao = String(b.descricao).slice(0, 200);
     if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
     const { error } = await db.from('crm_parcelas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ ok: true });
+    let aviso: string | undefined;
+    if (marcarPaga) aviso = (await aoMarcarPaga(u.tenant_id, { ...atual, ...edicao })).aviso;
+    return reply.send({ ok: true, aviso });
   });
 
   app.delete('/api/crm/parcelas/:id', async (req, reply) => {
@@ -1811,6 +1846,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'parcela inválida' });
+    const { data: atual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (atual) {
+      // com cobrança no Asaas, apaga lá primeiro — boleto órfão continuaria cobrando o cliente
+      const g = await aoExcluir(u.tenant_id, atual);
+      if (g.bloqueia) return reply.code(409).send({ error: g.bloqueia });
+    }
     const { error } = await db.from('crm_parcelas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
@@ -1949,8 +1991,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
     { id: 'aviso_cliente', padrao: false, pronto: false },
     { id: 'inpi', padrao: false, pronto: false },
-    { id: 'asaas', padrao: false, pronto: false },
+    { id: 'asaas', padrao: false, pronto: true },
   ];
+  /** Piloto do Asaas: quem pode LIGAR o módulo (desligar, qualquer admin pode). */
+  const asaasLiberado = (u: CrmUsuario): boolean => process.env.ASAAS_LIBERADO === 'todos' || ehSuporteHenriquecer(u);
   const lerModulos = (salvo: unknown): Record<string, boolean> => {
     const obj = salvo && typeof salvo === 'object' ? (salvo as Record<string, unknown>) : {};
     const out: Record<string, boolean> = {};
@@ -1964,7 +2008,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { data, error } = await db.from('tenants').select('modulos').eq('id', u.tenant_id).maybeSingle();
     return reply.send({
       modulos: lerModulos(error ? null : (data as any)?.modulos),
-      catalogo: MODULOS.map((m) => ({ id: m.id, pronto: m.pronto })),
+      // Asaas está em piloto: aparece como "em breve" pra quem não pode ligar e ainda não tem
+      catalogo: MODULOS.map((m) => ({ id: m.id, pronto: m.id === 'asaas' ? asaasLiberado(u) || lerModulos(error ? null : (data as any)?.modulos).asaas === true : m.pronto })),
       pendenteMigracao: !!error,
     });
   });
@@ -1977,6 +2022,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const mod = MODULOS.find((m) => m.id === id);
     if (!mod) return reply.code(400).send({ error: 'módulo desconhecido' });
     if (!mod.pronto) return reply.code(400).send({ error: 'esse módulo chega em breve' });
+    if (id === 'asaas' && b.ligado === true && !asaasLiberado(u)) return reply.code(400).send({ error: 'esse módulo chega em breve' });
     const { data, error } = await db.from('tenants').select('modulos').eq('id', u.tenant_id).maybeSingle();
     if (error) return reply.code(400).send({ error: 'peça pra HENRIQUECER rodar a migração dos módulos' });
     const atual = lerModulos((data as any)?.modulos);

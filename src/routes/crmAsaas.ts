@@ -1,0 +1,453 @@
+// ---------------------------------------------------------------------------
+// Asaas no CRM — rotas da tela (Financeiro › Asaas) e o webhook que o Asaas
+// chama quando uma cobrança muda.
+//
+// Quem pode: ver exige Financeiro "vê"; gerar/vincular exige "vê e edita";
+// conectar a conta, o WhatsApp de avisos e mexer na régua é só do
+// administrador do escritório. Tudo fecha quando o módulo está desligado.
+// A chave da API nunca volta pra tela (só os 4 últimos caracteres).
+// ---------------------------------------------------------------------------
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { db } from '../db/client.js';
+import { logger } from '../logger.js';
+import { config } from '../config.js';
+import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
+import { podeVerFinanceiro, podeEditarFinanceiro, ehAdmin, ehSuporteHenriquecer } from '../crm/permissoes.js';
+import { createInstance, connectInstance, logoutInstance } from '../evolution/client.js';
+import { cifrar, decifrar, iguais, novoTokenWebhook } from '../asaas/cofre.js';
+import {
+  AsaasErro,
+  EVENTOS_COBRANCA,
+  atualizarCliente,
+  criarWebhook,
+  excluirWebhook,
+  listarCobrancas,
+  listarWebhooks,
+  validarChave,
+} from '../asaas/client.js';
+import { UUID_RE, aplicarCobranca, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
+import { canalDeEnvio, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
+
+type Nivel = 've' | 'edita' | 'admin';
+
+/** Devolve o usuário se ele pode; senão já respondeu (401/403) e devolve null. */
+async function auth(req: FastifyRequest, reply: FastifyReply, nivel: Nivel): Promise<CrmUsuario | null> {
+  const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  const u = await usuarioPorToken(token);
+  if (!u) {
+    reply.code(401).send({ error: 'não autorizado' });
+    return null;
+  }
+  if (!podeVerFinanceiro(u)) {
+    reply.code(403).send({ error: 'seu acesso não inclui o Financeiro', semAcesso: true });
+    return null;
+  }
+  if (nivel !== 've' && !podeEditarFinanceiro(u)) {
+    reply.code(403).send({ error: 'seu acesso ao Financeiro é só de consulta', semAcesso: true });
+    return null;
+  }
+  if (nivel === 'admin' && !ehAdmin(u)) {
+    reply.code(403).send({ error: 'só o administrador do escritório configura o Asaas' });
+    return null;
+  }
+  return u;
+}
+
+/** Módulo desligado = rota fechada (true = já respondeu). */
+async function fechado(u: CrmUsuario, reply: FastifyReply): Promise<boolean> {
+  if (await moduloLigado(u.tenant_id)) return false;
+  reply.code(403).send({ error: 'o módulo Asaas está desligado neste escritório', moduloDesligado: true });
+  return true;
+}
+
+const urlWebhookAsaas = (tenantId: string): string | null =>
+  config.publicUrl ? `${config.publicUrl}/webhook/asaas/${tenantId}` : null;
+
+// trava simples por escritório pra ações pesadas (sincronizar, conectar)
+const ultimaVez = new Map<string, number>();
+function cedoDemais(chave: string, ms: number): boolean {
+  const agora = Date.now();
+  if ((ultimaVez.get(chave) ?? 0) > agora - ms) return true;
+  ultimaVez.set(chave, agora);
+  if (ultimaVez.size > 5000) for (const [k, t] of ultimaVez) if (t < agora - 3600_000) ultimaVez.delete(k);
+  return false;
+}
+
+async function salvarCfg(tenantId: string, patch: Record<string, unknown>): Promise<string | null> {
+  const { error } = await db
+    .from('crm_asaas_config')
+    .upsert({ tenant_id: tenantId, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id' });
+  return error ? error.message : null;
+}
+
+/** Desliga (ou religa) os avisos pagos do Asaas nos clientes já ligados — em segundo plano, sem pressa. */
+async function propagarNotificacoes(tenantId: string, cfg: AsaasCfg, desligar: boolean): Promise<void> {
+  const conta = contaDe(cfg);
+  if (!conta) return;
+  const { data } = await db.from('leads').select('asaas_cliente_id').eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null).limit(1000);
+  const ids = [...new Set((data ?? []).map((l: any) => String(l.asaas_cliente_id)))];
+  for (const id of ids) {
+    try {
+      await atualizarCliente(conta, id, { notificationDisabled: desligar });
+    } catch (err) {
+      if (err instanceof AsaasErro && err.status === 401) return;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  logger.info({ tenant: tenantId, clientes: ids.length, desligar }, 'Asaas: notificações dos clientes ajustadas');
+}
+
+export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
+  // ---------- Situação (o que a tela precisa pra se desenhar) ----------
+  app.get('/api/crm/asaas', async (req, reply) => {
+    const u = await auth(req, reply, 've');
+    if (!u) return;
+    const ligado = await moduloLigado(u.tenant_id);
+    const podeConfigurar = ehAdmin(u) && podeEditarFinanceiro(u);
+    if (!ligado) return reply.send({ ligado: false, podeConfigurar });
+    const { cfg, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado) return reply.send({ ligado: true, pendenteMigracao: true, podeConfigurar });
+    const conta = contaDe(cfg);
+    const avisosConectado = await estadoAvisos(cfg?.instancia_avisos);
+    return reply.send({
+      ligado: true,
+      podeConfigurar,
+      podeEditar: podeEditarFinanceiro(u),
+      conectado: !!conta,
+      // chave gravada mas ilegível = o segredo do servidor mudou: precisa colar de novo
+      reconectar: !!cfg?.chave_cifrada && !conta,
+      ambiente: conta ? cfg?.ambiente : null,
+      chaveFinal: conta ? cfg?.chave_final : null,
+      contaNome: conta ? cfg?.conta_nome : null,
+      conectadoEm: conta ? cfg?.conectado_em : null,
+      webhookOk: !!(conta && cfg?.webhook_id),
+      ultimoWebhookEm: cfg?.ultimo_webhook_em ?? null,
+      desligarNotif: cfg?.desligar_notif === true,
+      usarPrincipal: cfg?.usar_principal === true,
+      avisos: { temNumero: !!cfg?.instancia_avisos, conectado: avisosConectado },
+      regua: normalizarRegua(cfg?.regua),
+      ultimoErro: cfg?.ultimo_erro ?? null,
+    });
+  });
+
+  // ---------- Conectar a conta (cola a chave da API) ----------
+  app.post('/api/crm/asaas/conectar', async (req, reply) => {
+    const u = await auth(req, reply, 'admin');
+    if (!u || (await fechado(u, reply))) return;
+    const chave = String(((req.body ?? {}) as any).chave ?? '').trim();
+    if (chave.length < 20 || chave.length > 400 || /\s/.test(chave)) {
+      return reply.code(400).send({ error: 'cole a chave da API do Asaas inteira (ela começa com $aact_)' });
+    }
+    if (cedoDemais('con:' + u.tenant_id, 5_000)) return reply.code(429).send({ error: 'aguarde alguns segundos e tente de novo' });
+    const { cfg: antes, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar o Asaas (migração)' });
+    let info;
+    try {
+      info = await validarChave(chave);
+    } catch (err) {
+      const d = err instanceof AsaasErro ? err.descricao : 'não consegui falar com o Asaas';
+      return reply.code(400).send({ error: d });
+    }
+    const conta = { chave, ambiente: info.ambiente };
+
+    // webhook: o Asaas avisa aqui quando alguém paga, vence, é excluído…
+    const url = urlWebhookAsaas(u.tenant_id);
+    let webhookId: string | null = null;
+    let tokenCifrado: string | null = null;
+    let avisoWebhook: string | null = null;
+    if (!url) avisoWebhook = 'o servidor está sem endereço público configurado — as baixas automáticas não vão chegar';
+    else {
+      try {
+        for (const w of await listarWebhooks(conta)) {
+          if (w?.url === url && w?.id) await excluirWebhook(conta, String(w.id)).catch(() => undefined); // troca o antigo deste CRM
+        }
+        const token = novoTokenWebhook();
+        const { data: adm } = await db.from('crm_usuarios').select('email').eq('tenant_id', u.tenant_id).order('created_at').limit(20);
+        const email = ehSuporteHenriquecer(u)
+          ? ((adm ?? []).map((a: any) => String(a.email)).find((e) => !ehSuporteHenriquecer({ email: e })) ?? u.email)
+          : u.email;
+        const corpo = { name: 'CRM HENRIQUECER', url, email, enabled: true, interrupted: false, apiVersion: 3, authToken: token, sendType: 'SEQUENTIALLY' };
+        let w;
+        try {
+          w = await criarWebhook(conta, { ...corpo, events: EVENTOS_COBRANCA });
+        } catch (err) {
+          if (!(err instanceof AsaasErro) || err.status !== 400) throw err;
+          w = await criarWebhook(conta, { ...corpo, events: EVENTOS_COBRANCA.slice(0, 8) }); // só os eventos básicos
+        }
+        webhookId = w?.id ? String(w.id) : null;
+        tokenCifrado = cifrar(token);
+      } catch (err) {
+        avisoWebhook = 'conectei, mas não consegui criar o aviso automático no Asaas: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação');
+      }
+    }
+    const erro = await salvarCfg(u.tenant_id, {
+      chave_cifrada: cifrar(chave),
+      chave_final: chave.slice(-4),
+      ambiente: info.ambiente,
+      conta_nome: info.contaNome,
+      webhook_id: webhookId,
+      webhook_token: tokenCifrado,
+      conectado_em: new Date().toISOString(),
+      conectado_por: u.email,
+      ultimo_erro: avisoWebhook,
+    });
+    if (erro) {
+      logger.error({ tenant: u.tenant_id }, 'Asaas: falha ao gravar a conexão');
+      return reply.code(500).send({ error: 'não consegui salvar a conexão' });
+    }
+    // a conta antiga (se era outra) fica com um webhook órfão — limpa
+    const contaAntes = contaDe(antes);
+    if (contaAntes && antes?.webhook_id && contaAntes.chave !== chave) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
+    logger.info({ tenant: u.tenant_id, ambiente: info.ambiente, por: u.email }, 'Asaas: conta conectada');
+    return reply.send({ ok: true, ambiente: info.ambiente, contaNome: info.contaNome, aviso: avisoWebhook });
+  });
+
+  app.post('/api/crm/asaas/desconectar', async (req, reply) => {
+    const u = await auth(req, reply, 'admin');
+    if (!u) return; // desconectar funciona mesmo com o módulo desligado
+    const { cfg, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado || !cfg) return reply.send({ ok: true });
+    const conta = contaDe(cfg);
+    if (conta && cfg.webhook_id) await excluirWebhook(conta, cfg.webhook_id).catch(() => undefined);
+    const erro = await salvarCfg(u.tenant_id, {
+      chave_cifrada: null,
+      chave_final: null,
+      ambiente: null,
+      conta_nome: null,
+      webhook_id: null,
+      webhook_token: null,
+      conectado_em: null,
+      ultimo_erro: null,
+    });
+    if (erro) return reply.code(500).send({ error: 'não consegui desconectar' });
+    logger.info({ tenant: u.tenant_id, por: u.email }, 'Asaas: conta desconectada');
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Preferências e régua ----------
+  app.patch('/api/crm/asaas/config', async (req, reply) => {
+    const u = await auth(req, reply, 'admin');
+    if (!u || (await fechado(u, reply))) return;
+    const b = (req.body ?? {}) as any;
+    const { cfg, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar o Asaas (migração)' });
+    const patch: Record<string, unknown> = {};
+    if (typeof b.desligar_notif === 'boolean') patch.desligar_notif = b.desligar_notif;
+    if (typeof b.usar_principal === 'boolean') patch.usar_principal = b.usar_principal;
+    if (b.regua !== undefined) patch.regua = normalizarRegua(b.regua);
+    if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
+    const erro = await salvarCfg(u.tenant_id, patch);
+    if (erro) return reply.code(500).send({ error: 'não consegui salvar' });
+    if (cfg && typeof patch.desligar_notif === 'boolean' && patch.desligar_notif !== (cfg.desligar_notif === true)) {
+      void propagarNotificacoes(u.tenant_id, cfg, patch.desligar_notif as boolean).catch(() => undefined);
+    }
+    logger.info({ tenant: u.tenant_id, por: u.email, campos: Object.keys(patch) }, 'Asaas: preferências alteradas');
+    return reply.send({ ok: true, regua: normalizarRegua(patch.regua ?? cfg?.regua) });
+  });
+
+  /** O que a régua mandaria hoje (sem enviar nada). */
+  app.get('/api/crm/asaas/regua/previa', async (req, reply) => {
+    const u = await auth(req, reply, 've');
+    if (!u || (await fechado(u, reply))) return;
+    const { cfg, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado) return reply.send({ hoje: [], pendenteMigracao: true });
+    const regua = normalizarRegua(cfg?.regua);
+    const pend = await pendenciasDeHoje(u.tenant_id, regua);
+    const canal = cfg ? await canalDeEnvio(u.tenant_id, cfg) : { erro: 'conecte o WhatsApp de avisos e cobrança' };
+    return reply.send({
+      ativa: regua.ativa,
+      canal: 'erro' in canal ? null : canal.canal,
+      motivoParado: 'erro' in canal ? canal.erro : null,
+      hoje: pend.slice(0, 100).map((p) => ({ parcela: p.parcelaId, etapa: p.etapa, cliente: p.cliente, valor: p.valor, vencimento: p.vencimento, texto: p.texto, temLink: p.temLink })),
+      total: pend.length,
+    });
+  });
+
+  /** Lembretes já enviados (de uma parcela, ou os últimos do escritório). */
+  app.get('/api/crm/asaas/avisos', async (req, reply) => {
+    const u = await auth(req, reply, 've');
+    if (!u || (await fechado(u, reply))) return;
+    const parcela = String((req.query as any)?.parcela ?? '');
+    let q = db.from('crm_cobranca_avisos').select('id, parcela_id, etapa, status, canal, texto, erro, created_at').eq('tenant_id', u.tenant_id);
+    if (parcela) {
+      if (!UUID_RE.test(parcela)) return reply.code(400).send({ error: 'parcela inválida' });
+      q = q.eq('parcela_id', parcela);
+    }
+    const { data, error } = await q.order('created_at', { ascending: false }).limit(parcela ? 20 : 60);
+    if (error) return reply.send({ avisos: [], pendenteMigracao: true });
+    return reply.send({ avisos: data ?? [] });
+  });
+
+  // ---------- Cobranças ----------
+  /** Gera no Asaas a cobrança de uma ou várias parcelas (até 48 de uma vez). */
+  app.post('/api/crm/asaas/cobrancas', async (req, reply) => {
+    const u = await auth(req, reply, 'edita');
+    if (!u || (await fechado(u, reply))) return;
+    const b = (req.body ?? {}) as any;
+    const ids: string[] = (Array.isArray(b.parcelas) ? b.parcelas : [b.parcela]).filter((x: unknown) => typeof x === 'string').slice(0, 48);
+    if (!ids.length || ids.some((id) => !UUID_RE.test(id))) return reply.code(400).send({ error: 'parcela inválida' });
+    const feitas: any[] = [];
+    const falhas: { parcela: string; erro: string }[] = [];
+    for (const id of [...new Set(ids)]) {
+      const r = await gerarCobranca(u.tenant_id, id, { cpf: b.cpf, forma: b.forma });
+      if (r.ok) {
+        feitas.push({ id: r.parcela.id, asaas_url: r.parcela.asaas_url, asaas_status: r.parcela.asaas_status });
+        continue;
+      }
+      // falta de CPF (ou conta fora do ar) vale pra todas: para na primeira e a tela pergunta
+      if (r.precisaCpf) return reply.code(400).send({ error: r.erro, precisaCpf: true, feitas });
+      if (ids.length === 1) return reply.code(r.status).send({ error: r.erro });
+      falhas.push({ parcela: id, erro: r.erro });
+      if (r.status === 400 && /conecte a conta/.test(r.erro)) break;
+    }
+    return reply.send({ ok: falhas.length === 0, feitas, falhas });
+  });
+
+  /** Puxa do Asaas as cobranças dos últimos 90 dias em diante (conserta o que o webhook tenha perdido). */
+  app.post('/api/crm/asaas/sincronizar', async (req, reply) => {
+    const u = await auth(req, reply, 'edita');
+    if (!u || (await fechado(u, reply))) return;
+    const { cfg } = await lerCfg(u.tenant_id);
+    const conta = contaDe(cfg);
+    if (!cfg || !conta) return reply.code(400).send({ error: 'conecte a conta do Asaas primeiro' });
+    if (cedoDemais('sinc:' + u.tenant_id, 60_000)) return reply.code(429).send({ error: 'a sincronização acabou de rodar — espere um minuto' });
+    const desde = new Date(Date.parse(hojeBRT()) - 90 * 86400_000).toISOString().slice(0, 10);
+    const cont = { criada: 0, atualizada: 0, removida: 0, ignorada: 0 };
+    try {
+      for (let offset = 0; offset < 1000; offset += 100) {
+        const pagina = await listarCobrancas(conta, offset, desde);
+        for (const p of pagina?.data ?? []) cont[await aplicarCobranca(u.tenant_id, cfg, 'SYNC', p)]++;
+        if (!pagina?.hasMore) break;
+      }
+    } catch (err) {
+      const d = err instanceof AsaasErro ? err.descricao : 'falha ao sincronizar';
+      return reply.code(502).send({ error: d, parcial: cont });
+    }
+    return reply.send({ ok: true, novas: cont.criada, atualizadas: cont.atualizada });
+  });
+
+  /** Cobranças que vieram do Asaas e ainda não têm cliente do CRM ligado. */
+  app.get('/api/crm/asaas/sem-vinculo', async (req, reply) => {
+    const u = await auth(req, reply, 've');
+    if (!u || (await fechado(u, reply))) return;
+    const { data, error } = await db
+      .from('crm_parcelas')
+      .select('id, descricao, valor, vencimento, status, asaas_cliente_id, asaas_cliente_nome')
+      .eq('tenant_id', u.tenant_id)
+      .eq('origem', 'asaas')
+      .is('lead_id', null)
+      .order('vencimento', { ascending: false })
+      .limit(200);
+    if (error) return reply.send({ parcelas: [], pendenteMigracao: true });
+    return reply.send({ parcelas: data ?? [] });
+  });
+
+  /** Liga uma cobrança do Asaas a um cliente do CRM (e as outras do mesmo pagador vão junto). */
+  app.post('/api/crm/asaas/vincular', async (req, reply) => {
+    const u = await auth(req, reply, 'edita');
+    if (!u || (await fechado(u, reply))) return;
+    const b = (req.body ?? {}) as any;
+    const parcela = String(b.parcela ?? '');
+    const leadId = String(b.lead_id ?? '');
+    if (!UUID_RE.test(parcela) || !UUID_RE.test(leadId)) return reply.code(400).send({ error: 'dados inválidos' });
+    const [{ data: parc }, { data: lead }] = await Promise.all([
+      db.from('crm_parcelas').select('id, asaas_cliente_id, lead_id, origem').eq('id', parcela).eq('tenant_id', u.tenant_id).maybeSingle(),
+      db.from('leads').select('id, asaas_cliente_id').eq('id', leadId).eq('tenant_id', u.tenant_id).maybeSingle(),
+    ]);
+    if (!parc || parc.origem !== 'asaas') return reply.code(404).send({ error: 'cobrança não encontrada' });
+    if (!lead) return reply.code(404).send({ error: 'cliente não encontrado' });
+    if (parc.asaas_cliente_id && lead.asaas_cliente_id && lead.asaas_cliente_id !== parc.asaas_cliente_id) {
+      return reply.code(409).send({ error: 'esse cliente já está ligado a outro pagador do Asaas' });
+    }
+    let ligadas = 1;
+    if (parc.asaas_cliente_id) {
+      const { data: outras } = await db
+        .from('crm_parcelas')
+        .update({ lead_id: leadId })
+        .eq('tenant_id', u.tenant_id)
+        .eq('origem', 'asaas')
+        .eq('asaas_cliente_id', parc.asaas_cliente_id)
+        .is('lead_id', null)
+        .select('id');
+      ligadas = outras?.length ?? 0;
+      await db.from('leads').update({ asaas_cliente_id: parc.asaas_cliente_id }).eq('id', leadId).eq('tenant_id', u.tenant_id);
+    } else {
+      await db.from('crm_parcelas').update({ lead_id: leadId }).eq('id', parcela).eq('tenant_id', u.tenant_id);
+    }
+    return reply.send({ ok: true, ligadas });
+  });
+
+  // ---------- WhatsApp de avisos e cobrança (2º número) ----------
+  app.post('/api/crm/asaas/whatsapp/conectar', async (req, reply) => {
+    const u = await auth(req, reply, 'admin');
+    if (!u || (await fechado(u, reply))) return;
+    const { cfg, migrado } = await lerCfg(u.tenant_id);
+    if (!migrado) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar o Asaas (migração)' });
+    if (cedoDemais('qr:' + u.tenant_id, 4_000)) return reply.code(429).send({ error: 'aguarde alguns segundos' });
+    const nome = cfg?.instancia_avisos || nomeInstanciaAvisos(u.tenant_id);
+    if ((await estadoAvisos(nome)) === true) return reply.send({ conectado: true });
+    let r: any = null;
+    try {
+      r = await connectInstance(nome); // já existe: só pede outro QR
+    } catch {
+      try {
+        r = await createInstance(nome); // primeira vez: cria apontando o webhook pra cá
+        if (!(r?.qrcode?.base64 ?? r?.base64)) r = await connectInstance(nome).catch(() => r);
+      } catch (err) {
+        logger.error({ err: (err as Error).message, tenant: u.tenant_id }, 'Avisos: falha ao criar a instância');
+        return reply.code(502).send({ error: 'não consegui preparar o WhatsApp agora — tente de novo em instantes' });
+      }
+    }
+    if (!cfg?.instancia_avisos) {
+      const erro = await salvarCfg(u.tenant_id, { instancia_avisos: nome });
+      if (erro) return reply.code(500).send({ error: 'não consegui salvar o número de avisos' });
+    }
+    const qr = String(r?.qrcode?.base64 ?? r?.base64 ?? '');
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr)) return reply.code(502).send({ error: 'o QR Code não veio — clique de novo' });
+    logger.info({ tenant: u.tenant_id, por: u.email }, 'Avisos: QR Code gerado');
+    return reply.send({ conectado: false, qr });
+  });
+
+  app.post('/api/crm/asaas/whatsapp/desconectar', async (req, reply) => {
+    const u = await auth(req, reply, 'admin');
+    if (!u) return;
+    const { cfg } = await lerCfg(u.tenant_id);
+    if (cfg?.instancia_avisos) await logoutInstance(cfg.instancia_avisos).catch(() => undefined);
+    logger.info({ tenant: u.tenant_id, por: u.email }, 'Avisos: WhatsApp desconectado');
+    return reply.send({ ok: true });
+  });
+
+  // ---------- Webhook do Asaas ----------
+  // O Asaas chama com o cabeçalho asaas-access-token (o token que criamos na
+  // conexão, único por escritório). Sem token certo, nada é lido nem gravado.
+  app.post('/webhook/asaas/:tenant', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    const { tenant } = req.params as { tenant: string };
+    const recebido = req.headers['asaas-access-token'];
+    if (!UUID_RE.test(tenant) || typeof recebido !== 'string' || recebido.length < 20 || recebido.length > 300) {
+      return reply.code(401).send({ error: 'não autorizado' });
+    }
+    let cfg: AsaasCfg | null = null;
+    try {
+      cfg = (await lerCfg(tenant)).cfg;
+    } catch {
+      return reply.code(503).send({ error: 'tente de novo' }); // banco fora: o Asaas reenvia
+    }
+    const esperado = cfg?.webhook_token ? decifrar(cfg.webhook_token) : null;
+    if (!cfg || !esperado || !iguais(recebido, esperado)) return reply.code(401).send({ error: 'não autorizado' });
+    const ev = (req.body ?? {}) as any;
+    const evento = String(ev?.event ?? '').slice(0, 60);
+    if (!evento.startsWith('PAYMENT_') || !ev?.payment?.id) return reply.send({ ok: true }); // outros eventos: recebido, nada a fazer
+    try {
+      if (await moduloLigado(tenant)) {
+        const r = await aplicarCobranca(tenant, cfg, evento, ev.payment);
+        logger.info({ tenant, evento, resultado: r }, 'Asaas: evento aplicado');
+      }
+      await db.from('crm_asaas_config').update({ ultimo_webhook_em: new Date().toISOString() }).eq('tenant_id', tenant);
+      return reply.send({ ok: true });
+    } catch (err) {
+      // erro nosso: devolve 500 pro Asaas reenviar (a fila dele é em ordem e repete)
+      logger.error({ err: (err as Error).message, tenant, evento }, 'Asaas: falha ao aplicar evento');
+      return reply.code(500).send({ error: 'falha ao processar' });
+    }
+  });
+}

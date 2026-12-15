@@ -393,7 +393,7 @@ export async function addMessage(
   role: 'user' | 'assistant' | 'advogado' | 'sistema',
   content: string,
   origem?: 'celular' | 'crm' | 'agendada' | null,
-  extra?: { waId?: string | null; quoteTexto?: string | null; quoteRole?: string | null },
+  extra?: { waId?: string | null; quoteTexto?: string | null; quoteRole?: string | null; canal?: 'avisos' | null },
 ): Promise<void> {
   const base: Record<string, unknown> = { conversation_id: conversationId, role, content };
   const comOrigem = origem ? { ...base, origem } : base;
@@ -401,6 +401,7 @@ export async function addMessage(
   // nos caminhos antigos sem perder a mensagem.
   const extras: Record<string, unknown> = {};
   if (extra?.waId) extras.wa_id = String(extra.waId);
+  if (extra?.canal) extras.canal = extra.canal; // saiu/chegou pelo WhatsApp de avisos e cobrança
   if (extra?.quoteTexto) {
     extras.quote_texto = String(extra.quoteTexto).slice(0, 500);
     extras.quote_role = extra.quoteRole ?? 'advogado';

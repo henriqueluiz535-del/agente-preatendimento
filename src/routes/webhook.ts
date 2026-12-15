@@ -21,6 +21,7 @@ import { db } from '../db/client.js';
 import { transcricaoAtiva, transcreverAudio } from '../agent/transcribe.js';
 import { uploadAnexo, extensaoDoMime } from '../db/storage.js';
 import { handleLeadMessage, ativarEResponderPendente } from '../core/conversation.js';
+import { tratarWebhookAvisos } from '../asaas/regua.js';
 
 const avisadosSemToken = new Set<string>();
 
@@ -49,6 +50,19 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
     } else if (!avisadosSemToken.has(instance)) {
       avisadosSemToken.add(instance);
       logger.warn({ instance }, 'Webhook sem token — reconfigure com POST /admin/evolution/:instance/webhook-ticks');
+    }
+
+    // WhatsApp de avisos e cobrança (2º número do escritório): só grava a
+    // mensagem na conversa do cliente. NUNCA passa pela Júria — e, como é
+    // instância nova, o token é sempre obrigatório.
+    if (/^avisos-[0-9a-f]{32}$/.test(instance)) {
+      if (k === undefined) return;
+      try {
+        await tratarWebhookAvisos(instance, payload);
+      } catch (err) {
+        logger.warn({ err: (err as Error).message, instance }, 'Falha no webhook do WhatsApp de avisos');
+      }
+      return;
     }
 
     try {

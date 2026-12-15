@@ -657,7 +657,7 @@ tbody tr{transition:background .12s ease}
 .wam.lead{background:#202c33;align-self:flex-start;border-top-left-radius:2px}
 .wam.ia{background:#005c4b;align-self:flex-end;border-top-right-radius:2px}
 .wmeta{float:right;margin:8px -3px -2px 10px;font-size:10px;color:rgba(233,237,239,.55);white-space:nowrap}
-.wtick{color:#53bdeb;letter-spacing:-2px}
+.wtick{color:#8696a0;letter-spacing:-2px}
 .wam .btn.ghost{color:#8fd3c7;border-color:rgba(255,255,255,.25)}
 body.claro .wachat{background:#efeae2}
 body.claro .wahd{background:#f0f2f5}
@@ -669,7 +669,8 @@ body.claro .wam{color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.1)}
 body.claro .wam.lead{background:#ffffff}
 body.claro .wam.ia{background:#d9fdd3}
 body.claro .wmeta{color:rgba(17,27,33,.45)}
-body.claro .wtick{color:#4fb3e3}
+body.claro .wtick{color:#8a989f}
+body.claro .wtick.azul{color:#34a5d8}
 body.claro .wam .btn.ghost{color:#1a7f6b;border-color:rgba(0,0,0,.2)}
 /* lista de conversas estilo WhatsApp Web (v1.5.1) */
 .walist{background:#111b21;border:none;border-right:1px solid rgba(134,150,160,.16);border-radius:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 210px);min-height:460px}
@@ -717,6 +718,10 @@ body.claro .wpinbt.on{filter:none}
 .asspill{display:inline-flex;align-items:center;background:var(--sup2,#1a1710);border:1px solid var(--linha);border-radius:999px;padding:7px 6px 7px 13px;font-size:13px;cursor:pointer;user-select:none}
 .asspill.on{border-color:var(--dourado);color:var(--dourado);background:rgba(232,184,75,.09);font-weight:700}
 .wtick.azul{color:#53bdeb}
+.wam .wtick{color:rgba(233,237,239,.6)}
+.wam .wtick.azul{color:#53bdeb}
+body.claro .wam .wtick{color:#8a989f}
+body.claro .wam .wtick.azul{color:#34a5d8}
 .card h3 svg{color:var(--dourado);margin-right:3px}
 .bic{color:var(--dourado)}
 .dia-i .ic svg{display:block}
@@ -731,6 +736,12 @@ body.claro .wpinbt.on{filter:none}
 .wam.lead .wquote b{color:#53bdeb}
 .wquote span{opacity:.85;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
 .wfoot{flex-wrap:wrap}
+@media(max-width:560px){
+  /* celular: o campo de texto ocupa a linha inteira; os botões ficam embaixo (2 à esquerda, o resto à direita) */
+  .wfoot .wcanal{order:-3}.wfoot .wrebar{order:-2}
+  .wfoot textarea{order:-1;flex:1 1 100%}
+  .wfoot #wassBt{margin-left:auto}
+}
 .wrebar{flex-basis:100%;display:flex;align-items:center;gap:9px;background:#1a262e;border-left:4px solid #06cf9c;border-radius:7px;padding:6px 10px;font-size:12px;color:#cfd8dc;min-width:0}
 .wrebar .qtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wrebar b{color:#06cf9c;margin-right:6px}
@@ -932,8 +943,16 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.6';
+var VERSAO='2.7.7';
 var NOVIDADES=[
+ {v:'2.7.7',data:'16/12/2026',titulo:'Conversas ao vivo',itens:[
+  'A conversa aberta atualiza sozinha: mensagem nova e o ✓✓ azul aparecem sem trocar de conversa',
+  'Quem respondeu sobe pro topo da lista, como no WhatsApp',
+  'O contador de mensagens novas zera quando você abre a conversa',
+  'O ✓✓ só fica azul quando o cliente leu de verdade (antes aparecia azul sempre)',
+  'Anexar arquivo e mensagens rápidas foram pro lado esquerdo do campo de texto; no celular o campo ganhou a linha inteira',
+  'Conversas muito longas voltam a mostrar as mensagens mais recentes'
+ ]},
  {v:'2.7.6',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
   'Cartões com a linha de tendência dos últimos meses (entradas, saídas, resultado e atraso)',
   'Gráfico de barras com escala de valores no eixo, tons de verde e vermelho mais sóbrios e a linha do resultado de cada mês',
@@ -2684,6 +2703,7 @@ function desenhaListaConv(){
     return true;
   });
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nenhuma conversa aqui.</div>';return}
+  lista.sort(function(a,b){return ultimaAtividade(b.conversation_id,b.updated_at)-ultimaAtividade(a.conversation_id,a.updated_at)});
   lista=ordenaFixadas(lista,function(l){return l.conversation_id});
   box.innerHTML=lista.map(function(l){
     var c=l.conversations||{};
@@ -2692,8 +2712,8 @@ function desenhaListaConv(){
     var fix=FIXADAS.indexOf(l.conversation_id)>-1;
     var previa=p?previaTexto(p):esc(l.resumo_caso||l.area_juridica||c.contato||'');
     var hora=p?horaCurta(p.em):horaCurta(l.updated_at);
-    var novas=p?(p.novas||0):0;
-    return '<div class="witem'+(fix?' fx':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
+    var novas=CHAT_ATUAL===l.id&&!document.hidden?0:naoLidas(l.conversation_id,p);
+    return '<div class="witem'+(fix?' fx':'')+(CHAT_ATUAL===l.id?' on':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
       '<div class="wava" id="wav-'+l.id+'">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
       '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
       '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+hora+'</span>'+
@@ -2702,14 +2722,103 @@ function desenhaListaConv(){
     '</div>'}).join('');
   lista.forEach(function(l){pintarFotoLead(l.id,'wav-'+l.id)});
 }
+// ---------- conversa ao vivo: atualiza sozinha, marca o que já foi visto ----------
+var VISTO={};try{VISTO=JSON.parse(localStorage.getItem('crm_visto')||'{}')||{}}catch(e){VISTO={}}
+var CHAT_BUSY=false,CHAT_CARREGANDO=false,CONV_N=0,PREV_SIG='';
+function convAberta(){if(OUTRO_ATUAL)return OUTRO_ATUAL;if(!CHAT_ATUAL)return null;var l=LEADS.find(function(x){return x.id===CHAT_ATUAL});return l?l.conversation_id:null}
+function marcarVisto(){
+  var cid=convAberta();if(!cid||document.hidden)return;
+  var ult=(MSGS_CHAT||[])[(MSGS_CHAT||[]).length-1];
+  var quando=ult&&ult.created_at?ult.created_at:new Date().toISOString();
+  if(VISTO[cid]&&Date.parse(VISTO[cid])>=Date.parse(quando))return;
+  VISTO[cid]=quando;
+  var ks=Object.keys(VISTO);
+  if(ks.length>400){ks.sort(function(a,b){return Date.parse(VISTO[a])-Date.parse(VISTO[b])}).slice(0,ks.length-400).forEach(function(k){delete VISTO[k]})}
+  try{localStorage.setItem('crm_visto',JSON.stringify(VISTO))}catch(e){}
+  desenhaListaConv();
+}
+// quantas mensagens do cliente chegaram DEPOIS da última vez que esta conversa foi aberta aqui
+function naoLidas(cid,p){
+  if(!p)return 0;var v=VISTO[cid];if(!v)return p.novas||0;var t=Date.parse(v);
+  if(p.novasEm)return p.novasEm.filter(function(x){return Date.parse(x)>t}).length;
+  return t>=Date.parse(p.em)?0:(p.novas||0);
+}
+function ultimaAtividade(cid,reserva){var p=PREVIAS[cid];return Date.parse((p&&p.em)||reserva||0)||0}
+function htmlMsgsDe(lista,i0){
+  var h='',ant=i0>0?lista[i0-1]:null;
+  var diaAnt=ant?String(ant.created_at).slice(0,10):'',roleAnt=ant?ant.role:'';
+  for(var i=i0;i<lista.length;i++){var m=lista[i];var dia=String(m.created_at).slice(0,10);
+    if(dia!==diaAnt){h+='<div class="wdia">'+rotuloDia(m.created_at)+'</div>';diaAnt=dia;roleAnt=''}
+    h+=renderMsgWA(m,m.role!==roleAnt);roleAnt=m.role}
+  return h;
+}
+function atualizarChatAberto(){
+  var id=CHAT_ATUAL,cid=OUTRO_ATUAL;if((!id&&!cid)||CHAT_BUSY)return;
+  var box=document.getElementById('cchat');if(!box||CHAT_CARREGANDO)return;
+  CHAT_BUSY=true;
+  var rota=id?'/api/crm/leads/'+id+'/mensagens':'/api/crm/outros/'+cid+'/mensagens';
+  // conferência leve: só as últimas 40. Se não encaixar no que está na tela, busca a conversa toda.
+  api(rota+'?ultimas=40').then(function(d){
+    var fim=d.mensagens||[],ant0=MSGS_CHAT||[];
+    if(!fim.length)return {mensagens:ant0};
+    var k=-1;for(var j=ant0.length-1;j>=0;j--)if(ant0[j].id===fim[0].id){k=j;break}
+    if(k<0)return ant0.length?api(rota):{mensagens:fim};
+    return {mensagens:ant0.slice(0,k).concat(fim)};
+  }).then(function(d){
+    CHAT_BUSY=false;
+    if(id!==CHAT_ATUAL||cid!==OUTRO_ATUAL)return;
+    var novas=d.mensagens||[],ant=MSGS_CHAT||[];
+    var cresceu=novas.length>ant.length;
+    var base=ant.length>0&&novas.length>=ant.length;
+    for(var i=0;base&&i<ant.length;i++)if(novas[i].id!==ant[i].id)base=false;
+    // bolha provisória (o que acabou de ser enviado daqui) some quando a versão do servidor chega
+    if(cresceu&&box.querySelector('.wam:not([data-mid])'))base=false;
+    if(base&&!cresceu){
+      for(i=0;i<ant.length;i++)if((novas[i].entrega||'')!==(ant[i].entrega||'')){
+        var sp=box.querySelector('[data-mid="'+novas[i].id+'"] .wtick');if(sp)sp.outerHTML=tickHtml(novas[i]).trim()}
+      MSGS_CHAT=novas;return;
+    }
+    if(!cresceu&&novas.length===ant.length&&!base&&ant.length&&novas[novas.length-1].id===ant[ant.length-1].id)return;
+    var perto=box.scrollHeight-box.scrollTop-box.clientHeight<160;
+    if(base){
+      for(i=0;i<ant.length;i++)if((novas[i].entrega||'')!==(ant[i].entrega||'')){
+        var sp2=box.querySelector('[data-mid="'+novas[i].id+'"] .wtick');if(sp2)sp2.outerHTML=tickHtml(novas[i]).trim()}
+      box.insertAdjacentHTML('beforeend',htmlMsgsDe(novas,ant.length));
+    }else{
+      if(document.querySelector('#cchat audio')&&!cresceu)return; // não corta um áudio tocando à toa
+      box.innerHTML=htmlMsgsDe(novas,0);
+    }
+    var chegouDoCliente=novas.slice(ant.length).some(function(m){return m.role==='user'});
+    MSGS_CHAT=novas;
+    if(perto||!base)box.scrollTop=box.scrollHeight;
+    if(chegouDoCliente&&novas.slice(ant.length).some(function(m){return m.canal==='avisos'}))ajustarCanalChat();
+    marcarVisto();
+  }).catch(function(){CHAT_BUSY=false});
+}
+function convSondar(){
+  var vw=document.getElementById('vw-conversas');
+  if(!vw||vw.classList.contains('hidden')||document.hidden||!tk())return;
+  CONV_N++;
+  if(CONV_N%12===0){
+    carregarLeads().then(carregarPrevias).catch(function(){});
+    if(WCV.filtro==='outros'&&OUTROS!==null)api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()}).catch(function(){});
+  }else if(CONV_N%3===0)carregarPrevias();
+  atualizarChatAberto();
+}
+setInterval(convSondar,5000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){convSondar();marcarVisto()}});
+
 var PREVIAS={};
 function previaTexto(p){
-  var quem=p.role==='advogado'?'Você: <span class="wtick">✓✓</span> ':p.role==='assistant'?'Júria: <span class="wtick">✓✓</span> ':'';
+  var quem=p.role==='advogado'?'Você:'+tickHtml(p)+' ':p.role==='assistant'?'Júria:'+tickHtml(p)+' ':'';
   return quem+esc(String(p.content||'').replace(/\\[(arquivo|audio):[^\\]]+\\]/g,'').trim());
 }
 function carregarPrevias(){
   api('/api/crm/conversas-previa').then(function(d){
-    PREVIAS=(d&&d.previas)||{};
+    var nv=(d&&d.previas)||{},sig=JSON.stringify(nv)+'|'+LEADS.length;
+    PREVIAS=nv;
+    if(sig===PREV_SIG&&document.getElementById('wlitens')&&document.getElementById('wlitens').children.length)return;
+    PREV_SIG=sig;
     desenhaListaConv();
   }).catch(function(){});
 }
@@ -2735,14 +2844,15 @@ function desenhaListaOutros(){
     return !q||String(c.nome_contato||'').toLowerCase().includes(q)||String(c.contato||'').includes(q);
   });
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nada por aqui ainda. Conversas do dia a dia do WhatsApp (que a Júria não atende) vão aparecendo nesta aba.</div>';return}
+  lista.sort(function(a,b){return ultimaAtividade(b.id,b.updated_at)-ultimaAtividade(a.id,a.updated_at)});
   lista=ordenaFixadas(lista,function(c){return c.id});
   box.innerHTML=lista.map(function(c){
     var nome=c.nome_contato||c.contato||'(sem nome)';
     var p=PREVIAS[c.id];
     var fix=FIXADAS.indexOf(c.id)>-1;
     var previa=p?previaTexto(p):esc(c.contato||'');
-    var novas=p?(p.novas||0):0;
-    return '<div class="witem'+(fix?' fx':'')+'" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
+    var novas=OUTRO_ATUAL===c.id&&!document.hidden?0:naoLidas(c.id,p);
+    return '<div class="witem'+(fix?' fx':'')+(OUTRO_ATUAL===c.id?' on':'')+'" data-id="o-'+c.id+'" onclick="abrirChatOutro(\\''+c.id+'\\')">'+
       '<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
       '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
       '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+horaCurta(p?p.em:c.updated_at)+'</span>'+
@@ -2752,7 +2862,7 @@ function desenhaListaOutros(){
 }
 var OUTRO_ATUAL=null;
 function abrirChatOutro(cid){
-  OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;
+  OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
   var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
   var nome=c.nome_contato||c.contato||'(sem nome)';
@@ -2770,16 +2880,17 @@ function abrirChatOutro(cid){
     return;
   }
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
-    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
+  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
+    '<textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarRespostaOutro)" oninput="autoCresce(this)"></textarea>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarRespostaOutro()" title="Enviar pelo WhatsApp do escritório">'+ic('send',17)+'</button>';
   pintarAssBt();
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/outros/'+cid+'/mensagens').then(function(d){
-    MSGS_CHAT=d.mensagens||[];REPLY=null;
+    MSGS_CHAT=d.mensagens||[];REPLY=null;CHAT_CARREGANDO=false;
     var h='';var diaAnt='';var roleAnt='';
     d.mensagens.forEach(function(m){
       var dia=String(m.created_at).slice(0,10);
@@ -2788,9 +2899,9 @@ function abrirChatOutro(cid){
       roleAnt=m.role;
     });
     box.innerHTML=h||'<div class="vazio" style="color:#8696a0">Sem mensagens ainda.</div>';
-    ajustarCanalChat();
+    ajustarCanalChat();marcarVisto();
     box.scrollTop=box.scrollHeight;
-  }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
+  }).catch(function(e){CHAT_CARREGANDO=false;box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
 }
 function enviarRespostaOutro(){
   var inp=document.getElementById('wmsg');var bt=document.getElementById('wsendBt');
@@ -2844,7 +2955,7 @@ function renderMsgWA(m,ini){
   var meta='<span class="wmeta">'+hora+quem+tickHtml(m)+'</span>';
   var citacao=m.quote_texto?'<div class="wquote"><b>'+rotuloQuote(m.quote_role)+'</b><span>'+esc(String(m.quote_texto).slice(0,160))+'</span></div>':'';
   var btResp=m.id?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">'+ic('undo',14)+'</button>':'';
-  return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+'">'+btResp+citacao+conteudo+meta+'</div>';
+  return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+'"'+(m.id?' data-mid="'+m.id+'"':'')+'>'+btResp+citacao+conteudo+meta+'</div>';
 }
 function tickHtml(m){
   if(m.role==='user')return '';
@@ -2907,7 +3018,7 @@ function pintarReplyBar(){
   b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">'+ic('x',13)+'</button>';
 }
 function abrirChat(id){
-  CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;
+  CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
   var c=l.conversations||{};
@@ -2921,10 +3032,11 @@ function abrirChat(id){
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
-  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div><textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
-    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
+  if(ft)ft.innerHTML='<div id="wcanal" class="wcanal hidden"></div><div id="wrebar" class="wrebar hidden"></div>'+
     '<button class="wagbt" onclick="escolherArquivoChat()" title="Enviar arquivo: foto, vídeo, PDF, Word, Excel ou áudio">'+ic('clip',17)+'</button>'+
     '<button class="wagbt" onclick="abrirRapidas()" title="Mensagens rápidas">'+ic('bolt',17)+'</button>'+
+    '<textarea id="wmsg" rows="1" placeholder="Digite uma mensagem" title="Enter envia · Shift+Enter quebra linha" onkeydown="teclaChat(event,enviarResposta)" oninput="autoCresce(this)"></textarea>'+
+    '<button class="wagbt" id="wassBt" onclick="toggleAssinatura()" title="Assinar mensagens com seu nome (o contato vê quem está falando)">'+ic('pen',17)+'</button>'+
     '<button class="wagbt" onclick="abrirAgendar()" title="Agendar mensagem pra sair depois">'+ic('clock',17)+'</button>'+
     '<button class="wagbt" id="wmicBt" onclick="toggleGravar()" title="Gravar áudio">'+SVGMIC+'</button>'+
     '<button class="wsend" id="wsendBt" onclick="enviarResposta()" title="Enviar pelo WhatsApp do escritório">'+ic('send',17)+'</button>';
@@ -2932,7 +3044,7 @@ function abrirChat(id){
   carregarAgendadas(id);
   var box=document.getElementById('cchat');box.innerHTML='<div class="vazio" style="color:#8696a0">Carregando…</div>';
   api('/api/crm/leads/'+id+'/mensagens').then(function(d){
-    MSGS_CHAT=d.mensagens||[];REPLY=null;
+    MSGS_CHAT=d.mensagens||[];REPLY=null;CHAT_CARREGANDO=false;
     var h='';var diaAnt='';var roleAnt='';
     d.mensagens.forEach(function(m){
       var dia=String(m.created_at).slice(0,10);
@@ -2941,9 +3053,9 @@ function abrirChat(id){
       roleAnt=m.role;
     });
     box.innerHTML=h||'<div class="vazio" style="color:#8696a0">Sem mensagens.</div>';
-    ajustarCanalChat();
+    ajustarCanalChat();marcarVisto();
     box.scrollTop=box.scrollHeight;
-  }).catch(function(e){box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
+  }).catch(function(e){CHAT_CARREGANDO=false;box.innerHTML='<div class="vazio" style="color:#8696a0">Erro: '+esc(e.message)+'</div>'});
 }
 // Enter envia; Shift+Enter quebra linha (pedido dos escritórios)
 function teclaChat(ev,enviar){if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();enviar()}}

@@ -53,6 +53,12 @@ async function instanciaDeResposta(
   return { instancia: tenant.evolution_instance, canal: null };
 }
 
+/** Quantas mensagens devolver (as mais recentes). A tela pede poucas quando só está conferindo se chegou algo. */
+function limiteMsgs(req: FastifyRequest): number {
+  const n = parseInt(String((req.query as any)?.ultimas ?? ''), 10);
+  return Number.isFinite(n) && n >= 1 && n <= 500 ? n : 500;
+}
+
 // Etapas válidas do funil
 const ETAPAS = ['novo', 'qualificado', 'reuniao', 'followup', 'proposta', 'negociacao', 'fechado', 'perdido'];
 
@@ -371,10 +377,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .from('messages')
       .select('*')
       .eq('conversation_id', lead.conversation_id)
-      .order('created_at', { ascending: true })
-      .limit(500);
+      .order('created_at', { ascending: false })
+      .limit(limiteMsgs(req));
     if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ mensagens: data });
+    // as 500 mais recentes, em ordem de conversa (conversa longa não pode esconder o que acabou de chegar)
+    return reply.send({ mensagens: (data ?? []).reverse() });
   });
 
   // ---------- Anexos das conversas (arquivos que o lead enviou) ----------
@@ -1352,15 +1359,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     const ids = (convs ?? []).map((c: any) => c.id);
     if (!ids.length) return reply.send({ previas: {} });
-    const { data: msgs, error } = await db
-      .from('messages')
-      .select('conversation_id, role, content, created_at')
-      .in('conversation_id', ids)
-      .neq('role', 'sistema')
-      .order('created_at', { ascending: false })
-      .limit(900);
+    const buscar = (cols: string) =>
+      db.from('messages').select(cols).in('conversation_id', ids).neq('role', 'sistema').order('created_at', { ascending: false }).limit(900);
+    let { data: msgs, error } = (await buscar('conversation_id, role, content, created_at, entrega')) as { data: any[] | null; error: any };
+    if (error) ({ data: msgs, error } = (await buscar('conversation_id, role, content, created_at')) as { data: any[] | null; error: any }); // banco sem a coluna dos vistos
     if (error) return reply.send({ previas: {} });
-    const previas: Record<string, { role: string; content: string; em: string; novas: number }> = {};
+    const previas: Record<string, { role: string; content: string; em: string; novas: number; entrega?: string | null; novasEm: string[] }> = {};
     const contando: Record<string, boolean> = {};
     for (const m of msgs ?? []) {
       const cid2 = (m as any).conversation_id as string;
@@ -1370,11 +1374,16 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
           content: String((m as any).content ?? '').slice(0, 90),
           em: (m as any).created_at,
           novas: 0,
+          entrega: (m as any).entrega ?? null,
+          novasEm: [],
         };
         contando[cid2] = true;
       }
       if (contando[cid2]) {
-        if ((m as any).role === 'user') previas[cid2].novas++;
+        if ((m as any).role === 'user') {
+          previas[cid2].novas++;
+          if (previas[cid2].novasEm.length < 30) previas[cid2].novasEm.push((m as any).created_at); // a tela desconta o que já foi visto
+        }
         else contando[cid2] = false; // achou resposta — para de contar
       }
     }
@@ -1484,10 +1493,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .from('messages')
       .select('*')
       .eq('conversation_id', cid)
-      .order('created_at', { ascending: true })
-      .limit(500);
+      .order('created_at', { ascending: false })
+      .limit(limiteMsgs(req));
     if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ contato: conv.contato, nome: conv.nome_contato, mensagens: data ?? [] });
+    return reply.send({ contato: conv.contato, nome: conv.nome_contato, mensagens: (data ?? []).reverse() });
   });
 
   app.post('/api/crm/outros/:cid/responder', async (req, reply) => {

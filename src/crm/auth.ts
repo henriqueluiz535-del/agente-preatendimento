@@ -145,7 +145,7 @@ export async function usuarioPorToken(token: string): Promise<CrmUsuario | null>
     .eq('token', token)
     .maybeSingle();
   if (!error) equipeMigrada = true;
-  else if (equipeMigrada || !colunaInexistente(error)) throw error;
+  else if (equipeMigrada || !colunaInexistente(error)) throw new Error('não consegui validar a sessão agora — tente de novo');
   if (error) {
     ({ data, error } = await db
       .from('crm_sessoes')
@@ -161,7 +161,7 @@ export async function usuarioPorToken(token: string): Promise<CrmUsuario | null>
       .eq('token', token)
       .maybeSingle());
   }
-  if (error) throw error;
+  if (error) throw new Error('não consegui validar a sessão agora — tente de novo');
   if (!data || new Date(data.expira_em).getTime() < Date.now()) return null;
   const u = (data as any).crm_usuarios;
   if (!u) return null;

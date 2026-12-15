@@ -554,6 +554,7 @@ tbody tr{transition:background .12s ease}
 .dhi p{margin:3px 0 0;padding:7px 10px;background:var(--sup1);border:1px solid var(--linha);border-radius:4px 10px 10px 10px;white-space:pre-wrap;word-break:break-word}
 .dhi.c{padding-right:26px}.dhi .cmtx{position:absolute;right:0;top:4px}
 .dmfoot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.dmfoot .btn{flex:1 1 auto;white-space:nowrap}
+.pqro{font-size:13px;color:var(--t2);background:var(--sup1);border:1px solid var(--linha);border-radius:9px;padding:9px 11px}
 .grrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--linha);border-radius:9px;margin-bottom:6px}
 .grrow small{display:block;color:var(--muted);font-size:11.5px}
 .prib.a2{background:rgba(232,163,61,.12);color:#e8a33d;border:1px solid rgba(232,163,61,.35)}
@@ -4315,7 +4316,15 @@ function carregarTime(){
     .then(function(r){TIME=r[0].membros||[];if(r[0].eu)DM.eu=r[0].eu;if(r[0].d3!==undefined)DM.d3=!!r[0].d3;if(r[0].admin!==undefined)DM.admin=!!r[0].admin;GRUPOS=r[1].grupos||[]});
 }
 function usaPraQuem(){return DM.d3&&TIME.length>1}
+var PQ_RO=false;
 function praQuemHtml(d){
+  PQ_RO=false;
+  if(usaPraQuem()&&d&&d.criado_por&&!souCriador(d)&&!DM.admin){
+    // quem recebeu não muda pra quem vai nem quem vê: só quem passou (ou o administrador)
+    PQ_RO=true;
+    var nomes=envolvidosDe(d).map(nomeTime).filter(Boolean).join(', ')||d.responsavel||'—';
+    return '<label>Com quem está</label><div class="pqro">'+esc(nomes)+' · '+(d.visibilidade==='envolvidos'?'só quem está nela vê':'todo o escritório vê')+'</div>';
+  }
   if(!usaPraQuem())return '<label>Responsável</label><input id="d_resp" placeholder="Ex: Dra. Ana" value="'+esc(d?d.responsavel||'':'')+'"/>';
   var vis=d?(d.visibilidade||'todos'):'envolvidos';
   var h='<label>Pra quem</label><div class="pqwrap" id="d_pq"></div>';
@@ -4325,6 +4334,7 @@ function praQuemHtml(d){
   }else h+='<div class="duo"><div><label>Grupo</label><button class="btn ghost sm" style="width:100%" onclick="abrirGrupos()">+ Criar grupo</button></div>';
   h+='<div><label>Quem vê</label><select id="d_vis"><option value="envolvidos"'+(vis==='envolvidos'?' selected':'')+'>Só quem está nela</option><option value="todos"'+(vis==='todos'?' selected':'')+'>Todo o escritório</option></select></div></div>'+
     '<p class="mini" style="margin:4px 0 0">"Só quem está nela": quem passou, quem recebeu e o administrador. Quem você citar com @ nos comentários também passa a ver.</p>';
+  if(d&&d.responsavel&&!envolvidosDe(d).length)h+='<p class="mini" style="margin:4px 0 0">Responsável anotado antes: <b>'+esc(d.responsavel)+'</b>. Marque a pessoa acima pra ela receber de verdade.</p>';
   return h;
 }
 function pintarPraQuem(){
@@ -4339,6 +4349,7 @@ function pintarPraQuem(){
 }
 function alternarPq(id){var i=ENV_TMP.indexOf(id);if(i>-1)ENV_TMP.splice(i,1);else ENV_TMP.push(id);pintarPraQuem()}
 function camposPraQuem(body){
+  if(PQ_RO)return body;
   if(!usaPraQuem()){var r=document.getElementById('d_resp');body.responsavel=r?r.value.trim():'';return body}
   body.envolvidos=ENV_TMP.slice();body.grupo_id=GRUPO_TMP||null;
   var v=document.getElementById('d_vis');body.visibilidade=v?v.value:'todos';

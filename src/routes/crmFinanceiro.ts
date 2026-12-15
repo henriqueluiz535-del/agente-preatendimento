@@ -136,6 +136,14 @@ async function estenderRecorrencias(tenantId?: string): Promise<void> {
       // único por (série, vencimento): rodar duas vezes nunca duplica o mês
       db.from('crm_lancamentos').upsert(ls, { onConflict: 'serie_id,vencimento', ignoreDuplicates: true });
     let { error: e1 } = await gravar(linhas);
+    if (e1 && (e1.code === '42P10' || /no unique or exclusion constraint/i.test(e1.message ?? ''))) {
+      // banco sem o índice único (SQL do financeiro rodado numa versão antiga): lança só o que ainda não existe
+      const { data: ja } = await db.from('crm_lancamentos').select('vencimento').eq('serie_id', r.id).limit(2000);
+      const tem = new Set(((ja ?? []) as any[]).map((x) => String(x.vencimento).slice(0, 10)));
+      const faltam = linhas.filter((l) => !tem.has(String(l.vencimento)));
+      e1 = faltam.length ? (await db.from('crm_lancamentos').insert(faltam)).error : null;
+      logger.warn({ rec: r.id }, 'Recorrência: índice único ausente — rode de novo o SQL 2026-12-15-financeiro2.sql');
+    }
     if (e1 && /foreign key|lead_id/i.test(e1.message ?? '') && r.modelo?.lead_id) {
       // o cliente foi apagado: a conta fixa segue, sem vínculo com ele
       const modelo = { ...r.modelo, lead_id: null };

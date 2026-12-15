@@ -214,7 +214,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (emailNorm.endsWith('@henriquecer.crm')) return reply.code(400).send({ error: 'e-mail reservado — use outro' });
     {
       // convite cria acesso NOVO; quem já tem conta entra com a própria senha (ou "Esqueci a senha")
-      const { data: jaExiste } = await db.from('crm_usuarios').select('id').eq('email', emailNorm).maybeSingle();
+      const { data: jaExiste, error: eChk } = await db.from('crm_usuarios').select('id').eq('email', emailNorm).maybeSingle();
+      if (eChk) return reply.code(500).send({ error: 'não consegui conferir o e-mail agora — tente de novo' });
       if (jaExiste) return reply.code(409).send({ error: 'este e-mail já tem acesso — entre com a sua senha ou use "Esqueci a senha"' });
     }
     try {
@@ -252,8 +253,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const consulta = (campos: string) =>
       db.from('leads').select(campos).eq('tenant_id', u.tenant_id).order('updated_at', { ascending: false }).limit(500);
     // nº do processo vem junto pra busca de cliente achar pelo processo também
-    let { data, error } = await consulta('*, conversations(contato, nome_contato, status), crm_casos(numero_processo)');
-    if (error) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
+    const comProcesso = ehAdmin(u) || acessoArea(u, 'casos') !== 'nao';
+    let { data, error } = await consulta(
+      comProcesso ? '*, conversations(contato, nome_contato, status), crm_casos(numero_processo)' : '*, conversations(contato, nome_contato, status)',
+    );
+    if (error && comProcesso) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ leads: data });
   });
@@ -2016,7 +2020,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!demanda_id && !lead_id) return reply.code(400).send({ error: 'informe demanda_id ou lead_id' });
     if (demanda_id) {
       const { data: dm } = await db.from('crm_demandas').select('*').eq('id', demanda_id).eq('tenant_id', u.tenant_id).maybeSingle();
-      if (dm && !podeVerDemanda(u, dm)) return reply.code(404).send({ error: 'demanda não encontrada' });
+      if (!dm || !podeVerDemanda(u, dm)) return reply.code(404).send({ error: 'demanda não encontrada' });
     }
     let q = db.from('crm_comentarios').select('*').eq('tenant_id', u.tenant_id).order('created_at');
     q = demanda_id ? q.eq('demanda_id', demanda_id) : q.eq('lead_id', lead_id);
@@ -2327,6 +2331,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       db.from('crm_demandas').select('criado_por, envolvidos, visibilidade').limit(1),
       db.from('crm_demanda_eventos').select('id').limit(1),
     ]);
+    const faltando = (e: any) =>
+      !!e && (['42703', '42P01', 'PGRST204', 'PGRST205'].includes(String(e.code)) || /does not exist|could not find/i.test(String(e.message ?? '')));
+    for (const e of [a.error, b2.error]) {
+      // soluço do banco não pode desligar as regras de quem vê e quem encerra
+      if (e && !faltando(e)) throw new Error('não consegui consultar as demandas agora — tente de novo');
+    }
     const ok = !a.error && !b2.error;
     d3Cache = { ok, em: Date.now() };
     return ok;
@@ -2392,7 +2402,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         })),
       );
       for (const p of pessoas) {
-        if (p.email) await enviarPushTenant(u.tenant_id, 'demanda', titulo, texto.slice(0, 160), p.email);
+        if (p.email) enviarPushTenant(u.tenant_id, 'demanda', titulo, texto.slice(0, 160), p.email).catch(() => {});
       }
     } catch {
       /* aviso é cortesia — nunca derruba a rota */
@@ -2445,6 +2455,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       if (!membros.length) return reply.code(400).send({ error: 'escolha pelo menos uma pessoa' });
       patch.membros = membros;
     }
+    if (!UUID_RE.test(id)) return reply.code(404).send({ error: 'grupo não encontrado' });
+    if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
     const { error } = await db.from('crm_grupos_equipe').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
@@ -2453,6 +2465,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(404).send({ error: 'grupo não encontrado' });
     const { error } = await db.from('crm_grupos_equipe').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
@@ -2470,7 +2483,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .limit(500);
     if (error) return reply.code(500).send({ error: error.message });
     const d3 = await temDemandas3();
-    const lista = d3 ? (data ?? []).filter((d: any) => podeVerDemanda(u, d)) : data;
+    const lista = (data ?? []).filter((d: any) => podeVerDemanda(u, d));
     return reply.send({ demandas: lista, d3, eu: u.id, admin: ehAdmin(u) });
   });
 
@@ -2602,7 +2615,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (b.status !== undefined) {
       let st = String(b.status);
       if (![...STATUS_DEMANDA, 'feita'].includes(st)) return reply.code(400).send({ error: 'status inválido' });
-      const dono = d3 && atual.criado_por ? String(atual.criado_por) : '';
+      const dono = atual.criado_por ? String(atual.criado_por) : '';
       const souDono = !dono || dono === u.id;
       // Quem recebeu marca "feita"; só quem passou (ou o administrador, se já estiver feita) encerra.
       if ((st === 'concluida' || st === 'feita') && !souDono && !(ehAdmin(u) && atual.status === 'feita')) st = 'feita';
@@ -2631,7 +2644,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
             patch.feita_em = agora;
             patch.feita_por_nome = u.nome || u.email;
           }
-        } else if (atual.status === 'feita' && st !== 'concluida') {
+        } else if (atual.status === 'feita' && st !== 'concluida' && (souDono || ehAdmin(u))) {
           const motivo = String(b.motivo ?? '').trim().slice(0, 500);
           eventos.push({ tipo: 'devolvida', texto: `Devolveu pra ajustar${motivo ? `: ${motivo}` : ''}` });
           patch.feita_em = null;
@@ -2640,6 +2653,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
             titulo: 'Demanda devolvida',
             texto: `${u.nome || u.email} devolveu: ${atual.titulo}${motivo ? ` — ${motivo}` : ''}`,
           };
+        } else if (atual.status === 'feita' && st !== 'concluida') {
+          eventos.push({ tipo: 'status', texto: `Desfez o "feita" e voltou pra ${ROTULO_ST[st] ?? st}` });
+          patch.feita_em = null;
+          avisos = { ids: [dono], titulo: 'Demanda voltou a andamento', texto: `${u.nome || u.email} desfez o "feita": ${atual.titulo}` };
+        } else if (atual.status === 'concluida' && !souDono) {
+          eventos.push({ tipo: 'reaberta', texto: `Reabriu (${ROTULO_ST[st] ?? st})` });
+          if (d3) patch.feita_em = null;
+          avisos = { ids: [dono], titulo: 'Demanda reaberta', texto: `${u.nome || u.email} reabriu: ${atual.titulo}` };
         } else if (atual.status === 'concluida') {
           eventos.push({ tipo: 'reaberta', texto: `Reabriu (${ROTULO_ST[st] ?? st})` });
           if (d3) patch.feita_em = null;
@@ -2676,29 +2697,49 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       if (ck) patch.checklist = ck;
     }
     let novosEnvolvidos: string[] = [];
-    if (d3 && (b.envolvidos !== undefined || b.grupo_id !== undefined)) {
+    // Só quem passou a demanda (ou o administrador) muda pra quem ela vai e quem vê.
+    const mandaNela = !atual.criado_por || atual.criado_por === u.id || ehAdmin(u);
+    if (d3 && mandaNela && (b.envolvidos !== undefined || b.grupo_id !== undefined)) {
       const env = await resolverEnvolvidos(u, b);
       const antes = idsDe(atual.envolvidos);
       patch.envolvidos = env.envolvidos;
       patch.grupo_id = env.grupoId;
-      if (b.responsavel === undefined || !String(b.responsavel).trim()) {
+      if (b.responsavel !== undefined && String(b.responsavel).trim()) {
+        patch.responsavel = String(b.responsavel).trim();
+      } else if (env.envolvidos.length || antes.length) {
         patch.responsavel = env.grupoNome || juntarNomes(env.nomes) || null;
+      } else {
+        // demanda antiga, com o responsável só em texto: salvar outra coisa não apaga o nome
+        delete patch.responsavel;
       }
       novosEnvolvidos = env.envolvidos.filter((i) => !antes.includes(i));
       const mudou = antes.length !== env.envolvidos.length || novosEnvolvidos.length > 0;
       if (mudou) {
         const pra = env.grupoNome ? `o grupo ${env.grupoNome} (${juntarNomes(env.nomes)})` : juntarNomes(env.nomes);
         eventos.push({ tipo: 'responsavel', texto: pra ? `Passou pra ${pra}` : 'Tirou os responsáveis' });
+        // demanda sem dono (antiga ou de rotina): quem passa vira quem confere
+        if (!atual.criado_por && env.envolvidos.length) {
+          patch.criado_por = u.id;
+          patch.criado_por_nome = u.nome || u.email;
+        }
       }
     }
-    if (d3 && b.visibilidade !== undefined) {
+    if (d3 && mandaNela && b.visibilidade !== undefined) {
       const envFinal = (patch.envolvidos as string[] | undefined) ?? idsDe(atual.envolvidos);
-      patch.visibilidade = b.visibilidade === 'envolvidos' && envFinal.length ? 'envolvidos' : 'todos';
+      const vis = b.visibilidade === 'envolvidos' && envFinal.length ? 'envolvidos' : 'todos';
+      patch.visibilidade = vis;
+      if (vis !== (atual.visibilidade ?? 'todos')) {
+        eventos.push({ tipo: 'visibilidade', texto: vis === 'envolvidos' ? 'Deixou visível só pra quem está nela' : 'Abriu pra todo o escritório' });
+        if (vis === 'envolvidos' && !atual.criado_por) {
+          patch.criado_por = u.id;
+          patch.criado_por_nome = u.nome || u.email;
+        }
+      }
     }
 
     let r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (r.error && /prioridade|checklist|column/i.test(r.error.message)) {
-      for (const k of ['prioridade', 'checklist', 'envolvidos', 'grupo_id', 'visibilidade', 'feita_em', 'feita_por_nome']) delete patch[k];
+      for (const k of ['prioridade', 'checklist', 'envolvidos', 'grupo_id', 'visibilidade', 'feita_em', 'feita_por_nome', 'criado_por', 'criado_por_nome']) delete patch[k];
       r = await db.from('crm_demandas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     }
     const { error } = r;
@@ -3017,10 +3058,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(5),
       db.from('crm_parcelas').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('vencimento').limit(100),
       db.from('crm_eventos').select('id, titulo, inicio, tipo, local, status, concluido, notas').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('inicio', { ascending: false }).limit(50),
-      db.from('crm_demandas').select('id, titulo, status, prazo, responsavel').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(50),
+      db.from('crm_demandas').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(50),
       db.from('crm_casos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).maybeSingle(),
       db.from('crm_processo_movs').select('data, nome, complemento').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('data', { ascending: false }).limit(15),
     ]);
+    // demanda "só de quem está nela" não aparece na pasta do caso pra quem está de fora
+    (demQ as any).data = ((demQ.data ?? []) as any[])
+      .filter((d) => podeVerDemanda(u, d))
+      .map((d) => ({ id: d.id, titulo: d.titulo, status: d.status, prazo: d.prazo, responsavel: d.responsavel }));
     if (!podeVerFinanceiro(u)) {
       // pasta do caso sem contrato e parcelas pra quem o escritório não liberou o Financeiro
       (fechQ as any).data = [];

@@ -1938,7 +1938,6 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
     { id: 'intimacoes', padrao: true, pronto: true },
     { id: 'aviso_cliente', padrao: false, pronto: false },
-    { id: 'assinatura', padrao: false, pronto: false },
     { id: 'inpi', padrao: false, pronto: false },
     { id: 'asaas', padrao: false, pronto: false },
   ];

@@ -106,18 +106,19 @@ input::placeholder,textarea::placeholder{color:var(--t4)}
 .btn.danger:hover{background:rgba(255,107,94,.1);border-color:var(--erro)}
 /* ---------- layout sidebar ---------- */
 .app{display:flex;min-height:100vh}
-aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:18px 12px 14px;display:flex;flex-direction:column;gap:3px;position:sticky;top:0;height:100vh}
-aside .marca{display:flex;align-items:center;gap:9px;padding:2px 8px 18px}
+aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:14px 12px 0;display:flex;flex-direction:column;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+aside .marca{display:flex;align-items:center;gap:9px;padding:2px 8px 10px;flex-shrink:0}
 aside .marca img{width:28px;height:28px;border-radius:8px;border:1px solid rgba(232,184,75,.35)}
 aside .marca b{font-size:13.5px;font-weight:700;letter-spacing:1.6px;font-family:var(--display)}
 aside .marca b i{color:var(--dourado);font-style:normal}
 aside .marca span{display:block;font-size:8px;letter-spacing:3px;color:var(--dourado);text-transform:uppercase;margin-top:1px}
-aside button.mi{position:relative;display:flex;align-items:center;gap:11px;background:none;border:none;color:var(--muted);font-weight:600;font-size:13.5px;padding:10px 12px;border-radius:var(--r1);cursor:pointer;text-align:left;width:100%;transition:background .15s ease,color .15s ease}
+aside button.mi{position:relative;display:flex;align-items:center;gap:11px;background:none;border:none;color:var(--muted);font-weight:600;font-size:13.5px;padding:7px 12px;border-radius:var(--r1);cursor:pointer;text-align:left;width:100%;flex-shrink:0;transition:background .15s ease,color .15s ease}
 aside button.mi.on{color:var(--texto);background:rgba(232,184,75,.09)}
 aside button.mi.on svg{color:var(--dourado)}
-aside button.mi.on::before{content:'';position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--dourado)}
+aside button.mi.on::before{content:'';position:absolute;left:-12px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--dourado)}
 aside button.mi:hover{background:rgba(244,242,236,.05);color:var(--t2)}
-aside .rodape{margin-top:auto;padding:12px 6px 0;font-size:11px;color:var(--muted);border-top:1px solid var(--linha)}
+aside .rodape{margin-top:auto;padding:10px 6px 10px;font-size:11px;color:var(--muted);border-top:1px solid var(--linha);position:sticky;bottom:0;background:var(--bg);flex-shrink:0;z-index:2}
+@media(max-height:760px){aside button.mi{padding-top:5px;padding-bottom:5px}aside .marca{padding-bottom:6px}.mgrp{padding-top:6px!important}}
 aside .rodape b{color:var(--texto);display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
 aside .sair{color:var(--erro);background:none;border:none;font-size:12px;cursor:pointer;padding:4px 0;font-weight:700}
 .conteudo{flex:1;padding:26px 28px 70px;max-width:1180px;min-width:0;margin:0 auto}
@@ -326,7 +327,7 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .finmes{display:flex;align-items:center;gap:8px}.finmes b{min-width:64px;text-align:center;text-transform:capitalize}
 #finConteudo .g2>*{min-width:0}
 @media(max-width:900px){#finConteudo .g2{grid-template-columns:1fr!important}}
-.mgrp{font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--t4,var(--muted));font-weight:800;padding:12px 10px 4px;opacity:.8}
+.mgrp{font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--t4,var(--muted));font-weight:800;padding:9px 10px 2px;opacity:.8;flex-shrink:0}
 .mmais{display:none!important}
 .mrecolhe{display:flex;align-items:center;gap:10px;background:none;border:none;color:var(--muted);font:inherit;font-size:12px;padding:8px 10px;margin-top:6px;border-radius:9px;cursor:pointer;text-align:left}
 .mrecolhe:hover{background:rgba(244,242,236,.05);color:var(--t2)}
@@ -555,6 +556,17 @@ tbody tr{transition:background .12s ease}
 .dhi.c{padding-right:26px}.dhi .cmtx{position:absolute;right:0;top:4px}
 .dmfoot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.dmfoot .btn{flex:1 1 auto;white-space:nowrap}
 .pqro{font-size:13px;color:var(--t2);background:var(--sup1);border:1px solid var(--linha);border-radius:9px;padding:9px 11px}
+.rpcorte{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.3);cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
+.rpcorte.arr{background:transparent}
+.rpcsel{position:fixed;border:2px solid var(--dourado);border-radius:3px;box-shadow:0 0 0 9999px rgba(0,0,0,.38);pointer-events:none}
+.rpcbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--sup3);border:1px solid var(--linha2);border-radius:12px;padding:8px 12px;font-size:13px;color:var(--texto);cursor:default;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:calc(100vw - 24px);z-index:1}
+.rpcorte.arr .rpcbar{opacity:.25}
+.pnlsec{font-size:10.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted);font-weight:800;margin:16px 2px 8px}
+.pnlsec small{font-weight:600;letter-spacing:.3px;text-transform:none;opacity:.8}
+.kpisop{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.kpi .n.neg{color:var(--erro)}.kpi .n.at{color:var(--dourado)}
+.casoint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--sup2);border:1px solid rgba(232,163,61,.4);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;cursor:pointer}
+.casoint b{color:#e8a33d}
 .grrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--linha);border-radius:9px;margin-bottom:6px}
 .grrow small{display:block;color:var(--muted);font-size:11.5px}
 .prib.a2{background:rgba(232,163,61,.12);color:#e8a33d;border:1px solid rgba(232,163,61,.35)}
@@ -848,8 +860,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.0';
+var VERSAO='2.7.1';
 var NOVIDADES=[
+ {v:'2.7.1',data:'15/12/2026',titulo:'Painel do escritório + ajustes da 2.7',itens:[
+  'Painel de controle com a linha do Escritório: demandas abertas, atrasadas, vencendo em 3 dias, em dia, pra você conferir e intimações sem destino. Clique em qualquer número pra abrir',
+  'Reportar problema: a tela escurece e você arrasta pra marcar só a parte com problema (ou escolhe a tela inteira)',
+  'Menu lateral mais compacto: o seu perfil fica sempre à vista, mesmo em tela menor',
+  'Intimações saíram de dentro de Casos: cadastro e troca da OAB ficam só na página Intimações'
+ ]},
  {v:'2.7.0',data:'15/12/2026',titulo:'⚖️ Intimações com página própria + Módulos',itens:[
   'Nova aba Intimações no menu: todas as publicações da sua OAB numa tela só, sem limite — com busca por processo, parte ou palavra do teor, filtro por tribunal e por período',
   'Triagem em lote: selecione várias publicações e marque "Ciente — sem prazo" ou "lidas" de uma vez. As que geram prazo viram demanda pelo "+ prazo", como sempre',
@@ -1652,7 +1670,7 @@ var TOUR_PASSOS=[
  {t:'Bem-vindo ✨',p:'Seu CRM ganhou funções novas. Este tour de 30 segundos mostra onde está cada coisa — pode pular quando quiser.'},
  {el:'aside .mi[data-v="painel"]',t:'O Painel agora te recebe',p:'Resumo do dia logo na entrada: compromissos de hoje, conversas que precisam de você, parcelas vencendo e demandas no prazo — clique em qualquer item pra ir direto. E os links úteis (PJe, CNPJ, OAB…) ficam a um clique.'},
  {el:'aside .mi[data-v="intimacoes"]',t:'Intimações — página nova',p:'Todas as publicações da sua OAB numa tela só, com busca, filtros e triagem em lote. O número ao lado mostra quantas ainda esperam destino. E o botão "Não é meu" some com publicação de homônimo.'},
- {el:'aside .mi[data-v="modulos"]',t:'Módulos',p:'Ligue e desligue o que aparece no seu menu. É por aqui que chegam os próximos módulos: assinatura eletrônica, aviso de andamento ao cliente, marcas no INPI e cobrança Asaas.'},
+ {el:'aside .mi[data-v="modulos"]',t:'Módulos',p:'Ligue e desligue o que aparece no seu menu. É por aqui que chegam os próximos módulos: cobrança Asaas, aviso de andamento ao cliente e marcas no INPI.'},
  {el:'aside .mi[data-v="conversas"]',t:'Conversas',p:'Um WhatsApp completo: responda por aqui, fixe até 3 conversas no topo, use mensagens rápidas (botão ⚡, com texto, imagem, vídeo e áudio) e veja quem precisa de você no filtro próprio. A aba "Do celular" guarda as conversas de fora da Júria.'},
  {el:'aside .mi[data-v="funil"]',t:'Funil',p:'Arraste os leads entre as etapas — as duas primeiras a Júria move sozinha. Pra mover sem arrastar (ótimo no celular), abra o lead e use "Mover etapa".'},
  {el:'aside .mi[data-v="casos"]',t:'Casos — a pasta do cliente',p:'Todo cliente fechado vira uma pasta viva: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. E com o número do processo salvo, o radar avisa quando ele se movimentar (consulta pública do CNJ). ⚖️'},
@@ -1862,6 +1880,7 @@ function renderPainel(dias){
     var fups=(d.reunioes_semana||[]).filter(function(e){return e.tipo==='followup'&&String(e.inicio).slice(0,10)===hoje});
     if(fups.length)h+='<div class="pop">'+SBELL+' <b>'+fups.length+' follow-up(s) hoje:</b> '+fups.map(function(e){return esc(e.titulo)}).join(' · ')+'</div>';
     h+=semanaHtml(d14);
+    h+='<div class="pnlsec">Comercial <small>· no período escolhido</small></div>';
     h+='<div class="kpis kpis7">';
     var conv=k.leads_novos>0?Math.round(k.fechadas/k.leads_novos*100)+'%':'—';
     // seta e % sobre o período anterior (mesmo tamanho, logo antes)
@@ -1883,6 +1902,7 @@ function renderPainel(dias){
      [k.tempo_medio_min+'min','Triagem média','','Tempo médio da triagem feita pela Júria']].forEach(function(x){
       h+='<div class="kpi'+(x[2]?' clik':'')+'"'+(x[2]?' onclick="'+x[2]+'" title="Clique pra abrir"':'')+' data-dica="'+esc(x[3]||'')+'"><div class="kvar">'+(TR[x[1]]||'&nbsp;')+'</div><div class="n">'+x[0]+'</div><div class="l" title="'+esc(x[3]||'')+'">'+x[1]+'</div></div>'});
     h+='</div>';
+    h+='<div id="opBox"></div>';
     // gráfico + reuniões
     var max=Math.max.apply(null,d.serie.map(function(s){return s.total}).concat([1]));
     h+='<div class="g2"><div class="card chartwrap"><h3>Leads por dia</h3><div class="chart">';
@@ -1917,6 +1937,7 @@ function renderPainel(dias){
     el.innerHTML=h;
     animarKpis(el);
     carregarChecklist();
+    carregarOperacional();
   }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
 }
 // ---------- ✅ Primeiros passos (checklist de ativação, some quando completo) ----------
@@ -2209,14 +2230,14 @@ function renderCasos(){
   api('/api/crm/casos').then(function(d){
     CASOS=(d&&d.casos)||[];CASO_META=!!(d&&d.metaDisponivel);
     desenhaCasos();
-    carregarIntimacoes();
   }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
 }
 function desenhaCasos(){
   var el=document.getElementById('vw-casos');if(!el)return;
   var h='<div class="row"><h2>Casos</h2><div style="display:flex;gap:8px;align-items:center"><span class="chip">'+CASOS.length+' caso(s)</span>'+
     '<button class="btn" onclick="modalNovoCaso()">+ Novo caso</button></div></div>';
-  h+='<div id="intimBox"></div>';
+  if(MODS.intimacoes!==false&&INTIM.temTrat&&INTIM.naoTratadas&&!(EU.acessos&&EU.acessos.intimacoes==='nao'))
+    h+='<div class="casoint" onclick="irPara(\\'intimacoes\\')">'+ic('scale')+' <b>'+INTIM.naoTratadas+' intimação(ões) sem destino</b> <span class="mini">· ver na página Intimações</span></div>';
   h+='<p class="mini" style="margin:0 0 14px">A pasta viva de cada cliente fechado: contrato, parcelas, compromissos, demandas, documentos e anotações num lugar só. Fechou no funil, a pasta nasce sozinha — e cliente antigo entra pelo + Novo caso.</p>';
   if(!CASOS.length){h+=vz('Nenhum caso ainda','Quando um lead virar Venda fechada no funil, a pasta dele aparece aqui — ou cadastre um cliente antigo no + Novo caso.');el.innerHTML=h;return}
   h+='<div class="twrap"><table><thead><tr><th>Cliente</th><th>Área</th><th>Contrato</th><th>Parcelas</th><th>Status do caso</th><th>Fechado em</th></tr></thead><tbody>';
@@ -3328,18 +3349,101 @@ function carregarPrintLib(){
 }
 function telaAtual(){var b=document.querySelector('aside .mi.on');return b?(b.title||b.dataset.v||''):''}
 function reportarProblema(){
+  if(document.getElementById('rpCorte'))return;
   RP={print:null,audio:null,anexos:[],rec:null,recT0:0,recTimer:null,stream:null,tela:telaAtual()};
   var bt=document.getElementById('bugBt');if(bt)bt.disabled=true;
-  toast('Tirando o print da tela…');
-  carregarPrintLib().then(function(h2c){
+  // o print começa na hora (da tela limpa); a camada escura do recorte fica fora dele
+  var pCanvas=carregarPrintLib().then(function(h2c){
     var alvo=document.querySelector('.app')||document.body;
     var fundo=getComputedStyle(document.body).backgroundColor||'#0e0d0a';
     return h2c(alvo,{backgroundColor:fundo,scale:Math.min(1,1400/Math.max(1,window.innerWidth)),logging:false,useCORS:true,width:window.innerWidth,height:window.innerHeight,x:window.scrollX,y:window.scrollY});
-  }).then(function(cv){
-    try{RP.print=cv.toDataURL('image/jpeg',0.72)}catch(e){RP.print=null}
-  }).catch(function(){RP.print=null}).then(function(){
-    if(bt)bt.disabled=false;
-    abrirReporte();
+  }).catch(function(){return null});
+  recorteReporte(pCanvas);
+}
+// ---- recorte do print (Reportar problema): escurece a tela e deixa arrastar a área ----
+function recorteReporte(pCanvas){
+  var ov=document.createElement('div');ov.id='rpCorte';ov.className='rpcorte';
+  ov.innerHTML='<div class="rpcbar" id="rpcBar"><span>Arraste pra marcar só a parte com problema</span>'+
+    '<button class="btn sm" id="rpcTudo">Tela inteira</button><button class="btn ghost sm" id="rpcSem">Sem print</button></div><div class="rpcsel hidden" id="rpcSel"></div>';
+  document.body.appendChild(ov);
+  var sel=document.getElementById('rpcSel'),bar=document.getElementById('rpcBar');
+  var x0=0,y0=0,arr=false,feito=false;
+  function pt(ev){var t=ev.touches&&ev.touches[0]?ev.touches[0]:(ev.changedTouches&&ev.changedTouches[0]?ev.changedTouches[0]:ev);return {x:t.clientX,y:t.clientY}}
+  function fim(recorte){
+    if(feito)return;feito=true;
+    document.removeEventListener('keydown',tecla,true);
+    bar.innerHTML='<span>Preparando o print…</span>';
+    pCanvas.then(function(cv){
+      if(!cv||recorte===null){RP.print=null}
+      else{
+        try{
+          if(recorte){
+            var k=cv.width/Math.max(1,window.innerWidth);
+            var c=document.createElement('canvas');c.width=Math.max(1,Math.round(recorte.w*k));c.height=Math.max(1,Math.round(recorte.h*k));
+            c.getContext('2d').drawImage(cv,Math.round(recorte.x*k),Math.round(recorte.y*k),c.width,c.height,0,0,c.width,c.height);
+            RP.print=c.toDataURL('image/jpeg',0.8);
+          }else RP.print=cv.toDataURL('image/jpeg',0.72);
+        }catch(e){RP.print=null}
+      }
+    }).catch(function(){RP.print=null}).then(function(){
+      ov.remove();var bt=document.getElementById('bugBt');if(bt)bt.disabled=false;abrirReporte();
+    });
+  }
+  function tecla(ev){if(ev.key==='Escape'){ev.stopPropagation();fim(false)}}
+  document.addEventListener('keydown',tecla,true);
+  document.getElementById('rpcTudo').onclick=function(ev){ev.stopPropagation();fim(false)};
+  document.getElementById('rpcSem').onclick=function(ev){ev.stopPropagation();fim(null)};
+  function ini(ev){
+    if(feito||(ev.target&&ev.target.closest&&ev.target.closest('.rpcbar')))return;
+    var p=pt(ev);x0=p.x;y0=p.y;arr=true;ov.classList.add('arr');
+    sel.classList.remove('hidden');sel.style.left=x0+'px';sel.style.top=y0+'px';sel.style.width='0px';sel.style.height='0px';
+    if(ev.cancelable)ev.preventDefault();
+  }
+  function mov(ev){
+    if(!arr)return;var p=pt(ev);
+    sel.style.left=Math.min(x0,p.x)+'px';sel.style.top=Math.min(y0,p.y)+'px';
+    sel.style.width=Math.abs(p.x-x0)+'px';sel.style.height=Math.abs(p.y-y0)+'px';
+    if(ev.cancelable)ev.preventDefault();
+  }
+  function sol(ev){
+    if(!arr)return;arr=false;var p=pt(ev);
+    var r={x:Math.max(0,Math.min(x0,p.x)),y:Math.max(0,Math.min(y0,p.y)),w:Math.abs(p.x-x0),h:Math.abs(p.y-y0)};
+    if(r.w<14||r.h<14){sel.classList.add('hidden');ov.classList.remove('arr');return}
+    fim(r);
+  }
+  ov.addEventListener('mousedown',ini);ov.addEventListener('mousemove',mov);ov.addEventListener('mouseup',sol);
+  ov.addEventListener('touchstart',ini,{passive:false});ov.addEventListener('touchmove',mov,{passive:false});ov.addEventListener('touchend',sol);
+}
+// ---- painel: a linha do escritório (demandas e intimações) ----
+function carregarOperacional(){
+  var box=document.getElementById('opBox');if(!box)return;
+  var A=EU.acessos||{};
+  var podeD=!!EU.admin||A.demandas!=='nao';
+  var podeI=(!!EU.admin||A.intimacoes!=='nao')&&MODS.intimacoes!==false;
+  if(!podeD&&!podeI)return;
+  Promise.all([podeD?api('/api/crm/demandas').catch(function(){return null}):null,podeI?api('/api/crm/intimacoes?limite=1').catch(function(){return null}):null]).then(function(r){
+    var bx=document.getElementById('opBox');if(!bx)return;
+    var cards=[];
+    var D=r[0]&&Array.isArray(r[0].demandas)?r[0]:null;
+    if(D){
+      DM.d3=!!D.d3;if(D.eu)DM.eu=D.eu;DM.admin=!!D.admin;
+      var hj=hojeISOf(),em3=dataISOdias(3);
+      var ab=D.demandas.filter(function(d){return d.status!=='concluida'&&(d.status!=='feita'||paraConferir(d))});
+      var and=ab.filter(function(d){return d.status!=='feita'});
+      var atr=and.filter(function(d){return d.prazo&&String(d.prazo).slice(0,10)<hj}).length;
+      var perto=and.filter(function(d){var p=d.prazo?String(d.prazo).slice(0,10):'';return p&&p>=hj&&p<=em3}).length;
+      var conf=ab.filter(paraConferir).length;
+      cards.push([ab.length,'Demandas abertas',"irPara('demandas')",'Tudo que ainda não foi encerrado','']);
+      cards.push([atr,'Atrasadas','verDemandas()','Passaram do prazo e ainda não foram feitas',atr?'neg':'']);
+      cards.push([perto,'Vencem em 3 dias','verDemandas()','Prazo de hoje até daqui a 3 dias',perto?'at':'']);
+      cards.push([and.length-atr,'Em dia',"irPara('demandas')",'Abertas e dentro do prazo (ou sem prazo)','']);
+      if(DM.d3)cards.push([conf,'Pra você conferir',"irPara('demandas')",'Marcadas como feitas, esperando você encerrar',conf?'at':'']);
+    }
+    var I=r[1];
+    if(I&&I.config)cards.push([I.naoTratadas||0,'Intimações sem destino',"irPara('intimacoes')",'Publicações que ainda não viraram demanda nem ganharam ciente',(I.naoTratadas||0)?'at':'']);
+    if(!cards.length){bx.innerHTML='';return}
+    bx.innerHTML='<div class="pnlsec">Escritório <small>· agora</small></div><div class="kpis kpisop">'+cards.map(function(x){
+      return '<div class="kpi clik" onclick="'+x[2]+'" title="Clique pra abrir" data-dica="'+esc(x[3])+'"><div class="n'+(x[4]?' '+x[4]:'')+'">'+x[0]+'</div><div class="l" title="'+esc(x[3])+'">'+x[1]+'</div></div>'}).join('')+'</div>';
   });
 }
 function abrirReporte(){
@@ -3478,10 +3582,10 @@ function desenhaEquipe(){
   // dados do escritório
   var E=(EQ.esc&&EQ.esc.escritorio)||{};var pode=EQ.esc&&EQ.esc.podeEditar;
   h+='<h3 style="margin:22px 0 10px">Dados do escritório</h3><div class="card">'+
-    '<p class="mini" style="margin-top:0">Usados nos contratos, cobranças e na assinatura eletrônica.</p>'+
+    '<p class="mini" style="margin-top:0">Usados nos contratos e nas cobranças.</p>'+
     '<div class="duo"><div><label>Nome do escritório</label><input value="'+esc(E.nome_escritorio||'')+'" disabled title="Pra mudar o nome, fale com a HENRIQUECER (ele aparece nas mensagens da Júria)"/></div>'+
     '<div><label>CPF ou CNPJ</label><input id="es_doc" inputmode="numeric" value="'+esc(fmtDoc(E.documento))+'"'+(pode?'':' disabled')+' placeholder="Advogado autônomo: CPF · Sociedade: CNPJ"/></div></div>'+
-    '<div class="duo"><div><label>OAB</label><input value="'+esc(E.oab_numero?E.oab_numero+'/'+(E.oab_uf||''):'— cadastre em Intimações')+'" disabled/></div>'+
+    '<div class="duo"><div><label>OAB vigiada nas intimações</label><div style="display:flex;gap:6px"><input value="'+esc(E.oab_numero?E.oab_numero+'/'+(E.oab_uf||''):'— ainda não cadastrada')+'" disabled style="flex:1"/><button class="btn ghost sm" title="A OAB é cadastrada e trocada na página Intimações" onclick="irPara(\\'intimacoes\\')">'+(E.oab_numero?'Trocar':'Cadastrar')+'</button></div></div>'+
     '<div><label>Telefone de contato</label><input id="es_tel" inputmode="tel" value="'+esc(E.telefone_contato||'')+'"'+(pode?'':' disabled')+'/></div></div>'+
     '<label>E-mail de contato</label><input id="es_mail" value="'+esc(E.email_contato||'')+'"'+(pode?'':' disabled')+'/>'+
     '<label>Endereço</label><input id="es_end" value="'+esc(E.endereco||'')+'"'+(pode?'':' disabled')+' placeholder="Rua, número, bairro, cidade/UF, CEP"/>'+
@@ -4828,12 +4932,12 @@ function salvarOabIntim(px){
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
 }
-function editarOabIntim(){INTIM.config=null;desenhaIntimacoes()}
+function editarOabIntim(){INTIM.config=null;IP.trocando=true;if(INTIM_PG)desenhaIntimPg();else desenhaIntimacoes()}
 function desativarIntim(bt){
   if(!confirm('Desativar o radar de intimações? As comunicações carregadas serão apagadas do CRM (continuam no Diário oficial).'))return;
   if(bt)bt.disabled=true;
   api('/api/crm/intimacoes/config',{method:'DELETE'})
-    .then(function(){toast('Radar de intimações desativado');INTIM.config=null;INTIM.lista=[];INTIM.naoLidas=0;desenhaIntimacoes()})
+    .then(function(){toast('Radar de intimações desativado');INTIM.config=null;INTIM.lista=[];INTIM.naoLidas=0;INTIM.naoTratadas=0;pintarBadgeIntim();if(INTIM_PG)renderIntimPg();else desenhaIntimacoes()})
     .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
 }
 function syncIntim(bt){
@@ -4918,7 +5022,7 @@ function atualizarBadgeIntim(){
 }
 function renderIntimPg(){
   var el=document.getElementById('vw-intimacoes');if(!el)return;
-  IP.offset=0;IP.sel={};IP.lista=[];IP.ign=null;
+  IP.offset=0;IP.sel={};IP.lista=[];IP.ign=null;IP.trocando=false;
   el.innerHTML='<div class="row"><h2>Intimações</h2></div>'+skl();
   carregarIntimPg(true);
 }
@@ -4952,7 +5056,8 @@ function desenhaIntimPg(){
   if(INTIM.config){
     h+='<div class="ipacoes"><button class="btn ghost sm" onclick="syncIntimPg(this)">'+ic('rfs',12)+' Verificar agora</button>'+
       '<button class="btn ghost sm" title="Publicações antigas do Diário — pra migrar a carteira de uma vez" onclick="modalHistorico()">Buscar histórico</button>'+
-      '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button></div>';
+      '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button>'+
+      (EU.admin?'<button class="btn ghost sm" title="Vigiar outro número de OAB" onclick="editarOabIntim()">Trocar OAB</button><button class="btn ghost sm" style="color:var(--erro)" onclick="desativarIntim(this)">Desativar</button>':'')+'</div>';
   }
   h+='</div>';
   if(INTIM.pend){el.innerHTML=h+'<div class="card">Peça pra HENRIQUECER ativar o radar (migração das intimações no banco).</div>';return}
@@ -4962,7 +5067,7 @@ function desenhaIntimPg(){
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
       '<input id="oabNumP" placeholder="Número da OAB" inputmode="numeric" style="max-width:170px"/>'+
       '<select id="oabUfP" style="max-width:110px"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select>'+
-      '<button class="btn" onclick="salvarOabIntim(\\'P\\')" id="oabBtP">Ativar radar</button></div>'+
+      '<button class="btn" onclick="salvarOabIntim(\\'P\\')" id="oabBtP">Ativar radar</button>'+(IP.trocando?'<button class="btn ghost" onclick="IP.trocando=false;renderIntimPg()">Cancelar</button>':'')+'</div>'+
       '<div class="erroMsg" id="oabErrP"></div></div>';
     return;
   }
@@ -5125,7 +5230,6 @@ var MODS={intimacoes:true};var MOD_CAT=[];var MOD_PEND=false;
 var MOD_INFO={
   intimacoes:['scale','Intimações (DJEN)','Publicações da sua OAB no Diário oficial com controle de prazos: cada publicação pede um destino — vira demanda ou "ciente".'],
   aviso_cliente:['msg','Aviso de andamento ao cliente','Quando o processo anda, o cliente recebe a novidade no WhatsApp em linguagem simples. Você aprova antes de enviar.'],
-  assinatura:['pen','Assinatura eletrônica','Contrato gerado e assinado dentro do CRM: código de confirmação no WhatsApp do cliente e registro de provas no PDF.'],
   inpi:['tag','Marcas no INPI','Vigia a revista semanal do INPI e avisa cada despacho dos processos de marca do escritório.'],
   asaas:['din','Cobrança Asaas','Boleto e Pix gerados no Financeiro, baixa automática quando o cliente paga e lembretes pelo WhatsApp do escritório — sem pagar aviso ao Asaas.']
 };

@@ -31,3 +31,5 @@ create index if not exists idx_intimacoes_tenant_naolidas
 -- 2) Módulos do escritório (liga/desliga itens do menu)
 alter table tenants
   add column if not exists modulos jsonb not null default '{}'::jsonb;
+
+select 'ok 1 de 4 — intimações e módulos prontos' as resultado;

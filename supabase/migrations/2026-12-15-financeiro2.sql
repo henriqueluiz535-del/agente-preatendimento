@@ -57,3 +57,5 @@ create table if not exists crm_recorrencias (
 );
 create index if not exists idx_rec_ativas on crm_recorrencias (ativo, proximo) where ativo;
 alter table crm_recorrencias enable row level security;
+
+select 'ok 2 de 4 — financeiro 2.0 pronto' as resultado;

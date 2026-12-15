@@ -42,4 +42,4 @@ create table if not exists crm_grupos_equipe (
 create index if not exists idx_grupos_equipe on crm_grupos_equipe (tenant_id);
 alter table crm_grupos_equipe enable row level security;
 
-select 'ok — demandas com dono, histórico e grupos prontos' as resultado;
+select 'ok 4 de 4 — demandas com dono, histórico e grupos prontos' as resultado;

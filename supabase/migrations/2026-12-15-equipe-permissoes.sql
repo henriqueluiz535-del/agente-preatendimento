@@ -31,3 +31,5 @@ alter table tenants add column if not exists telefone_contato text;
 
 -- comentários guardam quem escreveu (cada um apaga só o próprio; admin apaga qualquer um)
 alter table crm_comentarios add column if not exists autor_id uuid;
+
+select 'ok 3 de 4 — equipe e permissões prontas' as resultado;

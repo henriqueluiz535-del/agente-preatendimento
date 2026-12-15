@@ -2,11 +2,13 @@
 // Follow-up automático: reengaja leads que pararam de responder.
 //
 // Cadência (contada a partir da ÚLTIMA mensagem do lead):
-//   1º follow-up:  1h depois   ┐
-//   2º follow-up:  4h depois   ├─ mesmo dia (3 tentativas)
-//   3º follow-up:  8h depois   ┘
-//   4º follow-up: 24h depois   (dia seguinte)
-//   5º follow-up: 30h depois   (última tentativa — encerra a conversa)
+//   1º follow-up: 30 min depois  (ainda no calor da conversa)
+//   2º follow-up: 1 dia depois   ┐
+//   3º follow-up: 2 dias depois  ├─ um por dia
+//   4º follow-up: 3 dias depois  ┘
+//   5º follow-up: 4 dias depois  (última tentativa — despede e encerra a conversa)
+// Um só no mesmo dia e depois um por dia: insistir várias vezes em poucas horas
+// com quem parou de responder é o que mais gera bloqueio e denúncia no WhatsApp.
 //
 // Regras:
 // - Só envia se a última mensagem da conversa for da Júria (lead calado).
@@ -36,13 +38,15 @@ import { registrarUso } from './auditoria.js';
 import type { Tenant } from '../db/types.js';
 
 // Minutos após o último contato do lead para cada tentativa.
-const OFFSETS_MIN = [60, 240, 480, 1440, 1800];
+const OFFSETS_MIN = [30, 1440, 2880, 4320, 5760];
 // Janela permitida para envio (horário local de Brasília).
 const HORA_INICIO = 8;
 const HORA_FIM = 20;
 const FUSO_BRASILIA = -3; // UTC-3
-// Espaçamento mínimo entre dois follow-ups na mesma conversa.
-const ESPACO_MINIMO_MIN = 45;
+// Espaçamento mínimo entre dois follow-ups na mesma conversa: 20 horas. Garante "no
+// máximo um por dia" mesmo quando o primeiro atrasou por cair fora do horário (ex.: lead
+// parou às 19h50, o 1º só sai às 8h do dia seguinte — o 2º não pode sair nesse mesmo dia).
+const ESPACO_MINIMO_MIN = 20 * 60;
 // Intervalo do verificador.
 const TICK_MS = 5 * 60 * 1000;
 

@@ -27,6 +27,8 @@ export function urlWebhook(instance: string, base?: string): string {
 
 async function evoFetch(path: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(`${config.evolution.url}${path}`, {
+    // prazo padrão: uma chamada pendurada não pode travar fila de envio nem ciclo de lembretes
+    signal: AbortSignal.timeout(45_000),
     ...init,
     headers: {
       'Content-Type': 'application/json',

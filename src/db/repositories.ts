@@ -85,7 +85,11 @@ export async function listLeads(tenantId?: string): Promise<any[]> {
   if (tenantId) query = query.eq('tenant_id', tenantId);
   const { data, error } = await query;
   if (error) throw error;
-  return data ?? [];
+  // CPF/CNPJ e o id do pagador no Asaas são do financeiro do escritório: não vão pro painel da agência
+  return (data ?? []).map((l: any) => {
+    const { cpf_cnpj: _c, asaas_cliente_id: _a, ...resto } = l;
+    return resto;
+  });
 }
 
 /**
@@ -309,15 +313,31 @@ export async function listFollowupCandidates(maxFollowups: number): Promise<any[
 }
 
 /** Última mensagem de uma conversa (para saber se o lead está sem responder). */
+// Enquanto o banco não tem a coluna `canal` (SQL do Asaas ainda não rodou), evita
+// tentar o filtro a cada mensagem: lembra por 10 minutos que ela não existe.
+let semColunaCanalAte = 0;
+const filtrarCanal = (): boolean => Date.now() > semColunaCanalAte;
+const semColunaCanal = (): void => {
+  semColunaCanalAte = Date.now() + 10 * 60_000;
+};
+
 export async function getLastMessage(conversationId: string): Promise<Message | null> {
-  const { data, error } = await db
-    .from('messages')
-    .select('role, content')
-    .eq('conversation_id', conversationId)
-    .neq('role', 'sistema') // chips de evento não contam como turno da conversa
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const consulta = (semAvisos: boolean) => {
+    let q = db
+      .from('messages')
+      .select('role, content')
+      .eq('conversation_id', conversationId)
+      .neq('role', 'sistema'); // chips de evento não contam como turno da conversa
+    // lembrete de cobrança e resposta no número de avisos não são turno do atendimento da Júria
+    if (semAvisos) q = q.is('canal', null);
+    return q.order('created_at', { ascending: false }).limit(1).maybeSingle();
+  };
+  const filtra = filtrarCanal();
+  let { data, error } = await consulta(filtra);
+  if (error && filtra) {
+    semColunaCanal(); // banco ainda sem a coluna canal
+    ({ data, error } = await consulta(false));
+  }
   if (error) throw error;
   return (data as Message) ?? null;
 }
@@ -453,12 +473,19 @@ export async function chipSistema(conversationId: string, texto: string): Promis
 }
 
 export async function getRecentMessages(conversationId: string, limit = 30): Promise<Message[]> {
-  const { data, error } = await db
-    .from('messages')
-    .select('role, content')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  // É o que a Júria lê pra responder. Cobrança (canal 'avisos') fica de fora: a IA
+  // nunca vê nem comenta dívida do cliente.
+  const consulta = (semAvisos: boolean) => {
+    let q = db.from('messages').select('role, content').eq('conversation_id', conversationId);
+    if (semAvisos) q = q.is('canal', null);
+    return q.order('created_at', { ascending: false }).limit(limit);
+  };
+  const filtra = filtrarCanal();
+  let { data, error } = await consulta(filtra);
+  if (error && filtra) {
+    semColunaCanal(); // banco ainda sem a coluna canal
+    ({ data, error } = await consulta(false));
+  }
   if (error) throw error;
   return (data as Message[]).reverse();
 }

@@ -12,9 +12,10 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { connectionState, sendText, foiEnviadoPeloCrm } from '../evolution/client.js';
 import { parseIncoming } from '../evolution/webhook.js';
-import { addMessage, getConversation, getOrCreateConversaEspelho, marcarEntregaPorWaId } from '../db/repositories.js';
+import { addMessage, getConversation, marcarEntregaPorWaId } from '../db/repositories.js';
 import { enviarPushTenant } from '../core/push.js';
-import { type AsaasCfg, hojeBRT, moduloLigado } from './servico.js';
+import { type AsaasCfg, PAGO_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
+import { obterCobranca } from './client.js';
 
 export interface Etapa {
   id: string;
@@ -88,12 +89,8 @@ export function montarTexto(modelo: string, d: { nome: string; valor: unknown; v
   const primeiro = (d.nome || '').trim().split(/\s+/)[0] || 'tudo bem';
   let t = modelo;
   if (!d.link) t = t.split('\n').filter((l) => !l.includes('{link}')).join('\n'); // sem cobrança no Asaas: a linha do link some
-  t = t
-    .replaceAll('{nome}', primeiro)
-    .replaceAll('{valor}', brl(d.valor))
-    .replaceAll('{vencimento}', dataBR(d.vencimento))
-    .replaceAll('{link}', d.link ?? '')
-    .replaceAll('{escritorio}', d.escritorio);
+  const troca: Record<string, string> = { nome: primeiro, valor: brl(d.valor), vencimento: dataBR(d.vencimento), link: d.link ?? '', escritorio: d.escritorio };
+  t = t.replace(/\{(nome|valor|vencimento|link|escritorio)\}/g, (_m, k: string) => troca[k]);
   return t.replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
 }
 
@@ -139,6 +136,9 @@ export interface Pendencia {
   vencimento: string;
   texto: string;
   temLink: boolean;
+  asaasId: string | null;
+  /** o mesmo cliente já recebe (ou já recebeu) outro lembrete hoje: este não é enviado */
+  repetida: boolean;
 }
 
 async function emLotes<T>(ids: string[], buscar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
@@ -157,7 +157,7 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
   if (!ativas.length) return [];
   const { data: parcelas, error } = await db
     .from('crm_parcelas')
-    .select('id, lead_id, valor, vencimento, status, asaas_url, asaas_status')
+    .select('id, lead_id, valor, vencimento, status, asaas_id, asaas_url, asaas_status, asaas_cliente_id, origem')
     .eq('tenant_id', tenantId)
     .eq('status', 'pendente')
     .gte('vencimento', somarDias(hoje, -64))
@@ -180,7 +180,7 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
   const faltam = alvo.filter((a) => !feito.has(`${a.p.id}:${a.e.id}`));
   if (!faltam.length) return [];
   const leadIds = [...new Set(faltam.map((a) => String(a.p.lead_id)))];
-  const leads = await emLotes<any>(leadIds, (l) => db.from('leads').select('id, nome, conversation_id').eq('tenant_id', tenantId).in('id', l));
+  const leads = await emLotes<any>(leadIds, (l) => db.from('leads').select('id, nome, conversation_id, asaas_cliente_id').eq('tenant_id', tenantId).in('id', l));
   const convs = await emLotes<any>(
     leads.map((l) => l.conversation_id).filter(Boolean),
     (l) => db.from('conversations').select('id, contato, nome_contato').eq('tenant_id', tenantId).in('id', l),
@@ -189,10 +189,26 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
   const escritorio = String((t as any)?.nome_escritorio ?? '').trim();
   const leadPorId = new Map(leads.map((l) => [l.id, l]));
   const convPorId = new Map(convs.map((c) => [c.id, c]));
+  // quem já recebeu lembrete hoje (de outra parcela) não recebe outro no mesmo dia
+  const { data: deHoje, error: eHoje } = await db
+    .from('crm_cobranca_avisos')
+    .select('parcela_id')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'enviado')
+    .gte('created_at', `${hoje}T00:00:00-03:00`)
+    .limit(1000);
+  if (eHoje) throw new Error('regua: ' + eHoje.message);
+  const parcsDeHoje = await emLotes<any>([...new Set((deHoje ?? []).map((a: any) => String(a.parcela_id)))], (l) =>
+    db.from('crm_parcelas').select('lead_id').eq('tenant_id', tenantId).in('id', l),
+  );
+  const jaAvisados = new Set(parcsDeHoje.map((x) => String(x.lead_id)));
   const out: Pendencia[] = [];
+  faltam.sort((a, b) => b.e.dias - a.e.dias); // do mesmo cliente, vale o mais atrasado
   for (const { p, e } of faltam) {
     const lead = leadPorId.get(p.lead_id);
     const conv = lead ? convPorId.get(lead.conversation_id) : null;
+    // cobrança que nasceu no Asaas só entra na régua se o pagador é CONFIRMADO deste cliente
+    if (p.origem === 'asaas' && (!lead?.asaas_cliente_id || lead.asaas_cliente_id !== p.asaas_cliente_id)) continue;
     // só número de WhatsApp de verdade (grupo e contato importado sem número ficam de fora)
     if (!lead || !conv?.contato || !/^\d{10,15}$/.test(String(conv.contato))) continue;
     const nome = String(lead.nome || conv.nome_contato || '').trim();
@@ -208,7 +224,10 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
       vencimento: venc,
       texto: montarTexto(e.texto, { nome, valor: p.valor, vencimento: venc, link: p.asaas_url ?? null, escritorio }),
       temLink: !!p.asaas_url,
+      asaasId: p.asaas_id ?? null,
+      repetida: jaAvisados.has(String(lead.id)),
     });
+    jaAvisados.add(String(lead.id));
   }
   return out;
 }
@@ -234,8 +253,14 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     if (!regua.fds && (dow === 0 || dow === 6)) return;
   }
   const hoje = hojeBRT();
-  const pend = await pendenciasDeHoje(tenantId, regua, hoje);
+  const todas = await pendenciasDeHoje(tenantId, regua, hoje);
+  for (const r of todas.filter((x) => x.repetida)) {
+    // um lembrete por cliente por dia: os demais ficam registrados como pulados (e não voltam)
+    await db.from('crm_cobranca_avisos').insert({ tenant_id: tenantId, parcela_id: r.parcelaId, etapa: r.etapa, status: 'pulado', texto: r.texto });
+  }
+  const pend = todas.filter((x) => !x.repetida);
   if (!pend.length) return;
+  const conta = contaDe(cfg);
   const canal = await canalDeEnvio(tenantId, cfg);
   if ('erro' in canal) {
     await marcarErro(tenantId, `Lembretes parados: ${canal.erro}.`);
@@ -255,6 +280,19 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     // a parcela pode ter sido paga entre a lista e o envio
     const { data: fresca } = await db.from('crm_parcelas').select('status').eq('id', p.parcelaId).eq('tenant_id', tenantId).maybeSingle();
     if (fresca?.status !== 'pendente') continue;
+    // tem cobrança no Asaas: confere LÁ se já foi paga (o aviso de pagamento pode ter se perdido).
+    // Não deu pra conferir agora? Não manda — tenta de novo no próximo ciclo.
+    if (p.asaasId && conta) {
+      try {
+        const real = await obterCobranca(conta, p.asaasId);
+        if (PAGO_ASAAS.includes(String(real?.status)) || real?.deleted === true) {
+          await aplicarCobranca(tenantId, cfg, 'SYNC', real);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+    }
     // reserva a etapa ANTES de mandar: o índice único garante que o mesmo lembrete nunca sai duas vezes
     const { error: eRes } = await db
       .from('crm_cobranca_avisos')
@@ -351,15 +389,22 @@ export async function tratarWebhookAvisos(instancia: string, payload: any): Prom
   if (msg.fromMe) {
     // o que o próprio sistema mandou já está gravado; aqui entra só o que alguém digitou no aparelho
     if (foiEnviadoPeloCrm(instancia, msg.contato, texto)) return;
-    const conv = (await getConversation(tenantId, msg.contato)) ?? (await getOrCreateConversaEspelho(tenantId, msg.contato, null));
+    const conv = await getConversation(tenantId, msg.contato);
+    if (!conv) return;
     await addMessage(conv.id, 'advogado', texto, 'celular', { waId: msg.messageId, canal: 'avisos' });
     await db.from('conversations').update({ cobranca_em: new Date().toISOString() }).eq('id', conv.id).eq('tenant_id', tenantId);
     return;
   }
-  const conv = await getOrCreateConversaEspelho(tenantId, msg.contato, msg.nomeContato);
+  // Só cliente que o escritório já conhece. Número desconhecido não vira conversa:
+  // se virasse, a Júria deixaria de atender esse contato quando ele chamasse no número principal.
+  const conv = await getConversation(tenantId, msg.contato);
+  if (!conv) {
+    logger.info({ tenant: tenantId }, 'Avisos: mensagem de número desconhecido — não registrada');
+    return;
+  }
   await addMessage(conv.id, 'user', texto, null, { waId: msg.messageId, canal: 'avisos' });
   const agora = new Date().toISOString();
   await db.from('conversations').update({ cobranca_em: agora, updated_at: agora }).eq('id', conv.id).eq('tenant_id', tenantId);
-  void enviarPushTenant(tenantId, 'parcela', 'Resposta no WhatsApp de cobrança', `${msg.nomeContato || conv.nome_contato || 'Cliente'}: ${texto.slice(0, 90)}`);
+  void enviarPushTenant(tenantId, 'parcela', 'Resposta no WhatsApp de cobrança', 'Um cliente respondeu. Abra Conversas para ver.');
 }
 

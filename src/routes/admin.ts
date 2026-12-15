@@ -17,6 +17,7 @@ import { getVapid, endpointPushValido } from '../core/push.js';
 import { importarOutros, importacaoEmAndamento } from '../core/importarOutros.js';
 import { rodarRadar } from '../core/radarProcessos.js';
 import { db } from '../db/client.js';
+import { esquecerContaDoTenant } from '../asaas/servico.js';
 
 interface CriarTenantBody {
   nome_escritorio: string;
@@ -788,6 +789,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         await logoutInstance(avisos).catch(() => undefined);
         await deleteInstance(avisos).catch(() => undefined);
       }
+      await esquecerContaDoTenant(tenant.id); // tira o webhook do Asaas e apaga a chave guardada
     } catch {
       // tabela ainda não existe: nada a limpar
     }

@@ -14,14 +14,17 @@ import {
   atualizarCliente,
   atualizarCobranca,
   celularParaAsaas,
-  clientePorCpf,
+  clientesPorCpf,
+  cobrancasPorReferencia,
   contatoDoAsaas,
   cpfCnpjValido,
   criarCliente,
   criarCobranca,
   desfazerDinheiro,
   excluirCobranca,
+  excluirWebhook,
   obterCliente,
+  obterCobranca,
   receberEmDinheiro,
 } from './client.js';
 
@@ -70,10 +73,18 @@ export function contaDe(cfg: AsaasCfg | null): Conta | null {
   return chave ? { chave, ambiente: cfg.ambiente } : null;
 }
 
-/** O módulo Asaas está ligado neste escritório? (fecha tudo quando desligado) */
+/**
+ * O módulo Asaas está ligado neste escritório? (fecha tudo quando desligado)
+ * Soluço do banco LANÇA erro — nunca vira "desligado": quem chama decide o que
+ * fazer (o webhook pede pro Asaas reenviar, as telas mostram erro).
+ */
 export async function moduloLigado(tenantId: string): Promise<boolean> {
   const { data, error } = await db.from('tenants').select('modulos, ativo').eq('id', tenantId).maybeSingle();
-  if (error || !data) return false;
+  if (error) {
+    if (error.code === '42703' || /column .* does not exist/i.test(error.message ?? '')) return false; // banco sem a coluna de módulos
+    throw new Error('modulos: ' + error.message);
+  }
+  if (!data) return false;
   return (data as any).ativo !== false && (data as any).modulos?.asaas === true;
 }
 
@@ -96,7 +107,15 @@ async function garantirCliente(conta: Conta, cfg: AsaasCfg, lead: any, cpfInform
   if (!cpfCnpjValido(cpf)) throw new PrecisaCpf('invalido');
   const conv = Array.isArray(lead.conversations) ? lead.conversations[0] : lead.conversations;
   const nome = String(lead.nome || conv?.nome_contato || 'Cliente').slice(0, 100);
-  let cli = await clientePorCpf(conta, cpf);
+  // O Asaas aceita vários cadastros com o mesmo CPF (inclusive criados pelo próprio
+  // pagador num link de pagamento). Só reaproveita um que já existe se foi criado
+  // por este CRM pra este cliente, ou se é o único e tem o MESMO celular. Senão
+  // cria um novo — os avisos do Asaas nunca vão pra um contato que não é o nosso.
+  const cel = celularParaAsaas(conv?.contato);
+  const achados = await clientesPorCpf(conta, cpf);
+  let cli =
+    achados.find((c) => c.externalReference === lead.id) ??
+    (achados.length === 1 && cel && celularParaAsaas(achados[0].mobilePhone) === cel ? achados[0] : null);
   if (!cli) {
     const corpo: Record<string, unknown> = {
       name: nome,
@@ -104,7 +123,6 @@ async function garantirCliente(conta: Conta, cfg: AsaasCfg, lead: any, cpfInform
       externalReference: lead.id,
       notificationDisabled: cfg.desligar_notif === true,
     };
-    const cel = celularParaAsaas(conv?.contato);
     try {
       cli = await criarCliente(conta, cel ? { ...corpo, mobilePhone: cel } : corpo);
     } catch (err) {
@@ -115,7 +133,8 @@ async function garantirCliente(conta: Conta, cfg: AsaasCfg, lead: any, cpfInform
   } else if (cfg.desligar_notif && cli.notificationDisabled === false) {
     await atualizarCliente(conta, cli.id, { notificationDisabled: true }).catch(() => undefined);
   }
-  await db.from('leads').update({ cpf_cnpj: cpf, asaas_cliente_id: cli.id }).eq('id', lead.id).eq('tenant_id', cfg.tenant_id);
+  const { error } = await db.from('leads').update({ cpf_cnpj: cpf, asaas_cliente_id: cli.id }).eq('id', lead.id).eq('tenant_id', cfg.tenant_id);
+  if (error) throw new Error('asaas_cliente: ' + error.message);
   return cli.id;
 }
 
@@ -139,7 +158,8 @@ export async function gerarCobranca(
   if (emAndamento.has(chave)) return { ok: false, erro: 'essa cobrança já está sendo gerada', status: 409 };
   emAndamento.add(chave);
   try {
-    const { data: parc } = await db.from('crm_parcelas').select(COLS_PARC).eq('id', parcelaId).eq('tenant_id', tenantId).maybeSingle();
+    const { data: parc, error: eParc } = await db.from('crm_parcelas').select(COLS_PARC).eq('id', parcelaId).eq('tenant_id', tenantId).maybeSingle();
+    if (eParc) throw new Error('asaas_parcela: ' + eParc.message);
     if (!parc) return { ok: false, erro: 'parcela não encontrada', status: 404 };
     if (parc.status === 'pago') return { ok: false, erro: 'esta parcela já está paga', status: 400 };
     if (parc.asaas_id) return { ok: true, parcela: parc }; // já tem cobrança: devolve a que existe
@@ -156,14 +176,20 @@ export async function gerarCobranca(
     const hoje = hojeBRT();
     const venc = String(parc.vencimento).slice(0, 10);
     const forma = ['BOLETO', 'PIX', 'CREDIT_CARD'].includes(String(opts.forma)) ? String(opts.forma) : 'UNDEFINED';
-    const cob = await criarCobranca(conta, {
-      customer: cliente,
-      billingType: forma,
-      value: Math.round(Number(parc.valor) * 100) / 100,
-      dueDate: venc < hoje ? hoje : venc, // o Asaas não aceita vencimento no passado
-      description: String(parc.descricao || 'Honorários').slice(0, 300),
-      externalReference: parc.id,
-    });
+    const valor = Math.round(Number(parc.valor) * 100) / 100;
+    // Já existe cobrança viva com a referência desta parcela (clique repetido depois de
+    // uma falha no meio do caminho)? Usa ela — nunca cria a mesma cobrança duas vezes.
+    const jaTem = (await cobrancasPorReferencia(conta, parc.id)).find((c) => c.customer === cliente && Math.abs(Number(c.value) - valor) < 0.005);
+    const cob =
+      jaTem ??
+      (await criarCobranca(conta, {
+        customer: cliente,
+        billingType: forma,
+        value: valor,
+        dueDate: venc < hoje ? hoje : venc, // o Asaas não aceita vencimento no passado
+        description: String(parc.descricao || 'Honorários').slice(0, 300),
+        externalReference: parc.id,
+      }));
     const campos = {
       asaas_id: cob.id,
       asaas_url: urlSegura(cob.invoiceUrl ?? cob.bankSlipUrl),
@@ -172,8 +198,12 @@ export async function gerarCobranca(
       forma: cob.billingType ?? forma,
     };
     // o webhook PAYMENT_CREATED pode ter chegado antes e já ligado as duas pontas — tudo bem
-    await db.from('crm_parcelas').update(campos).eq('id', parc.id).eq('tenant_id', tenantId).is('asaas_id', null);
-    logger.info({ tenant: tenantId, parcela: parc.id }, 'Asaas: cobrança gerada');
+    const { error: eGrava } = await db.from('crm_parcelas').update(campos).eq('id', parc.id).eq('tenant_id', tenantId).is('asaas_id', null);
+    if (eGrava) {
+      logger.error({ tenant: tenantId, parcela: parc.id }, 'Asaas: cobrança criada, mas não consegui gravar o vínculo');
+      return { ok: false, erro: 'a cobrança foi criada no Asaas, mas não consegui gravar aqui — clique em gerar de novo (não duplica)', status: 500 };
+    }
+    logger.info({ tenant: tenantId, parcela: parc.id, reaproveitada: !!jaTem }, 'Asaas: cobrança gerada');
     return { ok: true, parcela: { ...parc, ...campos } };
   } catch (err) {
     if (err instanceof PrecisaCpf) return { ok: false, erro: err.message, precisaCpf: true, status: 400 };
@@ -199,28 +229,38 @@ export function urlSegura(u: unknown): string | null {
 
 type Gancho = { bloqueia?: string; aviso?: string };
 
+/** null SÓ quando o módulo está desligado ou não há conta conectada. Soluço do banco lança erro. */
 async function contaDoTenant(tenantId: string): Promise<Conta | null> {
+  if (!(await moduloLigado(tenantId))) return null;
+  return contaDe((await lerCfg(tenantId)).cfg);
+}
+const SEM_CONFIRMAR = 'não consegui confirmar com o Asaas agora — tente de novo em instantes';
+/** Roda `f` com a conta do escritório. Sem conta: nada a fazer. Não deu pra saber: devolve `naDuvida` (nunca "segue sem o Asaas"). */
+async function comConta(tenantId: string, naDuvida: Gancho, f: (conta: Conta) => Promise<Gancho>): Promise<Gancho> {
+  let conta: Conta | null;
   try {
-    if (!(await moduloLigado(tenantId))) return null;
-    return contaDe((await lerCfg(tenantId)).cfg);
+    conta = await contaDoTenant(tenantId);
   } catch {
-    return null;
+    return naDuvida;
   }
+  return conta ? f(conta) : {};
 }
 
 /** O escritório marcou a parcela como paga no CRM: avisa o Asaas ("recebido em dinheiro"). */
 export async function aoMarcarPaga(tenantId: string, parc: any): Promise<Gancho> {
   if (!parc?.asaas_id || PAGO_ASAAS.includes(String(parc.asaas_status))) return {};
-  const conta = await contaDoTenant(tenantId);
-  if (!conta) return {};
-  try {
-    await receberEmDinheiro(conta, parc.asaas_id, { paymentDate: hojeBRT(), value: Number(parc.valor), notifyCustomer: false });
-    await db.from('crm_parcelas').update({ asaas_status: 'RECEIVED_IN_CASH' }).eq('id', parc.id).eq('tenant_id', tenantId);
-    return {};
-  } catch (err) {
-    const d = err instanceof AsaasErro ? err.descricao : 'falha de comunicação';
-    return { aviso: `Marquei como paga aqui, mas o Asaas não aceitou a baixa (${d}). Dê a baixa também no painel do Asaas pra cobrança parar de valer.` };
-  }
+  const naoDeu = (d: string): Gancho => ({
+    aviso: `Marquei como paga aqui, mas o Asaas não aceitou a baixa (${d}). Dê a baixa também no painel do Asaas pra cobrança parar de valer.`,
+  });
+  return comConta(tenantId, naoDeu('sem comunicação agora'), async (conta) => {
+    try {
+      await receberEmDinheiro(conta, parc.asaas_id, { paymentDate: hojeBRT(), value: Number(parc.valor), notifyCustomer: false });
+      await db.from('crm_parcelas').update({ asaas_status: 'RECEIVED_IN_CASH' }).eq('id', parc.id).eq('tenant_id', tenantId);
+      return {};
+    } catch (err) {
+      return naoDeu(err instanceof AsaasErro ? err.descricao : 'falha de comunicação');
+    }
+  });
 }
 
 /** Reabrir parcela: só dá se a baixa foi manual. Dinheiro que entrou pelo Asaas se estorna lá. */
@@ -231,15 +271,15 @@ export async function aoReabrir(tenantId: string, parc: any): Promise<Gancho> {
     return { bloqueia: 'esta parcela foi paga pelo Asaas — o estorno é feito no painel do Asaas e volta pra cá sozinho' };
   }
   if (st !== 'RECEIVED_IN_CASH') return {};
-  const conta = await contaDoTenant(tenantId);
-  if (!conta) return {};
-  try {
-    const cob = await desfazerDinheiro(conta, parc.asaas_id);
-    await db.from('crm_parcelas').update({ asaas_status: cob?.status ?? 'PENDING' }).eq('id', parc.id).eq('tenant_id', tenantId);
-    return {};
-  } catch (err) {
-    return { bloqueia: 'o Asaas não deixou reabrir: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
-  }
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+    try {
+      const cob = await desfazerDinheiro(conta, parc.asaas_id);
+      await db.from('crm_parcelas').update({ asaas_status: cob?.status ?? 'PENDING' }).eq('id', parc.id).eq('tenant_id', tenantId);
+      return {};
+    } catch (err) {
+      return { bloqueia: 'o Asaas não deixou reabrir: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
+    }
+  });
 }
 
 /** Excluir parcela com cobrança no Asaas: apaga lá primeiro (senão o cliente paga um boleto órfão). */
@@ -248,15 +288,16 @@ export async function aoExcluir(tenantId: string, parc: any): Promise<Gancho> {
   if (PAGO_PELO_ASAAS.includes(String(parc.asaas_status))) {
     return { bloqueia: 'esta parcela foi paga pelo Asaas — ela faz parte do seu caixa e não pode ser apagada' };
   }
-  const conta = await contaDoTenant(tenantId);
-  if (!conta) return {}; // Asaas desconectado: apaga só aqui
-  try {
-    await excluirCobranca(conta, parc.asaas_id);
-    return {};
-  } catch (err) {
-    if (err instanceof AsaasErro && err.status === 404) return {}; // já não existe lá
-    return { bloqueia: 'o Asaas não deixou excluir a cobrança: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
-  }
+  // Asaas desconectado ou módulo desligado: apaga só aqui. Banco oscilando: não apaga nada.
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+    try {
+      await excluirCobranca(conta, parc.asaas_id);
+      return {};
+    } catch (err) {
+      if (err instanceof AsaasErro && err.status === 404) return {}; // já não existe lá
+      return { bloqueia: 'o Asaas não deixou excluir a cobrança: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
+    }
+  });
 }
 
 /** Editar valor/vencimento/descrição de parcela com cobrança: muda no Asaas antes de gravar aqui. */
@@ -268,56 +309,91 @@ export async function aoEditar(tenantId: string, parc: any, patch: { valor?: num
   if (patch.descricao !== undefined && patch.descricao !== parc.descricao) corpo.description = patch.descricao;
   if (!Object.keys(corpo).length) return {};
   if (PAGO_ASAAS.includes(String(parc.asaas_status))) return { bloqueia: 'cobrança já paga no Asaas não pode ser alterada' };
-  const conta = await contaDoTenant(tenantId);
-  if (!conta) return {};
-  try {
-    await atualizarCobranca(conta, parc.asaas_id, corpo);
-    return {};
-  } catch (err) {
-    return { bloqueia: 'o Asaas não aceitou a alteração: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+    try {
+      await atualizarCobranca(conta, parc.asaas_id, corpo);
+      return {};
+    } catch (err) {
+      return { bloqueia: 'o Asaas não aceitou a alteração: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação') };
+    }
+  });
+}
+
+/**
+ * A conta que está sendo conectada é a mesma dos vínculos já gravados? Confere
+ * buscando nela cobranças e pagadores que este escritório já tinha. Se NENHUM
+ * existir lá, é outra conta (ou saiu do sandbox pra produção): solta os vínculos
+ * das parcelas em aberto e dos clientes — senão link de teste iria pra cliente de
+ * verdade e as próximas cobranças falhariam. Devolve true se soltou.
+ */
+export async function conferirTrocaDeConta(tenantId: string, conta: Conta): Promise<boolean> {
+  const [parcs, leads] = await Promise.all([
+    db.from('crm_parcelas').select('asaas_id').eq('tenant_id', tenantId).not('asaas_id', 'is', null).order('created_at', { ascending: false }).limit(2),
+    db.from('leads').select('asaas_cliente_id').eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null).limit(2),
+  ]);
+  if (parcs.error || leads.error) throw new Error('asaas_troca: ' + (parcs.error ?? leads.error)!.message);
+  const sondas: (() => Promise<unknown>)[] = [
+    ...(parcs.data ?? []).map((p: any) => () => obterCobranca(conta, String(p.asaas_id))),
+    ...(leads.data ?? []).map((l: any) => () => obterCliente(conta, String(l.asaas_cliente_id))),
+  ];
+  if (!sondas.length) return false; // nada gravado: nada a soltar
+  for (const sonda of sondas) {
+    try {
+      await sonda();
+      return false; // achou pelo menos um: é a mesma conta
+    } catch (err) {
+      if (!(err instanceof AsaasErro) || err.status !== 404) throw err;
+    }
   }
+  const a = await db.from('crm_parcelas').update({ asaas_id: null, asaas_url: null, asaas_status: null }).eq('tenant_id', tenantId).eq('status', 'pendente').not('asaas_id', 'is', null);
+  const b = await db.from('leads').update({ asaas_cliente_id: null }).eq('tenant_id', tenantId).not('asaas_cliente_id', 'is', null);
+  if (a.error || b.error) throw new Error('asaas_troca: ' + (a.error ?? b.error)!.message);
+  logger.info({ tenant: tenantId }, 'Asaas: conta diferente da anterior — vínculos antigos soltos');
+  return true;
+}
+
+/** Escritório excluído: apaga o webhook no Asaas e a chave guardada (não fica credencial de quem saiu). */
+export async function esquecerContaDoTenant(tenantId: string): Promise<void> {
+  const { cfg, migrado } = await lerCfg(tenantId);
+  if (!migrado || !cfg) return;
+  const conta = contaDe(cfg);
+  if (conta && cfg.webhook_id) await excluirWebhook(conta, cfg.webhook_id).catch(() => undefined);
+  await db
+    .from('crm_asaas_config')
+    .update({ chave_cifrada: null, chave_final: null, ambiente: null, webhook_id: null, webhook_token: null, conectado_em: null, regua: {} })
+    .eq('tenant_id', tenantId);
 }
 
 // ---------- Asaas → CRM ----------
 
-/** Acha o cliente do CRM que corresponde a um cliente do Asaas (id já ligado, CPF ou telefone). */
+/**
+ * De qual cliente do CRM é um pagador do Asaas. Só vale vínculo CONFIRMADO: o id
+ * do pagador já está no cadastro do cliente (porque este CRM gerou uma cobrança
+ * pra ele, ou porque alguém do escritório ligou os dois na tela). Nada de casar
+ * por CPF ou telefone — num link de pagamento é o próprio pagador quem digita
+ * esses dados, e um terceiro poderia jogar cobrança na pasta de outro cliente.
+ */
 async function leadDoClienteAsaas(
   tenantId: string,
   conta: Conta | null,
   clienteId: string,
 ): Promise<{ leadId: string | null; nome: string | null }> {
-  const { data: jaLigado } = await db.from('leads').select('id, nome').eq('tenant_id', tenantId).eq('asaas_cliente_id', clienteId).limit(1);
-  if (jaLigado?.length) return { leadId: jaLigado[0].id, nome: jaLigado[0].nome ?? null };
+  const { data: ligado, error } = await db
+    .from('leads')
+    .select('id, nome')
+    .eq('tenant_id', tenantId)
+    .eq('asaas_cliente_id', clienteId)
+    .order('id')
+    .limit(1);
+  if (error) throw new Error('asaas_lead: ' + error.message);
+  if (ligado?.length) return { leadId: ligado[0].id, nome: ligado[0].nome ?? null };
   if (!conta) return { leadId: null, nome: null };
-  let cli;
   try {
-    cli = await obterCliente(conta, clienteId);
+    const cli = await obterCliente(conta, clienteId); // só pelo nome, pra tela de "sem cliente"
+    return { leadId: null, nome: String(cli?.name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) || null };
   } catch {
     return { leadId: null, nome: null };
   }
-  const nome = String(cli?.name ?? '').slice(0, 120) || null;
-  let leadId: string | null = null;
-  const cpf = soDigitos(cli?.cpfCnpj);
-  if (cpf.length === 11 || cpf.length === 14) {
-    const { data } = await db.from('leads').select('id').eq('tenant_id', tenantId).eq('cpf_cnpj', cpf).limit(2);
-    if (data?.length === 1) leadId = data[0].id; // dois clientes com o mesmo CPF: o escritório decide
-  }
-  if (!leadId) {
-    const contato = contatoDoAsaas(cli?.mobilePhone) ?? contatoDoAsaas(cli?.phone);
-    if (contato) {
-      const { data: convs } = await db.from('conversations').select('id').eq('tenant_id', tenantId).in('contato', variantesContato(contato)).limit(2);
-      if (convs?.length === 1) {
-        const { data: l } = await db.from('leads').select('id').eq('tenant_id', tenantId).eq('conversation_id', convs[0].id).maybeSingle();
-        leadId = l?.id ?? null;
-      }
-    }
-  }
-  if (leadId) {
-    const patch: Record<string, unknown> = { asaas_cliente_id: clienteId };
-    await db.from('leads').update(patch).eq('id', leadId).eq('tenant_id', tenantId);
-    if (cpf) await db.from('leads').update({ cpf_cnpj: cpf }).eq('id', leadId).eq('tenant_id', tenantId).is('cpf_cnpj', null);
-  }
-  return { leadId, nome };
 }
 
 const dinheiro = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
@@ -326,21 +402,29 @@ const pagoEm = (p: AsaasCobranca): string => {
   return `${d ?? hojeBRT()}T12:00:00-03:00`; // meio-dia de Brasília: o dia não escorrega no fuso
 };
 
-/** Eventos que DESFAZEM um pagamento (só eles tiram o "pago" de uma parcela). */
-const EVENTOS_DESFAZ = ['PAYMENT_REFUNDED', 'PAYMENT_RECEIVED_IN_CASH_UNDONE', 'PAYMENT_CHARGEBACK_REQUESTED'];
-
 /**
- * Aplica no CRM o estado de uma cobrança do Asaas. Vale pra evento de webhook
- * e pro "Sincronizar agora" (evento = 'SYNC'). Reaplicar o mesmo evento não
- * muda nada (o Asaas reenvia quando não recebe 200).
+ * Aplica no CRM o estado de uma cobrança do Asaas. `p` tem que ser a cobrança
+ * LIDA do Asaas (webhook: a rota busca pelo id antes de chamar aqui; sincronizar:
+ * vem da listagem) — nunca o corpo do webhook, que pode ser velho ou forjado.
+ * Reaplicar não muda nada. Qualquer falha de banco lança erro (o Asaas reenvia).
  */
 export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: string, p: AsaasCobranca): Promise<'criada' | 'atualizada' | 'removida' | 'ignorada'> {
   if (!p?.id || typeof p.id !== 'string' || p.id.length > 80) return 'ignorada';
-  let { data: parc } = await db.from('crm_parcelas').select(COLS_PARC).eq('tenant_id', tenantId).eq('asaas_id', p.id).maybeSingle();
+  const r0 = await db.from('crm_parcelas').select(COLS_PARC).eq('tenant_id', tenantId).eq('asaas_id', p.id).maybeSingle();
+  if (r0.error) throw new Error('asaas_buscar: ' + r0.error.message);
+  let parc = r0.data ?? null;
   if (!parc && UUID_RE.test(String(p.externalReference ?? ''))) {
-    // cobrança que NÓS criamos e o webhook chegou antes de gravarmos o id
+    // cobrança que NÓS criamos e o webhook chegou antes de gravarmos o id. Só adota
+    // se for mesmo a nossa: mesmo valor e mesmo pagador do cliente da parcela — a
+    // referência sozinha qualquer um com acesso ao painel do Asaas consegue escrever.
     const r = await db.from('crm_parcelas').select(COLS_PARC).eq('tenant_id', tenantId).eq('id', String(p.externalReference)).is('asaas_id', null).maybeSingle();
-    parc = r.data ?? null;
+    if (r.error) throw new Error('asaas_buscar: ' + r.error.message);
+    const cand = r.data ?? null;
+    if (cand?.lead_id && Math.abs(dinheiro(cand.valor) - dinheiro(p.value)) < 0.005) {
+      const rl = await db.from('leads').select('asaas_cliente_id').eq('id', cand.lead_id).eq('tenant_id', tenantId).maybeSingle();
+      if (rl.error) throw new Error('asaas_buscar: ' + rl.error.message);
+      if (rl.data?.asaas_cliente_id && rl.data.asaas_cliente_id === p.customer) parc = cand;
+    }
   }
 
   if (evento === 'PAYMENT_DELETED' || p.deleted === true) {
@@ -385,6 +469,7 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
     if (!/duplicate|unique/i.test(error.message ?? '')) throw new Error('asaas_inserir: ' + error.message);
     // dois eventos da mesma cobrança ao mesmo tempo: o outro já criou — segue como atualização
     const r = await db.from('crm_parcelas').select(COLS_PARC).eq('tenant_id', tenantId).eq('asaas_id', p.id).maybeSingle();
+    if (r.error) throw new Error('asaas_buscar: ' + r.error.message);
     parc = r.data ?? null;
     if (!parc) return 'ignorada';
   }
@@ -393,7 +478,9 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   if (pago && parc.status !== 'pago') {
     patch.status = 'pago';
     patch.pago_em = pagoEm(p);
-  } else if (!pago && parc.status === 'pago' && EVENTOS_DESFAZ.includes(evento)) {
+  } else if (!pago && parc.status === 'pago' && PAGO_ASAAS.includes(String(parc.asaas_status))) {
+    // estava pago PELO Asaas e o Asaas agora diz que não está (estorno, baixa desfeita,
+    // contestação). Baixa dada à mão no CRM, que o Asaas nunca registrou, não é desfeita.
     patch.status = 'pendente';
     patch.pago_em = null;
   }

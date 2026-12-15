@@ -113,10 +113,11 @@ export interface AsaasCliente {
   phone?: string;
   email?: string;
   notificationDisabled?: boolean;
+  externalReference?: string | null;
   deleted?: boolean;
 }
-export const clientePorCpf = async (c: Conta, cpf: string): Promise<AsaasCliente | null> =>
-  ((await chamar<any>(c, 'GET', `/customers?cpfCnpj=${encodeURIComponent(cpf)}&limit=1`))?.data ?? [])[0] ?? null;
+export const clientesPorCpf = async (c: Conta, cpf: string): Promise<AsaasCliente[]> =>
+  ((await chamar<any>(c, 'GET', `/customers?cpfCnpj=${encodeURIComponent(cpf)}&limit=10`))?.data ?? []) as AsaasCliente[];
 export const obterCliente = (c: Conta, id: string) => chamar<AsaasCliente>(c, 'GET', `/customers/${encodeURIComponent(id)}`);
 export const criarCliente = (c: Conta, corpo: Record<string, unknown>) => chamar<AsaasCliente>(c, 'POST', '/customers', corpo);
 export const atualizarCliente = (c: Conta, id: string, corpo: Record<string, unknown>) =>
@@ -141,6 +142,11 @@ export interface AsaasCobranca {
 /** Cobranças com vencimento a partir de `desde` (AAAA-MM-DD), em páginas de 100. */
 export const listarCobrancas = (c: Conta, offset: number, desde: string) =>
   chamar<{ data?: AsaasCobranca[]; hasMore?: boolean }>(c, 'GET', `/payments?limit=100&offset=${offset}&dueDate%5Bge%5D=${encodeURIComponent(desde)}`);
+/** Cobranças vivas que carregam a referência de uma parcela do CRM (pra nunca criar a mesma duas vezes). */
+export const cobrancasPorReferencia = async (c: Conta, ref: string): Promise<AsaasCobranca[]> =>
+  (((await chamar<any>(c, 'GET', `/payments?externalReference=${encodeURIComponent(ref)}&limit=10`))?.data ?? []) as AsaasCobranca[]).filter(
+    (p) => p && p.deleted !== true && p.externalReference === ref,
+  );
 export const criarCobranca = (c: Conta, corpo: Record<string, unknown>) => chamar<AsaasCobranca>(c, 'POST', '/payments', corpo);
 export const obterCobranca = (c: Conta, id: string) => chamar<AsaasCobranca>(c, 'GET', `/payments/${encodeURIComponent(id)}`);
 export const atualizarCobranca = (c: Conta, id: string, corpo: Record<string, unknown>) =>

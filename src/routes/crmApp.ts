@@ -2752,7 +2752,7 @@ function desenhaListaOutros(){
 }
 var OUTRO_ATUAL=null;
 function abrirChatOutro(cid){
-  OUTRO_ATUAL=cid;CHAT_ATUAL=null;
+  OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
   var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
   var nome=c.nome_contato||c.contato||'(sem nome)';
@@ -2907,7 +2907,7 @@ function pintarReplyBar(){
   b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">'+ic('x',13)+'</button>';
 }
 function abrirChat(id){
-  CHAT_ATUAL=id;OUTRO_ATUAL=null;
+  CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
   var c=l.conversations||{};
@@ -4408,7 +4408,7 @@ function desenhaAsaas(){
   h+='<div class="card"><h3 class="cth">'+ic('chat',16)+'WhatsApp de avisos e cobrança</h3>'+
     '<p class="mini" style="margin:0 0 10px">Um segundo número, só para lembretes e cobrança. O número em que a Júria atende fica protegido, e a Júria nunca responde neste.</p>'+
     asSt(avOk,avOk?'Número conectado':(av.temNumero?'Número desconectado':'Nenhum número conectado'),avOk?'Os lembretes saem por ele. As respostas dos clientes aparecem em Conversas, com a marca Cobrança.':'Sem este número, os lembretes não são enviados.')+
-    asLinha('Usar o número principal se este estiver fora','Não recomendado: cobrança em volume pode levar o WhatsApp a bloquear o número em que a Júria atende.','as_princ',ASA.usarPrincipal,adm,'usar_principal');
+    asLinha('Usar o número principal se este estiver fora','Não recomendado: cobrança em volume pode levar o WhatsApp a bloquear o número em que a Júria atende. E a Júria fica 24 horas sem responder o cliente que receber o lembrete.','as_princ',ASA.usarPrincipal,adm,'usar_principal');
   if(adm)h+='<div class="asbts">'+(avOk?'<button class="btn ghost sm" style="color:var(--erro)" onclick="desconectarAvisos()">Desconectar número</button>':'<button class="btn sm" id="as_qr" onclick="conectarAvisos()">'+(av.temNumero?'Reconectar número':'Conectar número')+'</button>')+'</div>';
   h+='</div></div>';
   var r=ASA.regua||{etapas:[]};
@@ -4435,7 +4435,9 @@ function conectarAsaas(){
   if(chave.length<20){if(er)er.textContent='Cole a chave inteira (ela começa com $aact_).';return}
   if(bt){bt.disabled=true;bt.textContent='Conferindo a chave…'}
   api('/api/crm/asaas/conectar',{method:'POST',body:JSON.stringify({chave:chave})})
-    .then(function(d){if(inp)inp.value='';toast(d.aviso||('Conta conectada'+(d.ambiente==='sandbox'?' (ambiente de teste)':'')),d.aviso?'erro':undefined);ASA=null;renderAsaas()})
+    .then(function(d){if(inp)inp.value='';toast(d.aviso||('Conta conectada'+(d.ambiente==='sandbox'?' (ambiente de teste)':'')),d.aviso?'erro':undefined);
+      if(d.trocouDeConta)toast('É uma conta diferente da anterior: as cobranças em aberto perderam o link antigo. Gere de novo as que precisar.','erro');
+      ASA=null;renderAsaas()})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Conectar conta'}if(er)er.textContent=e.message});
 }
 function desconectarAsaas(){
@@ -4445,7 +4447,7 @@ function desconectarAsaas(){
 function sincronizarAsaas(){
   var bt=document.getElementById('as_sinc');if(bt){bt.disabled=true;bt.textContent='Sincronizando…'}
   api('/api/crm/asaas/sincronizar',{method:'POST'})
-    .then(function(d){toast('Sincronizado: '+(d.novas||0)+' nova(s), '+(d.atualizadas||0)+' atualizada(s)');carregarFinanceiro()})
+    .then(function(d){toast('Sincronizado: '+(d.novas||0)+' nova(s), '+(d.atualizadas||0)+' atualizada(s)'+(d.incompleta?'. A conta tem muitas cobranças: vieram as 1.000 primeiras.':''));carregarFinanceiro()})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Sincronizar agora'}toast(e.message,'erro')});
 }
 function salvarPrefAsaas(campo,valor,inp){
@@ -4589,7 +4591,9 @@ var CANAL_RESP=null;
 function ajustarCanalChat(){
   var el=document.getElementById('wcanal');if(!el)return;
   var tem=(MSGS_CHAT||[]).some(function(m){return m.canal==='avisos'});
-  if(!tem){CANAL_RESP=null;el.classList.add('hidden');el.innerHTML='';return}
+  // só quem vê o Financeiro fala pelo número de cobrança (o servidor confere de novo)
+  var podeCob=!!MODS.asaas&&!!EU&&(!!EU.admin||(EU.financeiro&&EU.financeiro!=='nao'));
+  if(!tem||!podeCob){CANAL_RESP=null;el.classList.add('hidden');el.innerHTML='';return}
   var ult=null;(MSGS_CHAT||[]).forEach(function(m){if(m.role==='user')ult=m});
   CANAL_RESP=ult&&ult.canal==='avisos'?'avisos':null;
   pintaCanalChat();

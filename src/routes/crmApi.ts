@@ -16,7 +16,7 @@ import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, convit
 import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
 import { avisarAgenciaReuniao, avisarAgenciaVenda, enviarPushAgencia } from '../core/central.js';
-import { aoMarcarPaga, aoReabrir, aoExcluir, aoEditar, lerCfg as lerCfgAsaas } from '../asaas/servico.js';
+import { aoMarcarPaga, aoReabrir, aoExcluir, aoEditar, lerCfg as lerCfgAsaas, moduloLigado as moduloAsaasLigado } from '../asaas/servico.js';
 import { estadoAvisos } from '../asaas/regua.js';
 
 /** Financeiro: 403 educado pra quem o escritório não liberou (true = bloqueou). */
@@ -32,13 +32,16 @@ function semFinanceiro(u: CrmUsuario, reply: FastifyReply, editar = false): bool
  * cobrança quando o cliente escreveu por lá (a tela manda canal: 'avisos').
  */
 async function instanciaDeResposta(
-  tenantId: string,
+  u: CrmUsuario,
   canalPedido: unknown,
 ): Promise<{ instancia: string; canal: 'avisos' | null } | { erro: string }> {
+  const tenantId = u.tenant_id;
   if (canalPedido === 'avisos') {
+    // o número de cobrança é do Financeiro: só quem vê o Financeiro fala por ele, e só com o módulo ligado
+    if (!podeVerFinanceiro(u)) return { erro: 'responder pelo número de cobrança exige acesso ao Financeiro' };
     let inst: string | null = null;
     try {
-      inst = (await lerCfgAsaas(tenantId)).cfg?.instancia_avisos ?? null;
+      if (await moduloAsaasLigado(tenantId)) inst = (await lerCfgAsaas(tenantId)).cfg?.instancia_avisos ?? null;
     } catch {
       inst = null;
     }
@@ -284,7 +287,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     );
     if (error && comProcesso) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
     if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ leads: data });
+    // CPF/CNPJ e o id do pagador no Asaas são dado do Financeiro: quem não vê o Financeiro não recebe
+    const leads = podeVerFinanceiro(u)
+      ? data
+      : ((data ?? []) as any[]).map((l) => {
+          const { cpf_cnpj: _c, asaas_cliente_id: _a, ...resto } = l;
+          return resto;
+        });
+    return reply.send({ leads });
   });
 
   app.post('/api/crm/leads', async (req, reply) => {
@@ -436,7 +446,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!lead?.conversation_id || !contato) {
       return reply.code(400).send({ error: 'este lead não tem conversa no WhatsApp' });
     }
-    const saida = await instanciaDeResposta(u.tenant_id, b.canal);
+    const saida = await instanciaDeResposta(u, b.canal);
     if ('erro' in saida) return reply.code(400).send({ error: saida.erro });
     // Responder mensagem específica (citação estilo WhatsApp)
     const citacao = await buscarCitacao(String(b.reply_to ?? ''), lead.conversation_id);
@@ -1491,7 +1501,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (texto.length > 4000) return reply.code(400).send({ error: 'mensagem longa demais' });
     const conv = await conversaEspelhoDoTenant(u, cid);
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
-    const saidaO = await instanciaDeResposta(u.tenant_id, bo.canal);
+    const saidaO = await instanciaDeResposta(u, bo.canal);
     if ('erro' in saidaO) return reply.code(400).send({ error: saidaO.erro });
     const citacaoO = await buscarCitacao(String(bo.reply_to ?? ''), cid);
     let waIdO: string | null = null;
@@ -1805,7 +1815,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'parcela inválida' });
     const b = (req.body ?? {}) as any;
-    const { data: atual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    const { data: atual, error: eAtual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (eAtual) return reply.code(500).send({ error: 'não consegui abrir a parcela agora — tente de novo' });
     if (!atual) return reply.code(404).send({ error: 'parcela não encontrada' });
     const patch: Record<string, unknown> = {};
     const edicao: { valor?: number; vencimento?: string; descricao?: string } = {};
@@ -1847,7 +1858,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (semFinanceiro(u, reply, true)) return;
     const { id } = req.params as { id: string };
     if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'parcela inválida' });
-    const { data: atual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    const { data: atual, error: eAtual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    // sem conseguir ler, não apaga: a parcela pode ter um boleto vivo no Asaas
+    if (eAtual) return reply.code(500).send({ error: 'não consegui abrir a parcela agora — tente de novo' });
     if (atual) {
       // com cobrança no Asaas, apaga lá primeiro — boleto órfão continuaria cobrando o cliente
       const g = await aoExcluir(u.tenant_id, atual);

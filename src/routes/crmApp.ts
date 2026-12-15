@@ -42,7 +42,7 @@ const HTML = `<!doctype html>
   --texto:#f4f2ec;--t2:#cdc8bc;--muted:#9b968c;--t4:#6e6a60;
   /* bordas hairline (desaparecem quando você não procura) */
   --linha:rgba(244,242,236,.09);--linha2:rgba(244,242,236,.16);
-  --ok:#3ecf8e;--erro:#ff6b5e;--azul:#6db3f2;--roxo:#b58ce6;
+  --ok:#3ecf8e;--erro:#ff6b5e;--azul:#6db3f2;--roxo:#b58ce6;--fin-in:#12a88a;--fin-out:#e56a4a;
   --foco:rgba(232,184,75,.55);
   --r1:8px;--r2:11px;--r3:14px;--r4:18px;
   --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
@@ -109,6 +109,8 @@ input::placeholder,textarea::placeholder{color:var(--t4)}
 aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:14px 12px 0;display:flex;flex-direction:column;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 aside::-webkit-scrollbar{display:none}
 aside .perfilbt{padding-right:10px}
+aside .perfilbt>span:nth-child(2){min-width:0;flex:1 1 auto;overflow:hidden}
+aside .perfilbt>span:nth-child(2) b,aside .perfilbt .cargo{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 aside .marca{min-height:48px}
 aside button.mi{line-height:16px;height:30px}
 .mrecolhe{min-height:34px;flex-shrink:0}
@@ -328,6 +330,7 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .sw input:disabled+i{opacity:.5}
 .finabas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.finabas::-webkit-scrollbar{display:none}.finabas button{white-space:nowrap}
 .fingraf{width:100%;height:auto;display:block;margin:4px 0 8px}
+.fdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;flex-shrink:0}
 .finvar{display:block;font-size:10.5px;font-weight:700;margin-top:2px}.finvar.up{color:var(--ok)}.finvar.dn{color:var(--erro)}
 .fincat{margin-bottom:10px;font-size:12.5px}.fincat div{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}.fincat span{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fincat i{display:block;height:6px;border-radius:4px;background:var(--sup1);overflow:hidden}.fincat u{display:block;height:100%;background:var(--dourado);border-radius:4px}
@@ -546,6 +549,7 @@ tbody tr{transition:background .12s ease}
 .deb{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin:5px 4px 0 0;background:var(--sup2);color:var(--muted)}
 .pqwrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 .pq{background:var(--sup1);border:1px solid var(--linha);color:var(--texto);font:inherit;font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px;cursor:pointer}
+.pq.off{opacity:.45;border-style:dashed}
 .pq.on{background:rgba(232,184,75,.16);border-color:rgba(232,184,75,.6);color:var(--dourado)}
 .lqwrap{position:relative}
 .lqres{display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:220px;overflow:auto}
@@ -756,7 +760,7 @@ body.claro{--bg:#f3f0e9;--sup1:#faf7f0;--sup2:#ffffff;--sup3:#ffffff;--preto:#ff
   --dourado:#a87d1c;--dourado2:#8f6a15;
   --texto:#241f16;--t2:#4d463a;--muted:#847c6d;--t4:#a89f8e;
   --linha:rgba(36,31,22,.1);--linha2:rgba(36,31,22,.18);--foco:rgba(168,125,28,.5);
-  --ok:#1e9e63;--erro:#d64536;--azul:#2f77c4;--roxo:#7c4fc4;color-scheme:light}
+  --ok:#1e9e63;--erro:#d64536;--azul:#2f77c4;--roxo:#7c4fc4;--fin-in:#0f8f76;--fin-out:#d4553a;color-scheme:light}
 body.claro input,body.claro select,body.claro textarea{background:#faf7f0}
 body.claro .kpi,body.claro .card,body.claro .twrap,body.claro table{box-shadow:0 1px 2px rgba(70,55,20,.05)}
 body.claro .toast{box-shadow:0 12px 32px rgba(50,38,12,.25)}
@@ -872,8 +876,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.2';
+var VERSAO='2.7.3';
 var NOVIDADES=[
+ {v:'2.7.3',data:'15/12/2026',titulo:'Grupo do caso com a equipe',itens:[
+  'Financeiro com visual mais sóbrio: valores em branco, cor só num ponto ao lado do rótulo, e barras em tons que não se confundem nem pra quem tem daltonismo',
+  'Ao criar o grupo de WhatsApp do caso, marque quem do escritório entra junto: o sistema usa o WhatsApp cadastrado de cada pessoa',
+  'Meu perfil ganhou o campo "Seu WhatsApp": cada pessoa cadastra o seu (o administrador também pode, em Equipe)'
+ ]},
  {v:'2.7.2',data:'15/12/2026',titulo:'Ajustes de uso',itens:[
   'Intimações agora é fixa no menu (saiu dos Módulos)',
   'Quadro de Demandas: as colunas têm corpo mesmo vazias, com a dica do que vai ali',
@@ -1277,6 +1286,8 @@ function modalPerfil(){
   '<label style="text-align:center;cursor:pointer;color:var(--dourado);display:block">Trocar foto (sua foto ou a logo do escritório)'+
   '<input type="file" accept="image/*" style="display:none" onchange="trocarFoto(event)"/></label>'+
   '<label>Seu nome</label><input id="pf_nome" value="'+esc(localStorage.getItem('crm_nome')||'')+'"/>'+
+  '<label>Seu WhatsApp (com DDD)</label><input id="pf_tel" inputmode="tel" placeholder="(82) 99999-8888"/>'+
+  '<p class="mini" style="margin:4px 0 0">Serve pra te colocar nos grupos de WhatsApp dos casos. Só o sistema usa.</p>'+
   '<div class="erroMsg" id="pf_erro"></div>'+
   '<div class="duo" style="margin-top:12px"><button class="btn" onclick="salvarPerfil()">Salvar</button>'+
   '<button class="btn ghost sm" onclick="FOTO_TMP=\\'\\';pintarAvatar(document.getElementById(\\'pf_prev\\'),null,\\''+esc(ini.charAt(0))+'\\')">Remover foto</button></div>'+
@@ -1287,7 +1298,10 @@ function modalPerfil(){
   abrirModal(h);
   pintarAvatar(document.getElementById('pf_prev'),localStorage.getItem('crm_foto'),ini);
   renderPushBox();
+  PF_TEL0=null;
+  api('/api/crm/perfil').then(function(p){var t=document.getElementById('pf_tel');if(t&&p){PF_TEL0=String(p.telefone||'');if(!t.value)t.value=PF_TEL0}}).catch(function(){});
 }
+var PF_TEL0=null;
 function trocarFoto(ev){
   var f=ev.target.files&&ev.target.files[0];if(!f)return;
   var rd=new FileReader();
@@ -1307,7 +1321,12 @@ function trocarFoto(ev){
 function salvarPerfil(){
   var body={nome:document.getElementById('pf_nome').value.trim()};
   if(FOTO_TMP!==null)body.foto=FOTO_TMP||null;
-  api('/api/crm/perfil',{method:'PATCH',body:JSON.stringify(body)}).then(function(){
+  var tl=document.getElementById('pf_tel');
+  // só manda o WhatsApp se o cadastro atual já carregou e a pessoa mudou (não apaga por engano)
+  if(tl&&PF_TEL0!==null&&tl.value.replace(/\\D/g,'')!==PF_TEL0.replace(/\\D/g,''))body.telefone=tl.value.trim();
+  api('/api/crm/perfil',{method:'PATCH',body:JSON.stringify(body)}).then(function(rp){
+    if(body.telefone!==undefined)carregarTime().catch(function(){});
+    if(rp&&rp.telefoneSalvo===false)setTimeout(function(){toast('O WhatsApp ainda não pôde ser salvo. Peça pra HENRIQUECER ativar (atualização do banco).','erro')},400);
     if(body.nome)localStorage.setItem('crm_nome',body.nome);
     if(FOTO_TMP===''){localStorage.removeItem('crm_foto')}
     else if(FOTO_TMP)localStorage.setItem('crm_foto',FOTO_TMP);
@@ -2061,25 +2080,43 @@ function abrirLead(id){
   }).catch(function(){});
 }
 // ---- grupo do caso no WhatsApp (criação manual) ----
+var GP_TMP=[];
 function modalGrupo(id){
   var l=LEADS.find(function(x){return x.id===id})||{};
   var nome=l.nome||(l.conversations||{}).nome_contato||'Cliente';
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>👥 Criar grupo do caso</h3>'+
+  GP_TMP=[];
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('users')+' Criar grupo do caso</h3>'+
   '<p class="mini">O grupo é criado pelo WhatsApp do escritório, já com o cliente e o advogado dentro. Se a privacidade do cliente impedir a entrada automática, ele recebe o link de convite na conversa.</p>'+
   '<label>Nome do grupo</label><input id="gp_nome" value="Caso — '+esc(nome)+'"/>'+
-  '<label>Outros participantes (opcional — números com DDD, separados por vírgula)</label><input id="gp_extras" placeholder="82999998888, 82988887777"/>'+
+  (TIME.length?'<label>Quem do escritório entra no grupo</label><div class="pqwrap" id="gp_pq"></div><p class="mini" id="gp_dica" style="margin:4px 0 0"></p>':'')+
+  '<label>Outros números (opcional — com DDD, separados por vírgula)</label><input id="gp_extras" placeholder="82999998888, 82988887777"/>'+
   '<label>Mensagem de boas-vindas (opcional)</label><textarea id="gp_msg" rows="2" placeholder="Olá! Criamos este grupo para acompanhar seu caso de pertinho. 💛"></textarea>'+
   '<div class="erroMsg" id="gp_erro"></div>'+
   '<button class="btn" style="width:100%;margin-top:12px" id="gp_bt" onclick="criarGrupoCaso(\\''+id+'\\')">Criar grupo no WhatsApp</button>');
+  pintarGpPq();
 }
+function pintarGpPq(){
+  var el=document.getElementById('gp_pq');if(!el)return;
+  el.innerHTML=TIME.map(function(m){
+    var on=GP_TMP.indexOf(m.id)>-1;var nm=esc(String(m.nome||'').split(/\\s+/).slice(0,2).join(' '))+(m.id===euId()?' (eu)':'');
+    if(!m.tel)return '<button type="button" class="pq off" title="Sem WhatsApp cadastrado. A pessoa cadastra em Meu perfil, ou o administrador em Equipe" onclick="dicaGpSemTel()">'+nm+'</button>';
+    return '<button type="button" class="pq'+(on?' on':'')+'" onclick="alternarGp(\\''+m.id+'\\')">'+(on?ic('check',12)+' ':'')+nm+'</button>';
+  }).join('');
+  var d=document.getElementById('gp_dica');
+  if(d&&!d.textContent&&TIME.some(function(m){return !m.tel}))d.textContent='Nome apagado = sem WhatsApp cadastrado. Cada pessoa cadastra o seu em Meu perfil.';
+}
+function alternarGp(id){var i=GP_TMP.indexOf(id);if(i>-1)GP_TMP.splice(i,1);else GP_TMP.push(id);pintarGpPq()}
+function dicaGpSemTel(){toast('Essa pessoa ainda não tem WhatsApp cadastrado. Ela cadastra em Meu perfil, ou o administrador em Equipe.','erro')}
 function criarGrupoCaso(id){
   var bt=document.getElementById('gp_bt');bt.disabled=true;bt.textContent='Criando…';
   api('/api/crm/leads/'+id+'/grupo',{method:'POST',body:JSON.stringify({
     nome:document.getElementById('gp_nome').value,
     extras:document.getElementById('gp_extras').value,
+    membros:GP_TMP.slice(),
     mensagem:document.getElementById('gp_msg').value
   })}).then(function(d){
     bt.textContent='✓ Grupo criado!';bt.style.background='var(--ok)';
+    if(d&&d.semWhats&&d.semWhats.length)toast('Grupo criado, mas sem '+d.semWhats.join(', ')+' (sem WhatsApp cadastrado)','erro');
     setTimeout(fecharModal,1200);
   }).catch(function(e){
     bt.disabled=false;bt.textContent='Criar grupo no WhatsApp';
@@ -3790,13 +3827,13 @@ function grafMeses(lista){
   [0.25,0.5,0.75,1].forEach(function(f){var y=H-pb-(H-pb-pt)*f;s+='<line x1="10" x2="'+(W-10)+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--linha)"/>'});
   // resultado acumulado: linha dourada por cima das barras (negativo encosta no zero)
   var pts=lista.map(function(m,i){var x=10+gw*i+gw/2;var v=Math.max(0,m.acumulado||0);return x+','+(H-pb-(H-pb-pt)*v/max)}).join(' ');
-  if(lista.length>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:var(--dourado);stroke-width:2.5;stroke-linejoin:round"/>';
-  lista.forEach(function(m,i){var x=10+gw*i+gw/2;var v=Math.max(0,m.acumulado||0);s+='<circle cx="'+x+'" cy="'+(H-pb-(H-pb-pt)*v/max)+'" r="3.5" style="fill:var(--dourado)"><title>'+mesRot(m.mes)+' · acumulado '+brl(m.acumulado||0)+'</title></circle>'});
+  if(lista.length>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:var(--dourado);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>';
+  lista.forEach(function(m,i){var x=10+gw*i+gw/2;var v=Math.max(0,m.acumulado||0);s+='<circle cx="'+x+'" cy="'+(H-pb-(H-pb-pt)*v/max)+'" r="4" style="fill:var(--dourado);stroke:var(--sup2);stroke-width:2"><title>'+mesRot(m.mes)+' · acumulado '+brl(m.acumulado||0)+'</title></circle>'});
   lista.forEach(function(m,i){
     var x=10+gw*i+gw/2;
     var he=(H-pb-pt)*m.entrou/max,hs=(H-pb-pt)*m.saiu/max;
-    s+='<rect x="'+(x-bw-2)+'" y="'+(H-pb-he)+'" width="'+bw+'" height="'+Math.max(he,m.entrou?2:0)+'" rx="3" style="fill:var(--ok)"><title>'+mesRot(m.mes)+' · entrou '+brl(m.entrou)+'</title></rect>';
-    s+='<rect x="'+(x+2)+'" y="'+(H-pb-hs)+'" width="'+bw+'" height="'+Math.max(hs,m.saiu?2:0)+'" rx="3" style="fill:var(--erro)"><title>'+mesRot(m.mes)+' · saiu '+brl(m.saiu)+'</title></rect>';
+    s+='<rect x="'+(x-bw-2)+'" y="'+(H-pb-he)+'" width="'+bw+'" height="'+Math.max(he,m.entrou?2:0)+'" rx="4" style="fill:var(--fin-in)"><title>'+mesRot(m.mes)+' · entrou '+brl(m.entrou)+'</title></rect>';
+    s+='<rect x="'+(x+2)+'" y="'+(H-pb-hs)+'" width="'+bw+'" height="'+Math.max(hs,m.saiu?2:0)+'" rx="4" style="fill:var(--fin-out)"><title>'+mesRot(m.mes)+' · saiu '+brl(m.saiu)+'</title></rect>';
     s+='<text x="'+x+'" y="'+(H-8)+'" text-anchor="middle" style="fill:var(--muted);font-size:11px">'+mesRot(m.mes)+'</text>';
   });
   return s+'</svg>';
@@ -3828,15 +3865,15 @@ function desenhaFinGeral(){
   var ant=r.mesAMes[r.mesAMes.length-2];
   var varia=function(a,b){if(!b)return '';var p=Math.round((a-b)/b*100);return '<span class="finvar '+(p>=0?'up':'dn')+'">'+(p>=0?'▲ ':'▼ ')+Math.abs(p)+'% vs mês anterior</span>'};
   var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
-    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(mesAt.entrou)+'</div><div class="l">Entrou no mês '+(ant?varia(mesAt.entrou,ant.entrou):'')+'</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(mesAt.saiu)+'</div><div class="l">Saiu no mês</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:'+(mesAt.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(mesAt.resultado)+'</div><div class="l">Resultado do mês</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(mesAt.entrou)+'</div><div class="l"><i class="fdot" style="background:var(--fin-in)"></i>Entrou no mês '+(ant?varia(mesAt.entrou,ant.entrou):'')+'</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(mesAt.saiu)+'</div><div class="l"><i class="fdot" style="background:var(--fin-out)"></i>Saiu no mês</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(mesAt.resultado)+'</div><div class="l"><i class="fdot" style="background:'+(mesAt.resultado>=0?'var(--ok)':'var(--erro)')+'"></i>Resultado do mês</div></div>'+
     '<div class="kpi"><div class="n din">'+brl(mesAt.aReceber)+'</div><div class="l">Ainda a receber no mês</div></div>'+
     '<div class="kpi"><div class="n din">'+brl(mesAt.aPagar)+'</div><div class="l">Ainda a pagar no mês</div></div>'+
-    '<div class="kpi" style="cursor:pointer" onclick="FIN.aba=\\'inad\\';renderFinanceiro()"><div class="n din" style="color:var(--erro)">'+brl(r.inadimplencia.total)+'</div><div class="l">Em atraso · '+r.inadimplencia.clientes+' cliente(s)</div></div></div>';
+    '<div class="kpi" style="cursor:pointer" onclick="FIN.aba=\\'inad\\';renderFinanceiro()"><div class="n din">'+brl(r.inadimplencia.total)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Em atraso · '+r.inadimplencia.clientes+' cliente(s)</div></div></div>';
   h+='<div class="g2" style="display:grid;grid-template-columns:2fr 1fr;gap:14px">'+
     '<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Entrou × saiu por mês</h3>'+selMesesFin()+'</div>'+grafMeses(r.mesAMes)+
-    '<div class="mini"><span class="dotleg" style="background:var(--ok)"></span>Entrou <span class="dotleg" style="background:var(--erro);margin-left:10px"></span>Saiu <span class="dotleg" style="background:var(--dourado);margin-left:10px"></span>Resultado acumulado · passe o mouse pra ver os valores</div></div>'+
+    '<div class="mini"><span class="dotleg" style="background:var(--fin-in)"></span>Entrou <span class="dotleg" style="background:var(--fin-out);margin-left:10px"></span>Saiu <span class="dotleg" style="background:var(--dourado);margin-left:10px"></span>Resultado acumulado · passe o mouse pra ver os valores</div></div>'+
     '<div class="card"><h3 style="margin:0 0 10px">Para onde foi o dinheiro</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+'</div></div>';
   c.innerHTML=h;
 }
@@ -3857,20 +3894,20 @@ function desenhaResultado(){
   else L.reverse();
   var T=r.totais;var mg=T.entrou>0?Math.round(T.resultado/T.entrou*1000)/10:null;
   var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
-    '<div class="kpi"><div class="n din" style="color:'+(T.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(T.resultado)+'</div><div class="l">Resultado do período'+(mg!=null?' · margem '+String(mg).replace('.',',')+'%':'')+'</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(T.entrou)+'</div><div class="l">Receita recebida</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(T.saiu)+'</div><div class="l">Despesa paga</div></div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(T.resultado)+'</div><div class="l"><i class="fdot" style="background:'+(T.resultado>=0?'var(--ok)':'var(--erro)')+'"></i>Resultado do período'+(mg!=null?' · margem '+String(mg).replace('.',',')+'%':'')+'</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(T.entrou)+'</div><div class="l"><i class="fdot" style="background:var(--ok)"></i>Receita recebida</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(T.saiu)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Despesa paga</div></div></div>'+
     '<div class="row"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1 1 auto">'+selMesesFin()+
     '<select style="max-width:190px" onchange="FIN.ordem=this.value;desenhaResultado()"><option value="mes"'+(FIN.ordem==='mes'?' selected':'')+'>Mais recente primeiro</option><option value="melhor"'+(FIN.ordem==='melhor'?' selected':'')+'>Melhor mês primeiro</option><option value="pior"'+(FIN.ordem==='pior'?' selected':'')+'>Pior mês primeiro</option></select></div>'+
     '<button class="btn ghost sm" onclick="exportarResultado()">Exportar planilha (CSV)</button></div>';
   h+='<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Resultado acumulado</h3>'+
     grafArea(r.mesAMes.map(function(m){return mesRot(m.mes)}),[
       {nome:'Resultado acumulado',cor:'var(--dourado)',area:true,vals:r.mesAMes.map(function(m){return m.acumulado||0})},
-      {nome:'Entrou',cor:'var(--ok)',tracejado:true,vals:r.mesAMes.map(function(m){return m.entrou})},
-      {nome:'Saiu',cor:'var(--erro)',tracejado:true,vals:r.mesAMes.map(function(m){return m.saiu})}])+'</div>';
+      {nome:'Entrou',cor:'var(--fin-in)',tracejado:true,vals:r.mesAMes.map(function(m){return m.entrou})},
+      {nome:'Saiu',cor:'var(--fin-out)',tracejado:true,vals:r.mesAMes.map(function(m){return m.saiu})}])+'</div>';
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Resultado</th><th>Margem</th><th>Acumulado</th><th>A receber (aberto)</th><th>A pagar (aberto)</th></tr></thead><tbody>';
   L.forEach(function(m){
-    h+='<tr style="cursor:default"><td><b>'+mesRot(m.mes)+'</b></td><td style="color:var(--ok)">'+brl(m.entrou)+'</td><td style="color:var(--erro)">'+brl(m.saiu)+'</td>'+
+    h+='<tr style="cursor:default"><td><b>'+mesRot(m.mes)+'</b></td><td>'+brl(m.entrou)+'</td><td>'+brl(m.saiu)+'</td>'+
       '<td style="font-weight:800;color:'+(m.resultado>=0?'var(--ok)':'var(--erro)')+'">'+brl(m.resultado)+'</td>'+
       '<td>'+(m.margem==null?'<span class="mini">—</span>':String(m.margem).replace('.',',')+'%')+'</td><td style="font-weight:700">'+brl(m.acumulado)+'</td>'+
       '<td class="mini">'+brl(m.aReceber)+'</td><td class="mini">'+brl(m.aPagar)+'</td></tr>';
@@ -3898,20 +3935,20 @@ function desenhaFluxo(){
   var c=document.getElementById('finConteudo');var r=FIN.rel;if(!c||!r)return;
   var f=r.fluxo;
   var h=finAviso()+'<div class="kpis" style="margin-bottom:14px">'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoReceber)+'</div><div class="l">Atrasado pra receber</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</div><div class="l">Atrasado pra pagar</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:'+((f.semanas.length&&f.semanas[f.semanas.length-1].saldo>=0)?'var(--ok)':'var(--erro)')+'">'+brl(f.semanas.length?f.semanas[f.semanas.length-1].saldo:0)+'</div><div class="l">Saldo previsto em 3 meses</div></div></div>';
+    '<div class="kpi"><div class="n din">'+brl(f.atrasadoReceber)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Atrasado pra receber</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(f.atrasadoPagar)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Atrasado pra pagar</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(f.semanas.length?f.semanas[f.semanas.length-1].saldo:0)+'</div><div class="l"><i class="fdot" style="background:'+((f.semanas.length&&f.semanas[f.semanas.length-1].saldo>=0)?'var(--ok)':'var(--erro)')+'"></i>Saldo previsto em 3 meses</div></div></div>';
   if(f.semanas.length>1)h+='<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Saldo previsto, semana a semana</h3>'+
     grafArea(f.semanas.map(function(s){return dataBR(s.de).slice(0,5)}),[
       {nome:'Saldo acumulado',cor:'var(--dourado)',area:true,vals:f.semanas.map(function(s){return s.saldo})},
-      {nome:'Vai entrar',cor:'var(--ok)',tracejado:true,vals:f.semanas.map(function(s){return s.entra})},
-      {nome:'Vai sair',cor:'var(--erro)',tracejado:true,vals:f.semanas.map(function(s){return s.sai})}],230)+'</div>';
+      {nome:'Vai entrar',cor:'var(--fin-in)',tracejado:true,vals:f.semanas.map(function(s){return s.entra})},
+      {nome:'Vai sair',cor:'var(--fin-out)',tracejado:true,vals:f.semanas.map(function(s){return s.sai})}],230)+'</div>';
   var max=1;f.semanas.forEach(function(s){max=Math.max(max,Math.abs(s.saldo))});
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Semana</th><th>Vai entrar</th><th>Vai sair</th><th>Saldo acumulado</th><th style="width:30%"></th></tr></thead><tbody>';
   if(f.atrasadoReceber||f.atrasadoPagar)h+='<tr style="cursor:default;background:rgba(255,107,94,.05)"><td><b>Vencido em aberto</b></td><td style="color:var(--ok)">'+brl(f.atrasadoReceber)+'</td><td style="color:var(--erro)">'+brl(f.atrasadoPagar)+'</td><td colspan="2" class="mini">já venceu e ainda não foi pago — não entra no saldo abaixo</td></tr>';
   f.semanas.forEach(function(s){
     var p=Math.round(Math.abs(s.saldo)/max*100);
-    h+='<tr style="cursor:default"><td>'+dataBR(s.de).slice(0,5)+' – '+dataBR(s.ate).slice(0,5)+'</td><td style="color:var(--ok)">'+brl(s.entra)+'</td><td style="color:var(--erro)">'+brl(s.sai)+'</td>'+
+    h+='<tr style="cursor:default"><td>'+dataBR(s.de).slice(0,5)+' – '+dataBR(s.ate).slice(0,5)+'</td><td>'+brl(s.entra)+'</td><td>'+brl(s.sai)+'</td>'+
       '<td style="font-weight:800;color:'+(s.saldo>=0?'var(--ok)':'var(--erro)')+'">'+brl(s.saldo)+'</td><td><div class="finbarra"><i class="'+(s.saldo>=0?'pos':'neg')+'" style="width:'+p+'%"></i></div></td></tr>';
   });
   h+='</tbody></table></div><p class="mini" style="margin-top:10px">Projeção do que vence a partir de hoje (honorários, despesas e receitas em aberto). Não inclui o saldo que já está no banco nem os atrasados.</p>';
@@ -3923,7 +3960,7 @@ function desenhaInad(){
   var T=r.totais;
   var h='<div class="kpis" style="margin-bottom:14px">'+
     '<div class="kpi"><div class="n din">'+brl(T.faturado)+'</div><div class="l">Faturado no período</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(I.total)+'</div><div class="l">Vencido em aberto · '+I.clientes+' cliente(s)</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(I.total)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Vencido em aberto · '+I.clientes+' cliente(s)</div></div>'+
     '<div class="kpi"><div class="n din">'+brl(I.totalAberto||0)+'</div><div class="l">Total em aberto (hoje)</div></div>'+
     '<div class="kpi"><div class="n">'+String(I.taxaMesAtual).replace('.',',')+'%</div><div class="l">Inadimplência do mês</div></div></div>';
   // quanto tempo está vencido + inadimplência por mês
@@ -3988,8 +4025,8 @@ function desenhaLanc(){
     '<input placeholder="Buscar descrição, '+(tipo==='despesa'?'fornecedor':'pagador')+' ou categoria" value="'+esc(FIN.busca)+'" oninput="FIN.busca=this.value;clearTimeout(window.__fb);window.__fb=setTimeout(function(){desenhaLanc();var i=document.querySelector(\\'.ipfiltros>input\\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"/></div>';
   h=h.replace('</div><select','<button class="btn ghost sm" onclick="gerenciarCategorias(\\''+tipo+'\\')" title="Criar ou apagar categorias próprias">Categorias</button></div><select');
   h+='<div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="n din">'+brl(tot)+'</div><div class="l">Total do mês</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(pago)+'</div><div class="l">'+(tipo==='despesa'?'Pago':'Recebido')+'</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:#e8a33d">'+brl(aberto)+'</div><div class="l">Em aberto</div></div></div>';
+    '<div class="kpi"><div class="n din">'+brl(pago)+'</div><div class="l"><i class="fdot" style="background:var(--ok)"></i>'+(tipo==='despesa'?'Pago':'Recebido')+'</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(aberto)+'</div><div class="l"><i class="fdot" style="background:#e8a33d"></i>Em aberto</div></div></div>';
   if(!L.length){c.innerHTML=h+'<div class="card">'+vz(tipo==='despesa'?'Nenhuma despesa neste mês':'Nenhuma receita avulsa neste mês',tipo==='despesa'?'Lance aluguel, salários, impostos, custas… Conta fixa? Marque "todo mês" e ela se lança sozinha.':'Êxito, consultoria avulsa, reembolso de custas — o que não for parcela de honorário.')+'</div>';return}
   h+='<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Vencimento</th><th>Descrição</th><th>'+(tipo==='despesa'?'Fornecedor':'Pagador')+'</th><th>Categoria</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody>';
   L.forEach(function(l){
@@ -4110,8 +4147,8 @@ function renderHonorarios(){
   h+='<p class="mini" style="margin:0 0 14px">Parcelas dos honorários com vencimento. Atrasadas geram aviso no celular todo dia de manhã (ative no seu perfil).</p>';
   h+='<div class="kpis" style="margin-bottom:14px">'+
     '<div class="kpi"><div class="n din">'+brl(recMes)+'</div><div class="l">A receber no mês</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--erro)">'+brl(atr)+'</div><div class="l">Atrasado</div></div>'+
-    '<div class="kpi"><div class="n din" style="color:var(--ok)">'+brl(pagoMes)+'</div><div class="l">Recebido no mês</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(atr)+'</div><div class="l"><i class="fdot" style="background:var(--erro)"></i>Atrasado</div></div>'+
+    '<div class="kpi"><div class="n din">'+brl(pagoMes)+'</div><div class="l"><i class="fdot" style="background:var(--ok)"></i>Recebido no mês</div></div>'+
     '<div class="kpi"><div class="n din">'+brl(pend)+'</div><div class="l">Pendente (total)</div></div></div>';
   if(PARC_MIG){h+='<div class="card">O financeiro ainda está sendo preparado pra este escritório — avise a HENRIQUECER.</div>';el.innerHTML=h;return}
   if(!PARC.length){

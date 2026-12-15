@@ -1554,6 +1554,17 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const n = normaliza(extra);
       if (n) participantes.add(n);
     }
+    // Colaboradores marcados: o número vem do cadastro de cada um (nunca do navegador)
+    const semWhats: string[] = [];
+    const marcados = idsDe(b.membros);
+    if (marcados.length) {
+      const equipe = await membrosDoEscritorio(u.tenant_id);
+      for (const m of equipe.filter((x) => marcados.includes(x.id))) {
+        const n = normaliza(m.telefone);
+        if (n) participantes.add(n);
+        else semWhats.push(m.nome.split(/\s+/)[0]);
+      }
+    }
     try {
       const grupo = await criarGrupo(tenant.evolution_instance, nomeGrupo, [...participantes]);
       const groupJid = grupo?.id ?? grupo?.groupJid ?? grupo?.gid ?? null;
@@ -1573,7 +1584,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       logger.info({ tenant: u.tenant_id, lead: id, grupo: groupJid }, 'Grupo do caso criado pelo CRM');
-      return reply.send({ ok: true, grupo: nomeGrupo });
+      return reply.send({ ok: true, grupo: nomeGrupo, semWhats });
     } catch (err: any) {
       logger.error({ err }, 'Falha ao criar grupo do caso');
       return reply.code(502).send({ error: 'não consegui criar o grupo — o WhatsApp do escritório está conectado?' });
@@ -1981,9 +1992,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     try {
-      const { data, error } = await db.from('crm_usuarios').select('nome, email, foto').eq('id', u.id).maybeSingle();
+      let r: any = await db.from('crm_usuarios').select('nome, email, foto, telefone').eq('id', u.id).maybeSingle();
+      if (r.error) r = await db.from('crm_usuarios').select('nome, email, foto').eq('id', u.id).maybeSingle();
+      const { data, error } = r;
       if (error) throw error;
-      return reply.send({ nome: data?.nome ?? u.nome, email: data?.email ?? u.email, foto: (data as any)?.foto ?? null });
+      return reply.send({ nome: data?.nome ?? u.nome, email: data?.email ?? u.email, foto: data?.foto ?? null, telefone: data?.telefone ?? '' });
     } catch {
       // Coluna foto ainda sem migração — devolve o básico sem quebrar.
       return reply.send({ nome: u.nome, email: u.email, foto: null });
@@ -1993,16 +2006,29 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/api/crm/perfil', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
-    const b = (req.body ?? {}) as { nome?: string; foto?: string | null };
+    const b = (req.body ?? {}) as { nome?: string; foto?: string | null; telefone?: string | null };
     const patch: Record<string, unknown> = {};
     if (b.nome !== undefined && b.nome.trim()) patch.nome = b.nome.trim();
+    if (b.telefone !== undefined) {
+      const dig = String(b.telefone ?? '').replace(/\D/g, '');
+      if (dig && (dig.length < 10 || dig.length > 13)) return reply.code(400).send({ error: 'WhatsApp inválido — informe com DDD' });
+      patch.telefone = dig || null;
+    }
     if (b.foto !== undefined) {
       if (b.foto === null || b.foto === '') patch.foto = null;
       else if (/^data:image\/(jpeg|png|webp);base64,/.test(b.foto) && b.foto.length <= 200_000) patch.foto = b.foto;
       else return reply.code(400).send({ error: 'imagem inválida ou grande demais' });
     }
     if (Object.keys(patch).length === 0) return reply.code(400).send({ error: 'nada para atualizar' });
-    const { error } = await db.from('crm_usuarios').update(patch).eq('id', u.id);
+    let { error } = await db.from('crm_usuarios').update(patch).eq('id', u.id);
+    let telefoneSalvo = 'telefone' in patch;
+    if (error && 'telefone' in patch && /telefone|column/i.test(error.message ?? '')) {
+      // banco ainda sem a coluna do telefone: salva o resto e avisa que o WhatsApp não foi gravado
+      delete patch.telefone;
+      telefoneSalvo = false;
+      error = Object.keys(patch).length ? (await db.from('crm_usuarios').update(patch).eq('id', u.id)).error : null;
+      if (!error) return reply.send({ ok: true, telefoneSalvo: false });
+    }
     if (error) {
       logger.error({ err: error }, 'Falha ao salvar perfil do CRM');
       return reply.code(500).send({ error: 'não consegui salvar — a migração v1.4 já foi rodada no Supabase?' });
@@ -2352,12 +2378,19 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (ehAdmin(u) || d.visibilidade !== 'envolvidos') return true;
     return envolvidoNa(u, d);
   }
-  async function membrosDoEscritorio(tenantId: string): Promise<{ id: string; nome: string; email: string }[]> {
-    let r = await db.from('crm_usuarios').select('id, nome, email, ativo').eq('tenant_id', tenantId).limit(100);
-    if (r.error) r = (await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', tenantId).limit(100)) as any;
+  async function membrosDoEscritorio(tenantId: string): Promise<{ id: string; nome: string; email: string; telefone: string }[]> {
+    let r: any = await db.from('crm_usuarios').select('id, nome, email, ativo, telefone').eq('tenant_id', tenantId).limit(100);
+    // sem a coluna do telefone ainda dá pra manter o filtro de quem está ativo
+    if (r.error) r = await db.from('crm_usuarios').select('id, nome, email, ativo').eq('tenant_id', tenantId).limit(100);
+    if (r.error) r = await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', tenantId).limit(100);
     return ((r.data ?? []) as any[])
       .filter((m) => m.ativo !== false && !String(m.email ?? '').endsWith('@henriquecer.crm'))
-      .map((m) => ({ id: m.id, nome: String(m.nome || m.email || ''), email: String(m.email ?? '') }));
+      .map((m) => ({
+        id: m.id,
+        nome: String(m.nome || m.email || ''),
+        email: String(m.email ?? ''),
+        telefone: String(m.telefone ?? '').replace(/\D/g, ''),
+      }));
   }
   const dataBR = (iso: unknown) => {
     const s = String(iso ?? '').slice(0, 10);
@@ -2412,7 +2445,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const membros = await membrosDoEscritorio(u.tenant_id);
-    return reply.send({ membros: membros.map((m) => ({ id: m.id, nome: m.nome })), eu: u.id, d3: await temDemandas3(), admin: ehAdmin(u) });
+    return reply.send({ membros: membros.map((m) => ({ id: m.id, nome: m.nome, tel: m.telefone.length >= 10 })), eu: u.id, d3: await temDemandas3(), admin: ehAdmin(u) });
   });
 
   // ---------- Grupos de trabalho ----------

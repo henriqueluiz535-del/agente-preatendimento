@@ -1216,7 +1216,7 @@ function api(path,opts){
   return fetch(path,opts).then(function(r){
     if(r.status===401){sair();throw new Error('sessão expirada')}
     return r.text().then(function(t){var d;try{d=t?JSON.parse(t):{}}catch(e){d={}}
-      if(!r.ok){var er=new Error(d.error||('erro '+r.status));er.dados=d;throw er}return d});
+      if(!r.ok){var er=new Error(d.error||('erro '+r.status));er.dados=d;er.status=r.status;throw er}return d});
   });
 }
 function fazerLogin(){
@@ -2804,7 +2804,7 @@ function atualizarChatAberto(){
     if(perto||!base)box.scrollTop=box.scrollHeight;
     if(chegouDoCliente&&novas.slice(ant.length).some(function(m){return m.canal==='avisos'}))ajustarCanalChat();
     marcarVisto();
-  }).catch(function(){CHAT_BUSY=false;CONV_ERROS++});
+  }).catch(function(e){CHAT_BUSY=false;if(!e||!e.status||e.status>=500)CONV_ERROS++}); // recusa (403/404) não é servidor fora do ar
 }
 function convSondar(){
   var vw=document.getElementById('vw-conversas');
@@ -2821,6 +2821,7 @@ function convSondar(){
 }
 setInterval(convSondar,5000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden){convSondar();marcarVisto()}});
+window.addEventListener('focus',function(){marcarVisto()});
 
 var PREVIAS={};
 function previaTexto(p){

@@ -24,7 +24,7 @@ import type { CrmUsuario } from '../crm/auth.js';
  * De que área do CRM é cada aviso. Quem não tem acesso à área não recebe o
  * aviso dela: o comercial não recebe andamento de processo, o estagiário sem
  * Funil não recebe lead chegando, quem não vê o Financeiro não recebe parcela.
- * Aviso sem área aqui ('demanda', 'teste') já vai só pra pessoa certa.
+ * 'demanda' não tem área: já vai só pra pessoa. 'teste' também não tem: vai pra todos os aparelhos do escritório.
  */
 export const AREA_DO_AVISO: Record<string, Area> = {
   novolead: 'comercial',
@@ -38,6 +38,32 @@ export const AREA_DO_AVISO: Record<string, Area> = {
 };
 
 export const AVISO_SO_PRA_QUEM_EDITA = ['novolead', 'qualificado', 'radar'];
+/** Avisos que podem envolver prazo: nunca ficam sem ninguém pra receber. */
+const AVISO_DE_PRAZO = ['intimacao', 'radar', 'lembrete'];
+
+type Aparelho = { email?: string | null; prefs?: unknown };
+/**
+ * Quais aparelhos do escritório recebem este aviso: tira quem desligou o tipo no
+ * aparelho, quem não é mais da equipe e quem não tem a área. Rede de segurança:
+ * se um aviso de prazo ficar sem NENHUM destinatário por causa das áreas, vai pra
+ * todos que não desligaram — prazo sem aviso é pior do que um aviso a mais.
+ * `donos` vazio = não deu pra saber quem é quem (banco antigo ou oscilando): vale só o liga/desliga.
+ */
+export function aparelhosDoAviso<T extends Aparelho>(tipo: string, subs: T[], donos: Map<string, CrmUsuario & { ativo?: boolean | null }>): T[] {
+  const ligados = subs.filter((s) => ((s.prefs ?? {}) as Record<string, unknown>)[tipo] !== false);
+  if (!donos.size) return ligados;
+  const daEquipe = ligados.filter((s) => {
+    const email = String(s.email ?? '').toLowerCase();
+    return !email || donos.has(email); // aparelho de quem não é mais da equipe fica de fora
+  });
+  const daArea = daEquipe.filter((s) => podeReceberAviso(tipo, donos.get(String(s.email ?? '').toLowerCase())));
+  if (!daArea.length && AVISO_DE_PRAZO.includes(tipo)) {
+    const ativos = daEquipe.filter((s) => donos.get(String(s.email ?? '').toLowerCase())?.ativo !== false);
+    if (ativos.length) logger.warn({ tipo }, 'Push: ninguém da área tem aparelho ligado — aviso de prazo enviado a toda a equipe ativa');
+    return ativos;
+  }
+  return daArea;
+}
 
 /** Este usuário pode receber este tipo de aviso? (conta desativada não recebe nada) */
 export function podeReceberAviso(tipo: string, usuario: (CrmUsuario & { ativo?: boolean | null }) | null | undefined): boolean {
@@ -137,15 +163,7 @@ export async function enviarPushTenant(
       // perder o aviso de um prazo é pior do que alguém receber um aviso a mais
       if (!eUs) for (const x of (us ?? []) as any[]) donos.set(String(x.email).toLowerCase(), x);
     }
-    for (const s of subs ?? []) {
-      const prefs = (s.prefs ?? {}) as Record<string, unknown>;
-      if (prefs[tipo] === false) continue;
-      if (donos.size) {
-        const email = String((s as any).email ?? '').toLowerCase();
-        const dono = donos.get(email);
-        if (email && !dono) continue; // aparelho de alguém que não é mais da equipe
-        if (!podeReceberAviso(tipo, dono)) continue;
-      }
+    for (const s of aparelhosDoAviso(tipo, (subs ?? []) as any[], donos)) {
       try {
         await sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

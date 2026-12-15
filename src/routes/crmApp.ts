@@ -108,7 +108,7 @@ input::placeholder,textarea::placeholder{color:var(--t4)}
 .app{display:flex;min-height:100vh}
 aside{width:216px;background:var(--bg);border-right:1px solid var(--linha);padding:14px 12px 0;display:flex;flex-direction:column;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 aside::-webkit-scrollbar{display:none}
-aside .perfilbt{padding-right:10px}
+aside .perfilbt{padding-right:6px}
 aside .perfilbt>span:nth-child(2){min-width:0;flex:1 1 auto;overflow:hidden}
 aside .perfilbt>span:nth-child(2) b,aside .perfilbt .cargo{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 aside .marca{min-height:48px}
@@ -360,7 +360,7 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .mrecolhe{display:flex;align-items:center;gap:10px;background:none;border:none;color:var(--muted);font:inherit;font-size:12px;padding:8px 10px;margin-top:6px;border-radius:9px;cursor:pointer;text-align:left}
 .mrecolhe:hover{background:rgba(244,242,236,.05);color:var(--t2)}
 .pfhint{display:block;font-size:10px;color:var(--muted);margin-top:2px}
-.perfilbt .pfgear{margin-left:auto;color:var(--muted);flex-shrink:0}
+.perfilbt .pfgear{margin-left:-4px;color:var(--muted);flex-shrink:0}
 .perfilbt:hover .pfgear{color:var(--dourado)}
 /* barra recolhida (só computador) */
 @media(min-width:761px){
@@ -893,11 +893,11 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.4';
+var VERSAO='2.7.5';
 var NOVIDADES=[
- {v:'2.7.4',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
+ {v:'2.7.5',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
   'Cartões com a linha de tendência dos últimos meses (entradas, saídas, resultado e atraso)',
-  'Gráfico de barras com escala de valores no eixo e tons de verde e vermelho mais sóbrios',
+  'Gráfico de barras com escala de valores no eixo, tons de verde e vermelho mais sóbrios e a linha do resultado de cada mês',
   'Tabelas no padrão livro-caixa: valores em branco, só o negativo em vermelho; situação de cada conta num ponto discreto'
  ]},
  {v:'2.7.3',data:'15/12/2026',titulo:'Grupo do caso com a equipe',itens:[
@@ -3857,33 +3857,33 @@ function spark(vals,cor){
 function fkpi(o){
   var sp=o.serie?spark(o.serie,o.cor||'var(--dourado)'):'';
   return '<div class="kpi fk'+(sp?' sp':'')+(o.click?' clik':'')+'"'+(o.cor?' style="--kc:'+o.cor+'"':'')+(o.click?' onclick="'+o.click+'"':'')+(sp?' title="A linha mostra a evolução nos meses do período"':'')+'>'+sp+
-    '<div class="n din">'+o.v+'</div>'+(o.extra?'<div class="fkx">'+o.extra+'</div>':'')+
+    (o.extra?'<div class="fkx">'+o.extra+'</div>':'')+'<div class="n din">'+o.v+'</div>'+
     '<div class="l">'+(o.ico?'<span class="fkico">'+ic(o.ico,12)+'</span>':(o.cor?'<i class="fdot" style="background:'+o.cor+'"></i>':''))+o.rot+'</div></div>';
 }
 function grafMeses(lista){
   var W=680,H=270,pl=50,pr=10,pb=28,pt=14,n=lista.length||1;
-  var eixo=function(v){if(!v)return '0';var a=v>=1e6?v/1e6:v/1e3;var t=(Math.round(a*10)/10).toString().replace('.',',');return t+(v>=1e6?' mi':' mil')};
-  var max=1;lista.forEach(function(m){max=Math.max(max,m.entrou,m.saiu,m.acumulado||0)});
-  // escala "redonda" pro eixo: 4 degraus
-  var bruto=max/5,pot=Math.pow(10,Math.floor(Math.log(bruto)/Math.LN10)),fr=bruto/pot,passo=(fr<=1?1:fr<=2?2:fr<=2.5?2.5:fr<=5?5:10)*pot;
-  var topo=passo*Math.ceil(max/passo);
-  var Y=function(v){return H-pb-(H-pb-pt)*v/topo};
-  var gw=(W-pl-pr)/n,bw=Math.max(8,Math.min(30,gw/3.2));
+  var eixo=function(v){if(!v)return '0';var a=Math.abs(v)>=1e6?v/1e6:v/1e3;var t=(Math.round(a*10)/10).toString().replace('.',',');return t+(Math.abs(v)>=1e6?' mi':' mil')};
+  // escala pelas barras e pelo resultado do mês (mesma grandeza): as barras ocupam o gráfico
+  var max=1,min=0;lista.forEach(function(m){max=Math.max(max,m.entrou,m.saiu);min=Math.min(min,m.resultado||0)});
+  var bruto=(max-min)/5,pot=Math.pow(10,Math.floor(Math.log(bruto)/Math.LN10)),fr=bruto/pot,passo=(fr<=1?1:fr<=2?2:fr<=2.5?2.5:fr<=5?5:10)*pot;
+  var topo=passo*Math.ceil(max/passo),piso=min<0?-passo*Math.ceil(-min/passo):0;
+  var Y=function(v){return H-pb-(H-pb-pt)*(v-piso)/(topo-piso)};
+  var y0=Y(0),gw=(W-pl-pr)/n,bw=Math.max(8,Math.min(30,gw/3.2));
   var s='<svg viewBox="0 0 '+W+' '+H+'" class="fingraf" role="img" aria-label="Entrou e saiu por mês"><defs>'+
     '<linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--fin-in)"/><stop offset="1" style="stop-color:var(--fin-in);stop-opacity:.5"/></linearGradient>'+
     '<linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--fin-out)"/><stop offset="1" style="stop-color:var(--fin-out);stop-opacity:.5"/></linearGradient></defs>';
-  for(var k=0;k*passo<=topo+1e-9;k++){var v=k*passo,y=Y(v);
-    s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" style="stroke:'+(k?'var(--linha)':'var(--linha2)')+'"/><text x="'+(pl-8)+'" y="'+(y+4)+'" text-anchor="end" style="fill:var(--muted);font-size:10.5px">'+(v>=1000||!v?eixo(v):String(Math.round(v)))+'</text>'}
+  for(var v=piso;v<=topo+1e-9;v+=passo){var y=Y(v),zero=Math.abs(v)<1e-9;
+    s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" style="stroke:'+(zero?'var(--linha2)':'var(--linha)')+'"/><text x="'+(pl-8)+'" y="'+(y+4)+'" text-anchor="end" style="fill:var(--muted);font-size:10.5px">'+(zero?'0':(Math.abs(v)>=1000?eixo(v):String(Math.round(v))))+'</text>'}
   lista.forEach(function(m,i){
-    var x=pl+gw*i+gw/2,he=(H-pb-pt)*m.entrou/topo,hs=(H-pb-pt)*m.saiu/topo;
-    s+='<rect x="'+(x-bw-1.5)+'" y="'+(H-pb-Math.max(he,m.entrou?2:0))+'" width="'+bw+'" height="'+Math.max(he,m.entrou?2:0)+'" rx="3" style="fill:url(#gIn)"><title>'+mesRot(m.mes)+' · entrou '+brl(m.entrou)+'</title></rect>';
-    s+='<rect x="'+(x+1.5)+'" y="'+(H-pb-Math.max(hs,m.saiu?2:0))+'" width="'+bw+'" height="'+Math.max(hs,m.saiu?2:0)+'" rx="3" style="fill:url(#gOut)"><title>'+mesRot(m.mes)+' · saiu '+brl(m.saiu)+'</title></rect>';
+    var x=pl+gw*i+gw/2,he=Math.max(y0-Y(m.entrou),m.entrou?2:0),hs=Math.max(y0-Y(m.saiu),m.saiu?2:0);
+    s+='<rect x="'+(x-bw-1.5)+'" y="'+(y0-he)+'" width="'+bw+'" height="'+he+'" rx="3" style="fill:url(#gIn)"><title>'+mesRot(m.mes)+' · entrou '+brl(m.entrou)+'</title></rect>';
+    s+='<rect x="'+(x+1.5)+'" y="'+(y0-hs)+'" width="'+bw+'" height="'+hs+'" rx="3" style="fill:url(#gOut)"><title>'+mesRot(m.mes)+' · saiu '+brl(m.saiu)+'</title></rect>';
     s+='<text x="'+x+'" y="'+(H-8)+'" text-anchor="middle" style="fill:var(--muted);font-size:11px">'+mesRot(m.mes)+'</text>';
   });
-  // resultado acumulado: a linha dourada (a cor do resultado em todo o módulo)
-  var pts=lista.map(function(m,i){return (pl+gw*i+gw/2)+','+Y(Math.max(0,m.acumulado||0))}).join(' ');
+  // resultado do mês: a linha dourada (a cor do resultado em todo o módulo)
+  var pts=lista.map(function(m,i){return (pl+gw*i+gw/2)+','+Y(m.resultado||0)}).join(' ');
   if(lista.length>1)s+='<polyline points="'+pts+'" style="fill:none;stroke:var(--dourado);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>';
-  lista.forEach(function(m,i){s+='<circle cx="'+(pl+gw*i+gw/2)+'" cy="'+Y(Math.max(0,m.acumulado||0))+'" r="4" style="fill:var(--dourado);stroke:var(--sup2);stroke-width:2"><title>'+mesRot(m.mes)+' · acumulado '+brl(m.acumulado||0)+'</title></circle>'});
+  lista.forEach(function(m,i){s+='<circle cx="'+(pl+gw*i+gw/2)+'" cy="'+Y(m.resultado||0)+'" r="4" style="fill:var(--dourado);stroke:var(--sup2);stroke-width:2"><title>'+mesRot(m.mes)+' · resultado '+brl(m.resultado||0)+' · acumulado '+brl(m.acumulado||0)+'</title></circle>'});
   return s+'</svg>';
 }
 // gráfico de área/linhas (estilo do relatório): séries com área, linha cheia ou tracejada
@@ -3924,7 +3924,7 @@ function desenhaFinGeral(){
     fkpi({v:brl(r.inadimplencia.total),rot:'Em atraso',cor:'var(--fin-out)',serie:S('vencidoAberto'),extra:'<span class="finvar" style="color:var(--muted)">'+r.inadimplencia.clientes+' cliente(s)</span>',click:"FIN.aba=\\'inad\\';renderFinanceiro()"})+'</div>';
   h+='<div class="g2" style="display:grid;grid-template-columns:2fr 1fr;gap:14px">'+
     '<div class="card"><div class="row" style="margin-bottom:6px"><h3 class="cth">'+ic('bars',16)+'Entrou × saiu por mês</h3>'+selMesesFin()+'</div>'+grafMeses(r.mesAMes)+
-    '<div class="mini"><span class="dotleg" style="background:var(--fin-in)"></span>Entrou <span class="dotleg" style="background:var(--fin-out);margin-left:10px"></span>Saiu <span class="dotleg" style="background:var(--dourado);margin-left:10px"></span>Resultado acumulado <span style="opacity:.7">· passe o mouse pra ver os valores</span></div></div>'+
+    '<div class="mini"><span class="dotleg" style="background:var(--fin-in)"></span>Entrou <span class="dotleg" style="background:var(--fin-out);margin-left:10px"></span>Saiu <span class="dotleg" style="background:var(--dourado);margin-left:10px"></span>Resultado do mês <span style="opacity:.7">· passe o mouse pra ver os valores</span></div></div>'+
     '<div class="card"><h3 class="cth" style="margin-bottom:12px">'+ic('wallet',16)+'Para onde foi o dinheiro</h3>'+barrasCat(r.categoriasDespesa,'Nenhuma despesa paga no período.')+
       (r.categoriasDespesa&&r.categoriasDespesa.length?'<div class="fintot"><span>Total pago no período</span><b>'+brl(r.totais.saiu)+'</b></div>':'')+'</div></div>';
   c.innerHTML=h;
@@ -4224,7 +4224,7 @@ function renderHonorarios(){
       (st==='pago'
         ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>'
         :'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">'+ic('check',13)+' Pago</button>')+
-      ' <button class="btn danger sm" title="Excluir" onclick="excluirParcela(\\''+p.id+'\\')">'+ic('x',13)+'</button></td></tr>';
+      ' <button class="bico fx" title="Excluir" onclick="excluirParcela(\\''+p.id+'\\')">'+ic('x',14)+'</button></td></tr>';
   });
   h+='</tbody></table></div>';
   h+='<div id="fechBox" style="margin-top:16px"></div>';

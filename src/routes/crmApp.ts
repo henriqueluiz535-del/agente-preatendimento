@@ -1753,7 +1753,8 @@ function tocarAudioChat(bt,path){
       var el=new Audio(URL.createObjectURL(b));
       AUDIO_CHAT={path:path,el:el,bt:bt};
       el.onended=function(){if(AUDIO_CHAT&&AUDIO_CHAT.path===path){AUDIO_CHAT=null;bt.firstChild.textContent='▶'}};
-      el.play();bt.firstChild.textContent='⏸';
+      var pr=el.play();bt.firstChild.textContent='⏸';
+      if(pr&&pr.catch)pr.catch(function(){if(AUDIO_CHAT&&AUDIO_CHAT.path===path)AUDIO_CHAT=null;bt.firstChild.textContent='▶';toast('Este aparelho não conseguiu tocar o áudio','erro')});
     })
     .catch(function(e){bt.firstChild.textContent='▶';toast('Não consegui tocar o áudio: '+e.message,'erro')});
 }
@@ -2769,6 +2770,14 @@ function htmlMsgsDe(lista,i0){
     h+=renderMsgWA(m,m.role!==roleAnt);roleAnt=m.role}
   return h;
 }
+function trocaBolhasMudadas(box,ant,novas){
+  for(var i=0;i<ant.length&&i<novas.length;i++){
+    if(novas[i].id&&novas[i].id===ant[i].id&&String(novas[i].content||'')!==String(ant[i].content||'')){
+      var bb=box.querySelector('[data-mid="'+novas[i].id+'"]');
+      if(bb)bb.outerHTML=renderMsgWA(novas[i],bb.classList.contains('ini'));
+    }
+  }
+}
 function atualizarChatAberto(){
   var id=CHAT_ATUAL,cid=OUTRO_ATUAL;if((!id&&!cid)||CHAT_BUSY)return;
   var box=document.getElementById('cchat');if(!box||CHAT_CARREGANDO)return;
@@ -2792,6 +2801,7 @@ function atualizarChatAberto(){
     // bolha provisória (o que acabou de ser enviado daqui) some quando a versão do servidor chega
     if(cresceu&&box.querySelector('.wam:not([data-mid])'))base=false;
     if(base&&!cresceu){
+      trocaBolhasMudadas(box,ant,novas);
       for(i=0;i<ant.length;i++)if((novas[i].entrega||'')!==(ant[i].entrega||'')){
         var sp=box.querySelector('[data-mid="'+novas[i].id+'"] .wtick');if(sp)sp.outerHTML=tickHtml(novas[i]).trim()}
       MSGS_CHAT=novas;return;
@@ -2799,6 +2809,7 @@ function atualizarChatAberto(){
     if(!cresceu&&novas.length===ant.length&&!base&&ant.length&&novas[novas.length-1].id===ant[ant.length-1].id)return;
     var perto=box.scrollHeight-box.scrollTop-box.clientHeight<160;
     if(base){
+      trocaBolhasMudadas(box,ant,novas);
       for(i=0;i<ant.length;i++)if((novas[i].entrega||'')!==(ant[i].entrega||'')){
         var sp2=box.querySelector('[data-mid="'+novas[i].id+'"] .wtick');if(sp2)sp2.outerHTML=tickHtml(novas[i]).trim()}
       box.insertAdjacentHTML('beforeend',htmlMsgsDe(novas,ant.length));
@@ -3166,7 +3177,8 @@ function enviarResposta(){
       if(box&&CHAT_ATUAL===id){
         if(box.querySelector('.vazio'))box.innerHTML='';
         box.insertAdjacentHTML('beforeend',renderMsgWA({role:'advogado',origem:'crm',content:texto,quote_texto:rQ?rQ.texto:null,quote_role:rQ?rQ.role:null,created_at:new Date().toISOString()},true));
-        if(!PAUSA_AVISADA[id]){
+        var ldPausa=LEADS.find(function(x){return x.id===id});
+        if(!PAUSA_AVISADA[id]&&!(ldPausa&&ldPausa.etapa==='fechado')){ // cliente fechado: a Júria já não atua, não há o que pausar
           PAUSA_AVISADA[id]=true;
           box.insertAdjacentHTML('beforeend','<div class="wdia">✋ Júria pausada nesta conversa por 24h — responda à vontade</div>');
         }

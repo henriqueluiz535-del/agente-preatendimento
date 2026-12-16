@@ -117,8 +117,9 @@ async function processar(conversa: any, conectadas: Map<string, boolean>): Promi
   const ultima = await getLastMessage(conversa.id);
   if (!ultima || ultima.role !== 'assistant') return;
 
-  // Cliente fechado não recebe follow-up de triagem.
-  if (await conversaDeCliente(conversa.tenant_id, conversa.id)) return;
+  // Cliente fechado não recebe follow-up de triagem. Na dúvida (banco não
+  // respondeu), pula esta rodada — a próxima confere de novo.
+  if (await conversaDeCliente(conversa.tenant_id, conversa.id, true)) return;
 
   const tenant = await getTenantById(conversa.tenant_id);
   if (!tenant) return;
@@ -150,7 +151,8 @@ async function gerarMensagem(
   // Mensagens manuais do advogado (via CRM) viram 'assistant' para a IA.
   const historico = bruto.filter((m) => m.role !== 'sistema').map((m) => ({
     role: (m.role === 'advogado' ? 'assistant' : m.role) as 'user' | 'assistant',
-    content: m.content,
+    // caminho de arquivo/áudio guardado não vai pra IA
+    content: String(m.content ?? '').replace(/\[(arquivo|audio):[^\]]+\]/g, '').trim() || '[anexo]',
   }));
   const instrucao = ehUltimo
     ? 'O cliente está sem responder há bastante tempo. Escreva UMA mensagem curta (máx. 2 frases) e cordial de DESPEDIDA: diga que vai encerrar o atendimento por enquanto para não incomodar, e que ele pode chamar a qualquer momento para retomar. Não use ferramentas. Responda apenas com a mensagem.'

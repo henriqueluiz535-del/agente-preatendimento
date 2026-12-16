@@ -112,6 +112,15 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         if (!tenant) return;
 
         const comando = (msg.texto ?? '').trim().toLowerCase();
+        // Cliente fechado: nenhum comando devolve o contato pra Júria.
+        if (comando === '#voltar' || comando === '#retomar' || comando === '#atender') {
+          const convCmd = await getConversation(tenant.id, msg.contato);
+          if (convCmd && (await conversaDeCliente(tenant.id, convCmd.id))) {
+            await chipSistema(convCmd.id, 'Este contato já é cliente (Venda fechada) — a Júria não atende clientes');
+            logger.info({ instance, contato: msg.contato }, `Comando ${comando} ignorado — contato é cliente fechado`);
+            return;
+          }
+        }
         if (comando === '#voltar' || comando === '#retomar') {
           const id = await resumeConversationByContact(tenant.id, msg.contato);
           if (id) logger.info({ instance, contato: msg.contato }, 'Comando #voltar — Júria reassumiu');
@@ -160,32 +169,33 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             logger.warn({ err, instance }, 'Falha ao criar conversa "Outros" (migração pendente?)');
           }
         }
-        // Áudio gravado no celular do escritório: o registro espera o arquivo
-        // ser guardado (pra ficar tocável no CRM) e por isso é feito DEPOIS da
-        // pausa — baixar a mídia pode demorar e a pausa não pode esperar.
-        const audioDoCelular = !!convManual && !msg.texto && !!msg.isAudio && !viaCrm;
-        if (convManual && textoManual && !viaCrm && !audioDoCelular) {
+        if (convManual && textoManual && !viaCrm) {
           await addMessage(convManual.id, 'advogado', textoManual, 'celular', { waId: msg.messageId });
           await touchConversa(convManual.id);
         }
+        // Áudio gravado no celular do escritório: o "[áudio]" já está na conversa
+        // (na hora e na ordem certa). Depois da pausa, o arquivo é guardado e o
+        // registro ganha o player — baixar a mídia pode demorar.
+        const audioDoCelular =
+          !!convManual && !msg.texto && !!msg.isAudio && !viaCrm && !!msg.messageId && !/^status/i.test(msg.contato);
         const registrarAudioDoCelular = async (): Promise<void> => {
-          if (!audioDoCelular || !convManual) return;
-          let registro = '[áudio]';
-          if (msg.messageId) {
-            try {
-              // Sem transcrição: é áudio do próprio escritório, não gasta IA.
-              const media = await getBase64FromMediaMessage(instance, msg.messageId);
-              if (media && /^audio\//i.test(media.mimetype) && media.base64.length <= 20_000_000) {
-                const pathAudio = `${tenant.id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(media.mimetype)}`;
-                await uploadAnexo(pathAudio, media.base64, media.mimetype);
-                registro = `[áudio][audio:${pathAudio}]`;
-              }
-            } catch (err) {
-              logger.warn({ err, instance }, 'Falha ao guardar áudio do escritório (registro sem player)');
-            }
+          if (!audioDoCelular || !convManual || !msg.messageId) return;
+          try {
+            // Sem transcrição: é áudio do próprio escritório, não gasta IA.
+            const media = await getBase64FromMediaMessage(instance, msg.messageId);
+            if (!media || !/^audio\//i.test(media.mimetype) || media.base64.length > 20_000_000) return;
+            const pathAudio = `${tenant.id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(media.mimetype)}`;
+            await uploadAnexo(pathAudio, media.base64, media.mimetype);
+            const { error } = await db
+              .from('messages')
+              .update({ content: `[áudio][audio:${pathAudio}]` })
+              .eq('conversation_id', convManual.id)
+              .eq('wa_id', msg.messageId)
+              .eq('content', '[áudio]');
+            if (error) throw error;
+          } catch (err) {
+            logger.warn({ err, instance }, 'Falha ao guardar áudio do escritório (registro fica sem player)');
           }
-          await addMessage(convManual.id, 'advogado', registro, 'celular', { waId: msg.messageId });
-          await touchConversa(convManual.id);
         };
 
         if (convManual?.espelho) {
@@ -272,7 +282,11 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
 
       // Mensagem de áudio: baixa da Evolution e transcreve
       if (!texto && msg.isAudio && msg.messageId) {
-        if (!transcricaoAtiva()) {
+        // Cliente fechado: a Júria não manda NADA pra ele (nem "recebi seu
+        // áudio") — o áudio só fica registrado e tocável pro escritório.
+        const convAudio = await getConversation(tenant.id, msg.contato);
+        const ehCliente = !!convAudio && (await conversaDeCliente(tenant.id, convAudio.id));
+        if (!transcricaoAtiva() && !ehCliente) {
           await sendText(
             instance,
             msg.contato,
@@ -282,28 +296,39 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
         }
         const media = await getBase64FromMediaMessage(instance, msg.messageId);
         if (media) {
-          texto = await transcreverAudio(media.base64, media.mimetype);
+          if (transcricaoAtiva()) {
+            try {
+              texto = await transcreverAudio(media.base64, media.mimetype);
+            } catch (err) {
+              if (!ehCliente) throw err;
+              logger.warn({ err, instance }, 'Falha ao transcrever áudio de cliente (segue só com o player)');
+            }
+          }
           if (texto) logger.info({ instance }, 'Áudio transcrito com sucesso');
           // Mensagem de voz tocável no CRM: guarda o áudio original no Storage
           // e marca a transcrição com 🎙 + [audio:...] (o marcador sai do texto
           // antes de ir pra IA; o CRM mostra o player).
-          if (texto && media.base64.length <= 20_000_000) {
+          if ((texto || ehCliente) && media.base64.length <= 20_000_000) {
             try {
               const pathAudio = `${tenant.id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(media.mimetype)}`;
               await uploadAnexo(pathAudio, media.base64, media.mimetype);
-              texto = `🎙 ${texto}[audio:${pathAudio}]`;
+              texto = texto ? `🎙 ${texto}[audio:${pathAudio}]` : `[áudio][audio:${pathAudio}]`;
             } catch (err) {
               logger.warn({ err, instance }, 'Falha ao guardar áudio do lead (seguindo só com a transcrição)');
             }
           }
         }
         if (!texto) {
-          await sendText(
-            instance,
-            msg.contato,
-            'Desculpe, não consegui entender o áudio. 😔 Pode tentar de novo ou me escrever por texto?',
-          );
-          return;
+          if (ehCliente) {
+            texto = '[áudio]';
+          } else {
+            await sendText(
+              instance,
+              msg.contato,
+              'Desculpe, não consegui entender o áudio. 😔 Pode tentar de novo ou me escrever por texto?',
+            );
+            return;
+          }
         }
       }
 

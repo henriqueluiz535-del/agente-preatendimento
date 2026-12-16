@@ -267,9 +267,15 @@ export async function touchLeadActivity(conversationId: string): Promise<void> {
  * A conversa é de um CLIENTE FECHADO (lead na etapa "Venda fechada")?
  * Cliente não é mais atendido pela Júria: ela não responde, não faz follow-up
  * e o escritório não precisa "pausar" nada. Na dúvida (erro de banco) devolve
- * false — vale o comportamento de sempre, pra nenhum lead novo ficar sem resposta.
+ * `naDuvida`: por padrão false — vale o comportamento de sempre, pra nenhum
+ * lead novo ficar sem resposta. Quem DISPARA mensagem sozinho (follow-up)
+ * passa true: pular uma rodada não custa nada, mandar pra cliente custa.
  */
-export async function conversaDeCliente(tenantId: string, conversationId: string): Promise<boolean> {
+export async function conversaDeCliente(
+  tenantId: string,
+  conversationId: string,
+  naDuvida = false,
+): Promise<boolean> {
   const { data, error } = await db
     .from('leads')
     .select('id')
@@ -277,7 +283,7 @@ export async function conversaDeCliente(tenantId: string, conversationId: string
     .eq('conversation_id', conversationId)
     .eq('etapa', 'fechado')
     .limit(1);
-  if (error) return false;
+  if (error) return naDuvida;
   return (data ?? []).length > 0;
 }
 

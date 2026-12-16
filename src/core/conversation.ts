@@ -151,6 +151,9 @@ export async function handleLeadMessage(
   if (!conversa.criadaAgora && (await conversaDeCliente(tenant.id, conversa.id))) {
     await addMessage(conversa.id, 'user', texto, null, extra);
     await touchLeadActivity(conversa.id);
+    // Sai da fila da Júria de vez: no CRM aparece em "Precisam de você" e
+    // deixa de ser candidata a follow-up.
+    if (conversa.status !== 'encaminhado') await setConversationStatus(conversa.id, 'encaminhado');
     logger.info(
       { conversa: conversa.id, instance: tenant.evolution_instance },
       'Mensagem de cliente fechado — escritório responde (Júria fora desta conversa)',

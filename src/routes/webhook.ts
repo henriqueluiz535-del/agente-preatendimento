@@ -191,6 +191,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
               .update({ content: `[áudio][audio:${pathAudio}]` })
               .eq('conversation_id', convManual.id)
               .eq('wa_id', msg.messageId)
+              .eq('role', 'advogado')
               .eq('content', '[áudio]');
             if (error) throw error;
           } catch (err) {

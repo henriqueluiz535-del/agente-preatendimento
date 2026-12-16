@@ -158,7 +158,14 @@ export async function handleLeadMessage(
 ): Promise<void> {
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
   // Conversa fechada pelo escritório: o contato escreveu de novo, então ela volta pras listas.
-  await reabrirSeFechada(conversa, 'contato');
+  if (await reabrirSeFechada(conversa, 'contato')) {
+    enviarPushTenant(
+      tenant.id,
+      'qualificado',
+      '🔁 Conversa fechada voltou',
+      `${nomeContato || contato} escreveu de novo. A conversa reabriu e está em "Precisam de você".`,
+    ).catch(() => {});
+  }
 
   // Conversa "espelho" (aba Outros do CRM): a Júria NUNCA responde aqui —
   // só registra a mensagem pra thread ficar completa. Exceção: se a mensagem

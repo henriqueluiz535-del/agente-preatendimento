@@ -121,6 +121,8 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             logger.info({ instance, contato: msg.contato }, `Comando ${comando} ignorado — contato é cliente fechado`);
             return;
           }
+          // devolver pra Júria uma conversa que estava na aba Fechadas também a reabre
+          await reabrirSeFechada(convCmd, 'escritorio');
         }
         if (comando === '#voltar' || comando === '#retomar') {
           const id = await resumeConversationByContact(tenant.id, msg.contato);

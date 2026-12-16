@@ -315,6 +315,7 @@ export async function fecharConversa(
     fechada_em: new Date().toISOString(),
     fechada_por: por ? por.slice(0, 80) : null,
     fechada_motivo: motivo ? motivo.slice(0, 300) : null,
+    fechada_status: (conv as any).espelho ? null : ((conv as any).status ?? null), // pra reabrir do jeito que estava
   };
   if (!(conv as any).espelho && (conv as any).status !== 'encaminhado') patch.status = 'encaminhado';
   const { error } = await db.from('conversations').update(patch).eq('id', conversationId).eq('tenant_id', tenantId);
@@ -325,11 +326,37 @@ export async function fecharConversa(
   return true;
 }
 
-/** Reabre a conversa (sai da aba "Fechadas"). Devolve false se não estava fechada ou sem a migração. */
-export async function reabrirConversa(tenantId: string, conversationId: string): Promise<boolean> {
+/**
+ * Reabre a conversa (sai da aba "Fechadas"). Devolve false se não estava fechada
+ * ou sem a migração.
+ * restaurar=true (alguém do escritório reabriu, ou o lead saiu de "Venda perdida"):
+ * a conversa volta ao estado de antes de fechar — se a Júria estava atendendo,
+ * ela volta a atender. restaurar=false (o contato escreveu ou o escritório mandou
+ * mensagem): fica com o escritório, a Júria não reassume sozinha.
+ */
+export async function reabrirConversa(
+  tenantId: string,
+  conversationId: string,
+  restaurar = false,
+): Promise<false | { juriaVolta: boolean }> {
+  const { data: conv, error: e1 } = await db
+    .from('conversations')
+    .select('id, status, espelho, fechada_em, fechada_status')
+    .eq('id', conversationId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (e1) {
+    if (colunaInexistente(e1)) return false;
+    throw e1;
+  }
+  if (!conv || !(conv as any).fechada_em) return false;
+  const patch: Record<string, unknown> = { fechada_em: null, fechada_por: null, fechada_motivo: null, fechada_status: null };
+  const antes = String((conv as any).fechada_status ?? '');
+  const volta = restaurar && !(conv as any).espelho && ['ativo', 'pausado', 'encerrado'].includes(antes);
+  if (volta) patch.status = antes;
   const { data, error } = await db
     .from('conversations')
-    .update({ fechada_em: null, fechada_por: null, fechada_motivo: null })
+    .update(patch)
     .eq('id', conversationId)
     .eq('tenant_id', tenantId)
     .not('fechada_em', 'is', null)
@@ -338,24 +365,33 @@ export async function reabrirConversa(tenantId: string, conversationId: string):
     if (colunaInexistente(error)) return false;
     throw error;
   }
-  return (data ?? []).length > 0;
+  if ((data ?? []).length === 0) return false;
+  return { juriaVolta: volta && antes !== 'pausado' };
 }
 
 /**
  * O contato (ou o escritório) voltou a falar numa conversa fechada: ela reabre
- * sozinha, pra ninguém perder mensagem escondida na aba "Fechadas". Nunca
- * derruba o atendimento: qualquer falha aqui só é ignorada.
+ * sozinha, pra ninguém perder mensagem escondida na aba "Fechadas". A Júria NÃO
+ * reassume por conta própria — quem fechou foi o escritório, é ele que decide.
+ * Devolve true se reabriu. Nunca derruba o atendimento: falha aqui só é ignorada.
  */
-export async function reabrirSeFechada(conv: Conversation | null | undefined, quem: 'contato' | 'escritorio'): Promise<void> {
-  if (!conv || !conv.fechada_em) return;
+export async function reabrirSeFechada(conv: Conversation | null | undefined, quem: 'contato' | 'escritorio'): Promise<boolean> {
+  if (!conv || !conv.fechada_em) return false;
   try {
-    if (await reabrirConversa(conv.tenant_id, conv.id)) {
+    if (await reabrirConversa(conv.tenant_id, conv.id, false)) {
       conv.fechada_em = null;
-      await chipSistema(conv.id, quem === 'contato' ? 'O contato escreveu de novo — conversa reaberta' : 'O escritório voltou a falar — conversa reaberta');
+      await chipSistema(
+        conv.id,
+        quem === 'contato'
+          ? 'O contato escreveu de novo — conversa reaberta. A Júria não responde aqui: é com o escritório'
+          : 'O escritório voltou a falar — conversa reaberta',
+      );
+      return true;
     }
   } catch {
     // segue o jogo
   }
+  return false;
 }
 
 /**

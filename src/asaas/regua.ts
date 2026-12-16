@@ -12,7 +12,7 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { connectionState, sendText, foiEnviadoPeloCrm } from '../evolution/client.js';
 import { parseIncoming } from '../evolution/webhook.js';
-import { addMessage, getConversation, marcarEntregaPorWaId } from '../db/repositories.js';
+import { addMessage, getConversation, marcarEntregaPorWaId , reabrirSeFechada } from '../db/repositories.js';
 import { enviarPushTenant } from '../core/push.js';
 import { type AsaasCfg, PAGO_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
 import { AsaasErro, obterCobranca } from './client.js';
@@ -432,6 +432,7 @@ export async function tratarWebhookAvisos(instancia: string, payload: any): Prom
     logger.info({ tenant: tenantId }, 'Avisos: mensagem de número desconhecido — não registrada');
     return;
   }
+  await reabrirSeFechada(conv, 'contato'); // respondeu a cobrança: a conversa não pode ficar escondida em Fechadas
   await addMessage(conv.id, 'user', texto, null, { waId: msg.messageId, canal: 'avisos' });
   const agora = new Date().toISOString();
   await db.from('conversations').update({ cobranca_em: agora, updated_at: agora }).eq('id', conv.id).eq('tenant_id', tenantId);

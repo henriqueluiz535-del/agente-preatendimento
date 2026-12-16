@@ -373,8 +373,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
             await chipSistema(antesEtapa.conversation_id, `Lead marcado como Venda perdida por ${quemMoveu} — conversa fechada${motivo ? ` (${motivo})` : ''}`);
           }
         } else if (antesEtapa.etapa === 'perdido') {
-          if (await reabrirConversa(u.tenant_id, antesEtapa.conversation_id)) {
-            await chipSistema(antesEtapa.conversation_id, `Lead saiu de Venda perdida — conversa reaberta por ${quemMoveu}`);
+          const reab = await reabrirConversa(u.tenant_id, antesEtapa.conversation_id, true);
+          if (reab) {
+            await chipSistema(
+              antesEtapa.conversation_id,
+              `Lead saiu de Venda perdida — conversa reaberta por ${quemMoveu}${reab.juriaVolta ? '. A Júria volta a atender esta conversa' : ''}`,
+            );
           }
         }
       } catch (err) {

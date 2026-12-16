@@ -9,7 +9,8 @@
 alter table conversations
   add column if not exists fechada_em      timestamptz,
   add column if not exists fechada_por     text,
-  add column if not exists fechada_motivo  text;
+  add column if not exists fechada_motivo  text,
+  add column if not exists fechada_status  text;   -- como a conversa estava antes de fechar (pra voltar igual ao reabrir)
 create index if not exists idx_conv_fechadas
   on conversations (tenant_id, fechada_em) where fechada_em is not null;
 

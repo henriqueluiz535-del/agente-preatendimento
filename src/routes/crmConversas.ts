@@ -13,11 +13,11 @@ import { logger } from '../logger.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
 import { acessoArea, ehAdmin, ehSuporteHenriquecer, podeNaRota } from '../crm/permissoes.js';
 import { chipSistema, fecharConversa, reabrirConversa } from '../db/repositories.js';
-import { apagarMensagemParaTodos, editarMensagem, jidDaMensagem, marcarEnviadoPeloCrm } from '../evolution/client.js';
+import { apagarMensagemParaTodos, editarMensagem, jidDaMensagem } from '../evolution/client.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** O WhatsApp só deixa editar até 15 minutos depois do envio. */
-const PRAZO_EDITAR_MS = 15 * 60_000;
+/** O WhatsApp só deixa editar até 15 minutos depois do envio (14 aqui: a hora gravada é a do fim do envio). */
+const PRAZO_EDITAR_MS = 14 * 60_000;
 /** E apagar pra todos até cerca de 2 dias depois. */
 const PRAZO_APAGAR_MS = 48 * 3600_000;
 
@@ -68,7 +68,7 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     if (!u) return;
     const { data, error } = await db
       .from('conversations')
-      .select('id, fechada_em, fechada_por, fechada_motivo')
+      .select('id, espelho, fechada_em, fechada_por, fechada_motivo')
       .eq('tenant_id', u.tenant_id)
       .not('fechada_em', 'is', null)
       .order('fechada_em', { ascending: false })
@@ -82,7 +82,11 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({
       disponivel: true,
       mensagens: !eMsg,
-      fechadas: (data ?? []).map((c: any) => ({ id: c.id, em: c.fechada_em, por: c.fechada_por ?? null, motivo: c.fechada_motivo ?? null })),
+      // conversa "Do celular" é privada do escritório: a conta de suporte não lê quem fechou nem o motivo
+      fechadas: (data ?? []).map((c: any) => {
+        const oculta = !!c.espelho && ehSuporteHenriquecer(u);
+        return { id: c.id, em: c.fechada_em, por: oculta ? null : (c.fechada_por ?? null), motivo: oculta ? null : (c.fechada_motivo ?? null) };
+      }),
     });
   });
 
@@ -158,8 +162,13 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     }
     if (conv === 'sem_acesso') return reply.code(403).send({ error: 'sem acesso' });
     if (!conv) return reply.code(404).send({ error: 'conversa não encontrada' });
+    let juriaVolta = false;
     try {
-      if (await reabrirConversa(u.tenant_id, conv.id)) await chipSistema(conv.id, `Conversa reaberta por ${quem(u)}`);
+      const reab = await reabrirConversa(u.tenant_id, conv.id, true);
+      if (reab) {
+        juriaVolta = reab.juriaVolta;
+        await chipSistema(conv.id, `Conversa reaberta por ${quem(u)}${juriaVolta ? '. A Júria volta a atender esta conversa' : ''}`);
+      }
     } catch (err) {
       logger.error({ err, cid }, 'Falha ao reabrir conversa');
       return reply.code(500).send({ error: 'não consegui reabrir a conversa — tente de novo em instantes' });
@@ -169,7 +178,7 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
       const { data: lead } = await db.from('leads').select('etapa').eq('tenant_id', u.tenant_id).eq('conversation_id', conv.id).maybeSingle();
       leadPerdido = lead?.etapa === 'perdido';
     }
-    return reply.send({ ok: true, leadPerdido });
+    return reply.send({ ok: true, leadPerdido, juriaVolta });
   });
 
   // ---------- editar / apagar mensagem enviada pelo escritório ----------
@@ -182,7 +191,7 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     mid: string,
     prazoMs: number,
     msgPrazo: string,
-  ): Promise<{ conv: { id: string; contato: string }; msg: any; instancia: string; jid: string } | null> => {
+  ): Promise<{ conv: { id: string; contato: string }; msg: any; instancia: string; jid: string; confirmado: boolean } | null> => {
     let conv;
     try {
       conv = await conversaDoTenant(u, cid);
@@ -239,7 +248,7 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     // o chat real da mensagem (nono dígito, @lid…); sem ele, vai pelo número salvo
     const achado = await jidDaMensagem(tenant.evolution_instance, String(msg.wa_id));
     const jid = achado ?? (conv.contato.includes('@') ? conv.contato : `${conv.contato}@s.whatsapp.net`);
-    return { conv, msg, instancia: tenant.evolution_instance, jid };
+    return { conv, msg, instancia: tenant.evolution_instance, jid, confirmado: !!achado };
   };
 
   app.patch('/api/crm/conversas/:cid/mensagens/:mid', async (req, reply) => {
@@ -256,9 +265,9 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'só mensagem de texto pode ser editada' });
     }
     if (texto === atual.trim()) return reply.code(400).send({ error: 'o texto está igual ao que já foi enviado' });
-    marcarEnviadoPeloCrm(p.instancia, p.conv.contato, texto); // se o eco vier como mensagem nova, não duplica
     try {
-      await editarMensagem(p.instancia, p.conv.contato, p.jid, String(p.msg.wa_id), texto);
+      // o destino vai como o MESMO chat da chave: versões novas da Evolution recusam quando os dois diferem
+      await editarMensagem(p.instancia, p.jid, p.jid, String(p.msg.wa_id), texto);
     } catch (err) {
       logger.error({ err, mid }, 'WhatsApp recusou a edição da mensagem');
       return reply.code(502).send({ error: 'o WhatsApp não aceitou a edição — a mensagem continua como estava. Confira se o WhatsApp está conectado.' });
@@ -274,7 +283,8 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(500).send({ error: 'a mensagem foi editada no WhatsApp, mas não consegui atualizar aqui — recarregue a conversa' });
     }
     logger.info({ tenant: u.tenant_id, mid }, 'Mensagem editada pelo CRM');
-    return reply.send({ ok: true, editada_em: agora });
+    // confirmado=false: o WhatsApp aceitou, mas não deu pra conferir em qual chat a mensagem está
+    return reply.send({ ok: true, editada_em: agora, confirmado: p.confirmado });
   });
 
   app.delete('/api/crm/conversas/:cid/mensagens/:mid', async (req, reply) => {
@@ -300,6 +310,6 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(500).send({ error: 'a mensagem foi apagada no WhatsApp, mas não consegui marcar aqui — recarregue a conversa' });
     }
     logger.info({ tenant: u.tenant_id, mid }, 'Mensagem apagada pra todos pelo CRM');
-    return reply.send({ ok: true, apagada_em: agora, apagada_por: quem(u) });
+    return reply.send({ ok: true, apagada_em: agora, apagada_por: quem(u), confirmado: p.confirmado });
   });
 }

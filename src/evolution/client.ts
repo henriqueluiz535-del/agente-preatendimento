@@ -279,15 +279,6 @@ export async function findMessages(instanceName: string, remoteJid: string, limi
 }
 
 /**
- * Registra um texto como "enviado pelo CRM" sem enviar nada: usado quando o CRM
- * EDITA uma mensagem — se o eco da edição chegar como mensagem nova, o webhook
- * reconhece e não grava de novo nem pausa a Júria.
- */
-export function marcarEnviadoPeloCrm(instance: string, number: string, text: string): void {
-  enviadosPeloCrm.set(chaveEnvio(instance, number, paraFormatoWhatsApp(text)), Date.now() + TTL_ENVIO_MS);
-}
-
-/**
  * Descobre em qual chat (JID) a Evolution guardou uma mensagem, pelo id dela.
  * O JID real pode diferir do número salvo (nono dígito, @lid): apagar/editar
  * com o JID errado "dá certo" na API mas não muda nada no WhatsApp do cliente.
@@ -309,7 +300,7 @@ export async function jidDaMensagem(instance: string, id: string): Promise<strin
           : Array.isArray(r?.records)
             ? r.records
             : [];
-    const m = lista.find((x) => String(x?.key?.id ?? '') === id);
+    const m = lista.find((x) => String(x?.key?.id ?? '') === id && x?.key?.fromMe === true);
     const jid = m?.key?.remoteJid;
     return typeof jid === 'string' && jid.includes('@') ? jid : null;
   } catch (err) {

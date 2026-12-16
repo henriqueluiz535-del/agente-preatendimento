@@ -2669,7 +2669,11 @@ function renderConversas(){
   '</div></div>';
   el.innerHTML=h;
   desenhaListaConv();
-  carregarFechadas().then(function(){if(!CHAT_ATUAL&&!OUTRO_ATUAL)desenhaListaConv()});
+  carregarFechadas().then(function(f){
+    if(f.ligou&&CHAT_ATUAL)abrirChat(CHAT_ATUAL);
+    else if(f.ligou&&OUTRO_ATUAL)abrirChatOutro(OUTRO_ATUAL);
+    if(f.ligou||f.mudou)desenhaListaConv();
+  });
   carregarPrevias();
   carregarFixadas();
   checarStatusWhats();
@@ -2848,7 +2852,7 @@ function convSondar(){
   if(CONV_ERROS>0&&CONV_N%(CONV_ERROS>3?8:4)!==0)return;
   if(CONV_N%12===0&&!LEADS_BUSY){
     LEADS_BUSY=true;
-    carregarLeads().then(function(){LEADS_BUSY=false;carregarFechadas().then(carregarPrevias)}).catch(function(){LEADS_BUSY=false;CONV_ERROS++});
+    carregarLeads().then(function(){LEADS_BUSY=false;carregarFechadas().then(function(f){if(f.mudou)desenhaListaConv();carregarPrevias()})}).catch(function(){LEADS_BUSY=false;CONV_ERROS++});
     if(WCV.filtro==='outros'&&OUTROS!==null)api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()}).catch(function(){});
   }else if(CONV_N%3===0)carregarPrevias();
   atualizarChatAberto();
@@ -2920,8 +2924,11 @@ function estaFechada(cid){return !!(cid&&FECH.mapa[cid])}
 function carregarFechadas(){
   return api('/api/crm/conversas/fechadas').then(function(d){
     var antes=FECH.disp;var m={};
+    var sigAntes=Object.keys(FECH.mapa).sort().join(',');
     ((d&&d.fechadas)||[]).forEach(function(c){m[c.id]=c});
     FECH={disp:!!(d&&d.disponivel),msgs:!!(d&&d.mensagens),mapa:m};
+    FECH.ligou=!antes&&FECH.disp;
+    FECH.mudou=sigAntes!==Object.keys(m).sort().join(',');
     if(antes!==FECH.disp)pintaChipsConv();
     return FECH;
   }).catch(function(){return FECH});
@@ -3005,7 +3012,7 @@ function reabrirConv(cid){
   api('/api/crm/conversas/'+cid+'/reabrir',{method:'POST'})
     .then(function(d){
       delete FECH.mapa[cid];
-      toast(d&&d.leadPerdido?'Conversa reaberta. O lead continua em Venda perdida no Funil — mova por lá se for o caso.':'Conversa reaberta');
+      toast(d&&d.leadPerdido?'Conversa reaberta. O lead continua em Venda perdida no Funil — mova por lá se for o caso.':(d&&d.juriaVolta?'Conversa reaberta. A Júria volta a atender esta conversa.':'Conversa reaberta'));
       if(WCV.filtro==='fechadas')WCV.filtro='todas';
       var lead=CHAT_ATUAL;var outro=OUTRO_ATUAL;
       if(lead)CHAT_ABRIR=lead;
@@ -3015,7 +3022,7 @@ function reabrirConv(cid){
     .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
 }
 // ----- editar / apagar mensagem enviada pelo escritório -----
-var PRAZO_EDITAR=15*60000,PRAZO_APAGAR=48*3600000;
+var PRAZO_EDITAR=14*60000,PRAZO_APAGAR=48*3600000; // 14 e não 15: a hora gravada é a do fim do envio
 function idadeMsg(m){return Date.now()-new Date(m.created_at).getTime()}
 function msgSoTexto(m){var c=String(m.content||'');return !/\\[(arquivo|audio):/.test(c)&&!/^\\[(áudio|imagem|vídeo|documento)\\]/.test(c)}
 function podeMexerMsg(m){
@@ -3047,7 +3054,7 @@ function salvarEdicaoMsg(mid){
   if(tx===String(m.content||'').trim()){if(er)er.textContent='O texto está igual ao que já foi enviado.';return}
   if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Salvando…'}
   api('/api/crm/conversas/'+cid+'/mensagens/'+mid,{method:'PATCH',body:JSON.stringify({texto:tx})})
-    .then(function(d){m.content=tx;m.editada_em=(d&&d.editada_em)||new Date().toISOString();fecharModal();pintaBolha(mid);toast('Mensagem editada no WhatsApp ✓')})
+    .then(function(d){m.content=tx;m.editada_em=(d&&d.editada_em)||new Date().toISOString();fecharModal();pintaBolha(mid);if(d&&d.confirmado===false)toast('Edição enviada ao WhatsApp, mas não consegui confirmar o chat da mensagem. Confira no celular se o texto mudou.','erro');else toast('Mensagem editada no WhatsApp ✓')})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar edição'}if(er)er.textContent=e.message});
 }
 function modalApagarMsg(mid){
@@ -3063,7 +3070,7 @@ function confirmarApagarMsg(mid){
   var er=document.getElementById('ap_err');var bt=document.getElementById('ap_bt');
   if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Apagando…'}
   api('/api/crm/conversas/'+cid+'/mensagens/'+mid,{method:'DELETE'})
-    .then(function(d){m.apagada_em=(d&&d.apagada_em)||new Date().toISOString();m.apagada_por=(d&&d.apagada_por)||null;fecharModal();pintaBolha(mid);toast('Mensagem apagada no WhatsApp ✓')})
+    .then(function(d){m.apagada_em=(d&&d.apagada_em)||new Date().toISOString();m.apagada_por=(d&&d.apagada_por)||null;fecharModal();pintaBolha(mid);if(d&&d.confirmado===false)toast('Pedido de apagar enviado ao WhatsApp, mas não consegui confirmar o chat da mensagem. Confira no celular se ela sumiu.','erro');else toast('Mensagem apagada no WhatsApp ✓')})
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Apagar pra todos'}if(er)er.textContent=e.message});
 }
 function pintaBolha(mid){

@@ -3,6 +3,7 @@ import type { Tenant, Conversation } from '../db/types.js';
 import {
   getOrCreateConversation,
   conversaDeCliente,
+  anotarContatoJaCliente,
   getConversation,
   getLastMessage,
   addMessage,
@@ -28,7 +29,12 @@ import { enviarPushTenant } from './push.js';
  * atualiza a ficha e encaminha se qualificado. Usado tanto quando chega
  * mensagem nova do lead quanto ao "ativar a Júria" com pendência.
  */
-async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato: string): Promise<void> {
+async function conduzirConversa(
+  tenant: Tenant,
+  conversa: Conversation,
+  contato: string,
+  opcoes?: { ignorarJaCliente?: boolean },
+): Promise<void> {
   const history = await getRecentMessages(conversa.id, 30);
   // Ajustes internos antes de ir para a IA:
   // - o caminho do anexo ("[arquivo:...]") sai do texto
@@ -45,13 +51,11 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
   // A pessoa já é cliente e só quer notícia do caso: a Júria fica em silêncio
   // (não manda NADA pra ela) e o escritório é avisado — andamento de processo
   // não é assunto do pré-atendimento.
-  if (jaECliente) {
+  // Não vale quando o escritório mandou a Júria atender (#atender) nem quando a
+  // mensagem veio de clique em anúncio: aí é atendimento de lead, sempre.
+  if (jaECliente && !opcoes?.ignorarJaCliente) {
     await chipSistema(conversa.id, 'Já é cliente e pediu notícia do processo — a Júria não respondeu. Atendimento com o escritório');
-    await upsertLead(conversa.id, tenant.id, {
-      nome: lead.nome,
-      resumo_caso: lead.resumo_caso ?? 'Já é cliente do escritório — pediu notícia do processo',
-      dados: { observacoes: 'Contato informou que já é cliente do escritório (não é lead novo)' },
-    });
+    // Primeiro o que não pode falhar em silêncio: tirar da fila da Júria e avisar o escritório.
     if (conversa.status !== 'encaminhado') await setConversationStatus(conversa.id, 'encaminhado');
     try {
       await notificarClienteAguardando(tenant, contato, lead.nome ?? null, lead.resumo_caso ?? null);
@@ -64,6 +68,11 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
       '🔵 Cliente pedindo notícia do processo',
       `${lead.nome ?? contato} já é cliente e escreveu pedindo novidades. A Júria não respondeu: é com o escritório.`,
     ).catch(() => {});
+    try {
+      await anotarContatoJaCliente(conversa.id, tenant.id, lead.nome, lead.resumo_caso);
+    } catch (err) {
+      logger.warn({ err, conversa: conversa.id }, 'Falha ao anotar na ficha que o contato já é cliente');
+    }
     logger.info({ instance: tenant.evolution_instance, contato, conversa: conversa.id }, 'Contato já é cliente — Júria em silêncio, escritório avisado');
     return;
   }
@@ -125,7 +134,7 @@ export async function ativarEResponderPendente(
   }
   const ultima = await getLastMessage(conversa.id);
   if (!ultima || ultima.role !== 'user') return 'sem_pendencia';
-  await conduzirConversa(tenant, conversa, contato);
+  await conduzirConversa(tenant, conversa, contato, { ignorarJaCliente: true }); // o escritório mandou atender
   return 'respondido';
 }
 
@@ -238,5 +247,5 @@ export async function handleLeadMessage(
     logger.warn({ err }, 'Falha ao registrar atribuição do criativo (migração pendente?)');
   }
 
-  await conduzirConversa(tenant, conversa, contato);
+  await conduzirConversa(tenant, conversa, contato, { ignorarJaCliente: !!anuncio?.id }); // veio de anúncio = lead novo
 }

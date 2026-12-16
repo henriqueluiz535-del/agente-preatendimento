@@ -546,6 +546,30 @@ export async function upsertLead(
   if (error) throw error;
 }
 
+/**
+ * Anota na ficha que o contato já é cliente e o que pediu — SÓ se a ficha
+ * ainda não tem resumo. Nunca sobrescreve a triagem de um lead já atendido.
+ */
+export async function anotarContatoJaCliente(
+  conversationId: string,
+  tenantId: string,
+  nome: string | undefined,
+  pedido: string | undefined,
+): Promise<void> {
+  const { data, error } = await db
+    .from('leads')
+    .select('resumo_caso')
+    .eq('tenant_id', tenantId)
+    .eq('conversation_id', conversationId)
+    .limit(1);
+  if (error) throw error;
+  if (((data ?? [])[0] as { resumo_caso?: string | null } | undefined)?.resumo_caso) return;
+  await upsertLead(conversationId, tenantId, {
+    nome,
+    resumo_caso: pedido ?? 'Já é cliente do escritório — pediu notícia do processo',
+  });
+}
+
 /** Garante que existe uma linha de lead para a conversa (etapa "novo" no funil). */
 export async function ensureLead(conversationId: string, tenantId: string, nome?: string | null): Promise<void> {
   const { error } = await db

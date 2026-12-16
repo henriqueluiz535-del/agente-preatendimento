@@ -56,7 +56,12 @@ async function conduzirConversa(
   if (jaECliente && !opcoes?.ignorarJaCliente) {
     await chipSistema(conversa.id, 'Já é cliente e pediu notícia do processo — a Júria não respondeu. Atendimento com o escritório');
     // Primeiro o que não pode falhar em silêncio: tirar da fila da Júria e avisar o escritório.
-    if (conversa.status !== 'encaminhado') await setConversationStatus(conversa.id, 'encaminhado');
+    try {
+      if (conversa.status !== 'encaminhado') await setConversationStatus(conversa.id, 'encaminhado');
+    } catch (err) {
+      // mesmo sem conseguir mudar o status, o escritório PRECISA ser avisado (segue abaixo)
+      logger.error({ err, conversa: conversa.id }, 'Falha ao tirar a conversa da fila da Júria (cliente pedindo notícia)');
+    }
     try {
       await notificarClienteAguardando(tenant, contato, lead.nome ?? null, lead.resumo_caso ?? null);
     } catch (err) {

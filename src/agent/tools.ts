@@ -35,6 +35,11 @@ export const registrarLeadTool: Anthropic.Tool = {
         type: 'string',
         description: 'Qualquer informação extra útil para o advogado (prazos, datas, documentos citados).',
       },
+      ja_e_cliente: {
+        type: 'boolean',
+        description:
+          'true SOMENTE quando a própria pessoa deixa claro que JÁ É cliente deste escritório e escreveu para saber do andamento ou de novidades de um caso que o escritório já acompanha. Nesse caso você não conversa: o escritório é avisado e responde. Pedido no INSS, processo com outro advogado ou caso que a pessoa quer começar NÃO contam. Na dúvida, não marque.',
+      },
     },
     required: [],
     additionalProperties: false,
@@ -49,4 +54,5 @@ export interface RegistrarLeadInput {
   qualificado?: boolean;
   pronto_para_encaminhar?: boolean;
   observacoes?: string;
+  ja_e_cliente?: boolean;
 }

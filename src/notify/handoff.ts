@@ -32,3 +32,29 @@ export async function notificarAdvogado(
   await sendText(tenant.evolution_instance, tenant.whatsapp_advogado, linhas.join('\n'));
   logger.info({ tenant: tenant.evolution_instance, contatoLead }, 'Advogado notificado do lead qualificado');
 }
+
+/**
+ * A Júria percebeu que o contato JÁ É cliente e só quer notícia do caso: ela
+ * não responde, então o escritório PRECISA ficar sabendo que tem gente esperando.
+ */
+export async function notificarClienteAguardando(
+  tenant: Tenant,
+  contato: string,
+  nome: string | null,
+  pedido: string | null,
+): Promise<void> {
+  if (!tenant.whatsapp_advogado) {
+    logger.warn({ tenant: tenant.evolution_instance }, 'Sem whatsapp_advogado configurado — pulando aviso de cliente aguardando');
+    return;
+  }
+  const linhas = [
+    '🔵 *Cliente pedindo notícia do processo*',
+    '',
+    `👤 Nome: ${nome ?? 'não informado'}`,
+    `📱 Contato: ${contato}`,
+  ];
+  if (pedido) linhas.push('', `📝 O que pediu: ${pedido.slice(0, 400)}`);
+  linhas.push('', 'A assistente não respondeu: andamento de processo é com o escritório. Responda por aqui ou pelo CRM (Conversas › Precisam de você).');
+  await sendText(tenant.evolution_instance, tenant.whatsapp_advogado, linhas.join('\n'));
+  logger.info({ tenant: tenant.evolution_instance, contato }, 'Escritório avisado: cliente pedindo notícia do processo');
+}

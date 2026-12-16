@@ -8,6 +8,8 @@ export interface BrainResult {
   reply: string;
   lead: RegistrarLeadInput;         // acúmulo de tudo que a IA extraiu neste turno
   prontoParaEncaminhar: boolean;
+  /** A pessoa já é cliente do escritório e só quer notícia do caso: a Júria NÃO responde. */
+  jaECliente: boolean;
 }
 
 /**
@@ -32,10 +34,13 @@ export async function pensar(
 
   const leadAcc: RegistrarLeadInput = {};
   let prontoParaEncaminhar = false;
+  let jaECliente = false;
   for (const ficha of r.fichas) {
     Object.assign(leadAcc, sanitizar(ficha));
     if (ficha.pronto_para_encaminhar) prontoParaEncaminhar = true;
+    if (ficha.ja_e_cliente === true) jaECliente = true;
   }
+  delete leadAcc.ja_e_cliente; // é um sinal do turno, não um dado da ficha
 
   // Rede de segurança: caso URGENTE com relato já registrado sempre avisa o
   // advogado, mesmo que a IA esqueça de marcar pronto_para_encaminhar.
@@ -48,6 +53,7 @@ export async function pensar(
       tenant: tenant.evolution_instance,
       lead: leadAcc,
       prontoParaEncaminhar,
+      jaECliente,
       ia: r.provedor,
       modelo: r.modelo,
       chamadas: r.chamadas,
@@ -58,7 +64,7 @@ export async function pensar(
     },
     'Resposta da IA gerada',
   );
-  return { reply, lead: leadAcc, prontoParaEncaminhar };
+  return { reply, lead: leadAcc, prontoParaEncaminhar, jaECliente };
 }
 
 // Remove campos vazios/undefined para não sobrescrever dados já salvos com nulo.

@@ -952,6 +952,7 @@ var NOVIDADES=[
   'O ✓✓ só fica azul quando o cliente leu de verdade (antes aparecia azul sempre)',
   'Anexar arquivo e mensagens rápidas foram pro lado esquerdo do campo de texto; no celular o campo ganhou a linha inteira',
   'Conversas muito longas voltam a mostrar as mensagens mais recentes',
+  'A Júria reconhece quem já é cliente e só quer notícia do processo: ela não responde, a conversa vai pra "Precisam de você" e o escritório é avisado no WhatsApp na hora',
   'Virou cliente (Venda fechada), a Júria sai da conversa: não responde mais esse contato nem faz follow-up — quem fala é o escritório',
   'Áudio que o escritório manda pelo WhatsApp do celular agora toca dentro do CRM (vale pros áudios enviados a partir de hoje)',
   'Pasta do caso: botão "Avisar cliente" em cada movimentação do processo — o texto já vem pronto, você revisa e manda pelo WhatsApp do escritório',

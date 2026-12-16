@@ -74,6 +74,8 @@ export async function gerar(chamada: ChamadaIA): Promise<RespostaIA> {
   try {
     const r = await rodar(principal, chamada);
     if (r.texto || !chamada.usarFerramenta) return auditar(chamada, r, false);
+    // Silêncio de propósito: a IA sinalizou que a pessoa já é cliente — não é resposta vazia.
+    if (r.fichas.some((f) => f.ja_e_cliente === true)) return auditar(chamada, r, false);
     throw new Error('Resposta vazia do provedor principal');
   } catch (err) {
     if (!config.llm.fallback || !temChave(reserva)) throw err;
@@ -215,6 +217,8 @@ async function rodarGemini(c: ChamadaIA): Promise<RespostaIA> {
 
     // Já tem texto para o cliente (ou não pediu ferramenta): fim do turno.
     if (textoNestaVolta || respostasFerramenta.length === 0) break;
+    // Sinalizou que a pessoa já é cliente: não há texto a pedir (a Júria fica em silêncio).
+    if (fichas.some((f) => f.ja_e_cliente === true)) break;
 
     // Só chamou a ferramenta, sem texto: devolve o resultado e pede a resposta.
     contents.push(candidato.content); // mantém as assinaturas de raciocínio
@@ -234,6 +238,7 @@ const FORMATO_JSON = `
 Responda SEMPRE com um JSON com dois campos:
 - "mensagem": o texto que vai para o cliente no WhatsApp (seguindo todas as regras acima).
 - "ficha": os dados da triagem que você sabe ATÉ AGORA (preencha só o que souber; omita o resto).
+EXCEÇÃO: se a pessoa já é cliente do escritório e só quer notícia do caso (ver "Quem JÁ É cliente do escritório"), devolva "mensagem": "" e, na "ficha", "ja_e_cliente": true.
 REGRA DO ENCAMINHAMENTO: se na "mensagem" você disser que vai avisar, passar ou encaminhar o caso para o(a) advogado(a), "pronto_para_encaminhar" DEVE ser true nessa mesma resposta. Em risco iminente (ameaça, violência, emergência), marque true imediatamente.`;
 
 const ESQUEMA_RESPOSTA = {
@@ -326,6 +331,8 @@ async function rodarAnthropic(c: ChamadaIA): Promise<RespostaIA> {
     }
 
     if (response.stop_reason !== 'tool_use' || textoNestaVolta) break;
+    // Sinalizou que a pessoa já é cliente: não há texto a pedir (a Júria fica em silêncio).
+    if (fichas.some((f) => f.ja_e_cliente === true)) break;
     messages.push({ role: 'assistant', content: response.content });
     messages.push({ role: 'user', content: toolResults });
   }

@@ -20,7 +20,7 @@ import {
 } from '../db/repositories.js';
 import { pensar } from '../agent/brain.js';
 import { sendText } from '../evolution/client.js';
-import { notificarAdvogado } from '../notify/handoff.js';
+import { notificarAdvogado, notificarClienteAguardando } from '../notify/handoff.js';
 import { enviarPushTenant } from './push.js';
 
 /**
@@ -40,7 +40,33 @@ async function conduzirConversa(tenant: Tenant, conversa: Conversation, contato:
       (m.role === 'advogado' ? '[mensagem enviada pelo advogado] ' : '') +
       (m.content.replace(/\[(arquivo|audio):[^\]]+\]/g, '').replace(/^🎙 /, '').trim() || m.content),
   }));
-  const { reply, lead, prontoParaEncaminhar } = await pensar(tenant, historyIA, conversa.id);
+  const { reply, lead, prontoParaEncaminhar, jaECliente } = await pensar(tenant, historyIA, conversa.id);
+
+  // A pessoa já é cliente e só quer notícia do caso: a Júria fica em silêncio
+  // (não manda NADA pra ela) e o escritório é avisado — andamento de processo
+  // não é assunto do pré-atendimento.
+  if (jaECliente) {
+    await chipSistema(conversa.id, 'Já é cliente e pediu notícia do processo — a Júria não respondeu. Atendimento com o escritório');
+    await upsertLead(conversa.id, tenant.id, {
+      nome: lead.nome,
+      resumo_caso: lead.resumo_caso ?? 'Já é cliente do escritório — pediu notícia do processo',
+      dados: { observacoes: 'Contato informou que já é cliente do escritório (não é lead novo)' },
+    });
+    if (conversa.status !== 'encaminhado') await setConversationStatus(conversa.id, 'encaminhado');
+    try {
+      await notificarClienteAguardando(tenant, contato, lead.nome ?? null, lead.resumo_caso ?? null);
+    } catch (err) {
+      logger.error({ err, conversa: conversa.id }, 'Falha ao avisar o escritório do cliente aguardando');
+    }
+    enviarPushTenant(
+      tenant.id,
+      'qualificado',
+      '🔵 Cliente pedindo notícia do processo',
+      `${lead.nome ?? contato} já é cliente e escreveu pedindo novidades. A Júria não respondeu: é com o escritório.`,
+    ).catch(() => {});
+    logger.info({ instance: tenant.evolution_instance, contato, conversa: conversa.id }, 'Contato já é cliente — Júria em silêncio, escritório avisado');
+    return;
+  }
 
   // Responde ao lead pelo WhatsApp
   const waIdResposta = await sendText(tenant.evolution_instance, contato, reply);

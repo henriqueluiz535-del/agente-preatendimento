@@ -2,6 +2,7 @@ import { logger } from '../logger.js';
 import type { Tenant, Conversation } from '../db/types.js';
 import {
   getOrCreateConversation,
+  conversaDeCliente,
   getConversation,
   getLastMessage,
   addMessage,
@@ -142,6 +143,19 @@ export async function handleLeadMessage(
       '🚀 Novo lead na triagem',
       `${nomeContato || contato} chegou agora — a Júria já está atendendo.`,
     ).catch(() => {});
+  }
+
+  // Cliente fechado (lead em "Venda fechada"): a Júria não atua mais neste
+  // contato, nem depois de expirar uma pausa — só registra a mensagem. Quem
+  // responde é o escritório.
+  if (!conversa.criadaAgora && (await conversaDeCliente(tenant.id, conversa.id))) {
+    await addMessage(conversa.id, 'user', texto, null, extra);
+    await touchLeadActivity(conversa.id);
+    logger.info(
+      { conversa: conversa.id, instance: tenant.evolution_instance },
+      'Mensagem de cliente fechado — escritório responde (Júria fora desta conversa)',
+    );
+    return;
   }
 
   // Se um humano (advogado) assumiu, a IA não responde — só registra.

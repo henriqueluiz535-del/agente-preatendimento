@@ -5,6 +5,7 @@ import {
   pauseConversationByContact,
   resumeConversationByContact,
   getConversation,
+  conversaDeCliente,
   getOrCreateConversation,
   registrarBloqueado,
   getOrCreateConversaEspelho,
@@ -159,12 +160,43 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             logger.warn({ err, instance }, 'Falha ao criar conversa "Outros" (migração pendente?)');
           }
         }
-        if (convManual && textoManual && !viaCrm) {
+        // Áudio gravado no celular do escritório: o registro espera o arquivo
+        // ser guardado (pra ficar tocável no CRM) e por isso é feito DEPOIS da
+        // pausa — baixar a mídia pode demorar e a pausa não pode esperar.
+        const audioDoCelular = !!convManual && !msg.texto && !!msg.isAudio && !viaCrm;
+        if (convManual && textoManual && !viaCrm && !audioDoCelular) {
           await addMessage(convManual.id, 'advogado', textoManual, 'celular', { waId: msg.messageId });
           await touchConversa(convManual.id);
         }
+        const registrarAudioDoCelular = async (): Promise<void> => {
+          if (!audioDoCelular || !convManual) return;
+          let registro = '[áudio]';
+          if (msg.messageId) {
+            try {
+              // Sem transcrição: é áudio do próprio escritório, não gasta IA.
+              const media = await getBase64FromMediaMessage(instance, msg.messageId);
+              if (media && /^audio\//i.test(media.mimetype) && media.base64.length <= 20_000_000) {
+                const pathAudio = `${tenant.id}/anexos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensaoDoMime(media.mimetype)}`;
+                await uploadAnexo(pathAudio, media.base64, media.mimetype);
+                registro = `[áudio][audio:${pathAudio}]`;
+              }
+            } catch (err) {
+              logger.warn({ err, instance }, 'Falha ao guardar áudio do escritório (registro sem player)');
+            }
+          }
+          await addMessage(convManual.id, 'advogado', registro, 'celular', { waId: msg.messageId });
+          await touchConversa(convManual.id);
+        };
 
-        if (convManual?.espelho) return; // espelho não tem Júria — nada a pausar
+        if (convManual?.espelho) {
+          await registrarAudioDoCelular();
+          return; // espelho não tem Júria — nada a pausar
+        }
+        // Cliente fechado: a Júria já não atua nesta conversa — nada a pausar.
+        if (convManual && (await conversaDeCliente(tenant.id, convManual.id))) {
+          await registrarAudioDoCelular();
+          return;
+        }
 
         const ate = new Date(Date.now() + TAKEOVER_HORAS * 3600_000).toISOString();
         const pausada = await pauseConversationByContact(tenant.id, msg.contato, ate);
@@ -175,6 +207,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             'Advogado assumiu a conversa — Júria pausada (janela renovável)',
           );
         }
+        await registrarAudioDoCelular();
         return;
       }
 

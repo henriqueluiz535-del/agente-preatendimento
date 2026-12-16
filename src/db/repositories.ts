@@ -264,6 +264,24 @@ export async function touchLeadActivity(conversationId: string): Promise<void> {
 }
 
 /**
+ * A conversa é de um CLIENTE FECHADO (lead na etapa "Venda fechada")?
+ * Cliente não é mais atendido pela Júria: ela não responde, não faz follow-up
+ * e o escritório não precisa "pausar" nada. Na dúvida (erro de banco) devolve
+ * false — vale o comportamento de sempre, pra nenhum lead novo ficar sem resposta.
+ */
+export async function conversaDeCliente(tenantId: string, conversationId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('leads')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .eq('conversation_id', conversationId)
+    .eq('etapa', 'fechado')
+    .limit(1);
+  if (error) return false;
+  return (data ?? []).length > 0;
+}
+
+/**
  * Pausa a conversa de um contato (advogado assumiu o atendimento manualmente).
  * pausadoAte: até quando a pausa vale (ISO) — null = pausa sem prazo (#pausar).
  * Se já estiver pausada, apenas renova a janela.

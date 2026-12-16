@@ -23,6 +23,7 @@
 // ============================================================
 import { logger } from '../logger.js';
 import {
+  conversaDeCliente,
   listFollowupCandidates,
   getLastMessage,
   getRecentMessages,
@@ -115,6 +116,9 @@ async function processar(conversa: any, conectadas: Map<string, boolean>): Promi
   // Só reengaja se o lead está de fato calado (última msg é da Júria)
   const ultima = await getLastMessage(conversa.id);
   if (!ultima || ultima.role !== 'assistant') return;
+
+  // Cliente fechado não recebe follow-up de triagem.
+  if (await conversaDeCliente(conversa.tenant_id, conversa.id)) return;
 
   const tenant = await getTenantById(conversa.tenant_id);
   if (!tenant) return;

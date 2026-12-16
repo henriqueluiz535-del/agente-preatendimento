@@ -952,6 +952,8 @@ var NOVIDADES=[
   'O ✓✓ só fica azul quando o cliente leu de verdade (antes aparecia azul sempre)',
   'Anexar arquivo e mensagens rápidas foram pro lado esquerdo do campo de texto; no celular o campo ganhou a linha inteira',
   'Conversas muito longas voltam a mostrar as mensagens mais recentes',
+  'Virou cliente (Venda fechada), a Júria sai da conversa: não responde mais esse contato nem faz follow-up — quem fala é o escritório',
+  'Áudio que o escritório manda pelo WhatsApp do celular agora toca dentro do CRM (vale pros áudios enviados a partir de hoje)',
   'Pasta do caso: botão "Avisar cliente" em cada movimentação do processo — o texto já vem pronto, você revisa e manda pelo WhatsApp do escritório',
   'Notificações por função: cada pessoa recebe no celular só os avisos das áreas a que tem acesso (o comercial não recebe andamento de processo; quem não está no comercial não recebe lead chegando)'
  ]},
@@ -5841,7 +5843,7 @@ function avisarMov(i){
     'Passando pra te manter por dentro: o seu processo teve uma movimentação'+quando+': '+String(m.nome||'').trim()+(m.complemento?' ('+String(m.complemento).trim()+')':'')+'.\\n\\n'+
     'Seguimos acompanhando de perto. Se for preciso alguma providência da sua parte, a gente te avisa por aqui. Qualquer dúvida, é só responder.';
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' Avisar o cliente do andamento</h3>'+
-   '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua — a Júria pausa 24h nessa conversa pra resposta ficar com vocês.</p>'+
+   '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua. Edite à vontade antes de enviar.</p>'+
    '<p class="mini" style="margin-top:6px">O nome da movimentação vem do tribunal, em linguagem técnica. Explique com as suas palavras e confira a decisão antes de falar em resultado.</p>'+
    '<label>Mensagem</label><textarea id="av_tx" rows="8">'+esc(txt)+'</textarea>'+
    '<div class="erroMsg" id="av_err"></div>'+

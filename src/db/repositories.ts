@@ -61,6 +61,8 @@ export async function desativarTenant(tenantId: string): Promise<void> {
 // Enquanto o banco não tem a coluna `canal` (SQL do Asaas ainda não rodou), evita
 // tentar o filtro a cada mensagem: lembra por 10 minutos que ela não existe.
 let semColunaCanalAte = 0;
+/** Enquanto a coluna messages.apagada_em não existir (migração pendente), não tenta filtrar por ela. */
+let semColunaApagadaAte = 0;
 const filtrarCanal = (): boolean => Date.now() > semColunaCanalAte;
 const semColunaCanal = (): void => {
   semColunaCanalAte = Date.now() + 10 * 60_000;
@@ -288,6 +290,75 @@ export async function conversaDeCliente(
 }
 
 /**
+ * Fecha a conversa (aba "Fechadas" do CRM). Conversa do funil sai da fila da
+ * Júria de vez (status 'encaminhado'): fechada não recebe resposta automática
+ * nem follow-up. Devolve false se a migração ainda não rodou ou se já estava fechada.
+ */
+export async function fecharConversa(
+  tenantId: string,
+  conversationId: string,
+  por: string | null,
+  motivo: string | null,
+): Promise<boolean> {
+  const { data: conv, error: e1 } = await db
+    .from('conversations')
+    .select('id, status, espelho, fechada_em')
+    .eq('id', conversationId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (e1) {
+    if (colunaInexistente(e1)) return false;
+    throw e1;
+  }
+  if (!conv || (conv as any).fechada_em) return false;
+  const patch: Record<string, unknown> = {
+    fechada_em: new Date().toISOString(),
+    fechada_por: por ? por.slice(0, 80) : null,
+    fechada_motivo: motivo ? motivo.slice(0, 300) : null,
+  };
+  if (!(conv as any).espelho && (conv as any).status !== 'encaminhado') patch.status = 'encaminhado';
+  const { error } = await db.from('conversations').update(patch).eq('id', conversationId).eq('tenant_id', tenantId);
+  if (error) {
+    if (colunaInexistente(error)) return false;
+    throw error;
+  }
+  return true;
+}
+
+/** Reabre a conversa (sai da aba "Fechadas"). Devolve false se não estava fechada ou sem a migração. */
+export async function reabrirConversa(tenantId: string, conversationId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('conversations')
+    .update({ fechada_em: null, fechada_por: null, fechada_motivo: null })
+    .eq('id', conversationId)
+    .eq('tenant_id', tenantId)
+    .not('fechada_em', 'is', null)
+    .select('id');
+  if (error) {
+    if (colunaInexistente(error)) return false;
+    throw error;
+  }
+  return (data ?? []).length > 0;
+}
+
+/**
+ * O contato (ou o escritório) voltou a falar numa conversa fechada: ela reabre
+ * sozinha, pra ninguém perder mensagem escondida na aba "Fechadas". Nunca
+ * derruba o atendimento: qualquer falha aqui só é ignorada.
+ */
+export async function reabrirSeFechada(conv: Conversation | null | undefined, quem: 'contato' | 'escritorio'): Promise<void> {
+  if (!conv || !conv.fechada_em) return;
+  try {
+    if (await reabrirConversa(conv.tenant_id, conv.id)) {
+      conv.fechada_em = null;
+      await chipSistema(conv.id, quem === 'contato' ? 'O contato escreveu de novo — conversa reaberta' : 'O escritório voltou a falar — conversa reaberta');
+    }
+  } catch {
+    // segue o jogo
+  }
+}
+
+/**
  * Pausa a conversa de um contato (advogado assumiu o atendimento manualmente).
  * pausadoAte: até quando a pausa vale (ISO) — null = pausa sem prazo (#pausar).
  * Se já estiver pausada, apenas renova a janela.
@@ -509,22 +580,32 @@ export async function chipSistema(conversationId: string, texto: string): Promis
 
 export async function getRecentMessages(conversationId: string, limit = 30): Promise<Message[]> {
   // É o que a Júria lê pra responder. Cobrança (canal 'avisos') fica de fora: a IA
-  // nunca vê nem comenta dívida do cliente.
-  const consulta = (semAvisos: boolean) => {
+  // nunca vê nem comenta dívida do cliente. Mensagem que o escritório APAGOU também
+  // fica de fora: a IA não pode se apoiar no que foi retirado.
+  const consulta = (semAvisos: boolean, semApagadas: boolean) => {
     let q = db.from('messages').select('role, content').eq('conversation_id', conversationId);
     if (semAvisos) q = q.is('canal', null);
+    if (semApagadas) q = q.is('apagada_em', null);
     return q.order('created_at', { ascending: false }).limit(limit);
   };
-  const filtra = filtrarCanal();
-  let { data, error } = await consulta(filtra);
-  if (error && filtra && colunaInexistente(error)) {
-    semColunaCanal(); // banco ainda sem a coluna canal
-    ({ data, error } = await consulta(false));
+  let filtraCanal = filtrarCanal();
+  let filtraApagada = Date.now() > semColunaApagadaAte;
+  let { data, error } = await consulta(filtraCanal, filtraApagada);
+  // banco ainda sem alguma das colunas novas: desliga só o filtro da coluna que falta
+  for (let i = 0; i < 2 && error && colunaInexistente(error) && (filtraCanal || filtraApagada); i++) {
+    const faltaApagada = filtraApagada && /apagada_em/i.test(error.message ?? '');
+    if (faltaApagada || !filtraCanal) {
+      filtraApagada = false;
+      semColunaApagadaAte = Date.now() + 10 * 60_000;
+    } else {
+      filtraCanal = false;
+      semColunaCanal();
+    }
+    ({ data, error } = await consulta(filtraCanal, filtraApagada));
   }
   if (error) throw error; // soluço do banco: melhor a Júria não responder agora do que ler cobrança
   return (data as Message[]).reverse();
 }
-
 // ---------- Leads ----------
 
 export async function upsertLead(

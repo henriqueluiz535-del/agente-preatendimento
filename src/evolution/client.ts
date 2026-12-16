@@ -278,6 +278,70 @@ export async function findMessages(instanceName: string, remoteJid: string, limi
   return [];
 }
 
+/**
+ * Registra um texto como "enviado pelo CRM" sem enviar nada: usado quando o CRM
+ * EDITA uma mensagem — se o eco da edição chegar como mensagem nova, o webhook
+ * reconhece e não grava de novo nem pausa a Júria.
+ */
+export function marcarEnviadoPeloCrm(instance: string, number: string, text: string): void {
+  enviadosPeloCrm.set(chaveEnvio(instance, number, paraFormatoWhatsApp(text)), Date.now() + TTL_ENVIO_MS);
+}
+
+/**
+ * Descobre em qual chat (JID) a Evolution guardou uma mensagem, pelo id dela.
+ * O JID real pode diferir do número salvo (nono dígito, @lid): apagar/editar
+ * com o JID errado "dá certo" na API mas não muda nada no WhatsApp do cliente.
+ * Devolve null se a Evolution não achar a mensagem.
+ */
+export async function jidDaMensagem(instance: string, id: string): Promise<string | null> {
+  try {
+    const r = await evoFetch(`/chat/findMessages/${instance}`, {
+      method: 'POST',
+      body: JSON.stringify({ where: { key: { id } }, limit: 5 }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const lista: any[] = Array.isArray(r)
+      ? r
+      : Array.isArray(r?.messages?.records)
+        ? r.messages.records
+        : Array.isArray(r?.messages)
+          ? r.messages
+          : Array.isArray(r?.records)
+            ? r.records
+            : [];
+    const m = lista.find((x) => String(x?.key?.id ?? '') === id);
+    const jid = m?.key?.remoteJid;
+    return typeof jid === 'string' && jid.includes('@') ? jid : null;
+  } catch (err) {
+    logger.warn({ err, instance }, 'Não consegui localizar a mensagem na Evolution (seguindo com o número salvo)');
+    return null;
+  }
+}
+
+/** Apaga PARA TODOS uma mensagem enviada pelo número do escritório. Lança erro se a Evolution recusar. */
+export async function apagarMensagemParaTodos(instance: string, remoteJid: string, id: string): Promise<void> {
+  await evoFetch(`/chat/deleteMessageForEveryone/${instance}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ id, remoteJid, fromMe: true }),
+    signal: AbortSignal.timeout(30_000),
+  });
+}
+
+/** Edita o texto de uma mensagem enviada pelo número do escritório. Lança erro se a Evolution recusar. */
+export async function editarMensagem(
+  instance: string,
+  number: string,
+  remoteJid: string,
+  id: string,
+  texto: string,
+): Promise<void> {
+  await evoFetch(`/chat/updateMessage/${instance}`, {
+    method: 'POST',
+    body: JSON.stringify({ number, key: { remoteJid, fromMe: true, id }, text: paraFormatoWhatsApp(texto) }),
+    signal: AbortSignal.timeout(30_000),
+  });
+}
+
 /** Desconecta o WhatsApp da instância (logout) sem apagar a instância. */
 export async function logoutInstance(instanceName: string): Promise<any> {
   return evoFetch(`/instance/logout/${instanceName}`, { method: 'DELETE' });

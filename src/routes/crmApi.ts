@@ -11,7 +11,7 @@ import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoAre
 import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
-import { ensureLead, addMessage } from '../db/repositories.js';
+import { ensureLead, addMessage, chipSistema, fecharConversa, reabrirConversa } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
 import { verificarCaso } from '../core/radarProcessos.js';
@@ -355,8 +355,32 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         avisarAgenciaVenda(u.tenant_id, antes?.nome ?? 'Cliente', 0).catch(() => {});
       }
     }
+    // Funil ↔ Conversas: lead que VAI pra "Venda perdida" tem a conversa fechada; lead que SAI
+    // de lá tem a conversa reaberta. Lê a etapa de antes pra só agir na mudança.
+    let antesEtapa: { etapa?: string | null; conversation_id?: string | null } | null = null;
+    if (patch.etapa !== undefined) {
+      const { data: ant } = await db.from('leads').select('etapa, conversation_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+      antesEtapa = ant ?? null;
+    }
     const { error } = await db.from('leads').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
+    if (antesEtapa?.conversation_id && antesEtapa.etapa !== patch.etapa) {
+      const quemMoveu = String(u.nome || u.email || 'alguém do escritório').slice(0, 80);
+      try {
+        if (patch.etapa === 'perdido') {
+          const motivo = typeof patch.motivo_perda === 'string' ? patch.motivo_perda.slice(0, 300) : null;
+          if (await fecharConversa(u.tenant_id, antesEtapa.conversation_id, quemMoveu, motivo)) {
+            await chipSistema(antesEtapa.conversation_id, `Lead marcado como Venda perdida por ${quemMoveu} — conversa fechada${motivo ? ` (${motivo})` : ''}`);
+          }
+        } else if (antesEtapa.etapa === 'perdido') {
+          if (await reabrirConversa(u.tenant_id, antesEtapa.conversation_id)) {
+            await chipSistema(antesEtapa.conversation_id, `Lead saiu de Venda perdida — conversa reaberta por ${quemMoveu}`);
+          }
+        }
+      } catch (err) {
+        logger.warn({ err, lead: id }, 'Lead movido no funil, mas não consegui fechar/reabrir a conversa');
+      }
+    }
     return reply.send({ ok: true });
   });
 
@@ -3369,12 +3393,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       const parcelasQ = podeVerFinanceiro(u) ? parcelasQ0 : { ...parcelasQ0, data: [] as any[] };
 
       // Conversas que precisam do escritório (mesmo critério do filtro da aba Conversas)
+      // conversa fechada (aba Fechadas) não conta como "precisa de você"
       let convQ = await db
         .from('conversations')
         .select('id', { count: 'exact', head: true })
         .eq('tenant_id', u.tenant_id)
         .in('status', ['encaminhado', 'pausado'])
-        .not('espelho', 'is', true);
+        .not('espelho', 'is', true)
+        .is('fechada_em', null);
+      if (convQ.error) {
+        convQ = await db
+          .from('conversations')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', u.tenant_id)
+          .in('status', ['encaminhado', 'pausado'])
+          .not('espelho', 'is', true);
+      }
       if (convQ.error) {
         convQ = await db
           .from('conversations')

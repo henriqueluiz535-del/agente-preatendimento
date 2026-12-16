@@ -101,6 +101,7 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
     r.startsWith('/outros') ||
     r.startsWith('/fixadas') ||
     r.startsWith('/rapidas') ||
+    r.startsWith('/conversas/') ||
     r === '/conversas-previa' ||
     r === '/arquivo' ||
     r === '/audio'

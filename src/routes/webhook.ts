@@ -6,6 +6,7 @@ import {
   resumeConversationByContact,
   getConversation,
   conversaDeCliente,
+  reabrirSeFechada,
   getOrCreateConversation,
   registrarBloqueado,
   getOrCreateConversaEspelho,
@@ -169,6 +170,8 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
             logger.warn({ err, instance }, 'Falha ao criar conversa "Outros" (migração pendente?)');
           }
         }
+        // O escritório voltou a falar numa conversa fechada (pelo celular ou pelo CRM): ela reabre.
+        if (textoManual) await reabrirSeFechada(convManual, 'escritorio');
         if (convManual && textoManual && !viaCrm) {
           await addMessage(convManual.id, 'advogado', textoManual, 'celular', { waId: msg.messageId });
           await touchConversa(convManual.id);
@@ -263,6 +266,7 @@ export async function webhookRoutes(app: FastifyInstance): Promise<void> {
               // Caixa completa: a conversa aparece na aba "Outros" do CRM
               try {
                 const esp = await getOrCreateConversaEspelho(tenant.id, msg.contato, msg.nomeContato);
+                await reabrirSeFechada(esp, 'contato');
                 await addMessage(esp.id, 'user', textoBloq);
                 await touchConversa(esp.id);
               } catch (err) {

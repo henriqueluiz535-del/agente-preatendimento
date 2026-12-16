@@ -3,6 +3,7 @@ import type { Tenant, Conversation } from '../db/types.js';
 import {
   getOrCreateConversation,
   conversaDeCliente,
+  reabrirSeFechada,
   anotarContatoJaCliente,
   getConversation,
   getLastMessage,
@@ -156,6 +157,8 @@ export async function handleLeadMessage(
   extra?: { waId?: string | null; quoteTexto?: string | null; quoteRole?: string | null },
 ): Promise<void> {
   const conversa = await getOrCreateConversation(tenant.id, contato, nomeContato);
+  // Conversa fechada pelo escritório: o contato escreveu de novo, então ela volta pras listas.
+  await reabrirSeFechada(conversa, 'contato');
 
   // Conversa "espelho" (aba Outros do CRM): a Júria NUNCA responde aqui —
   // só registra a mensagem pra thread ficar completa. Exceção: se a mensagem

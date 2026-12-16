@@ -24,6 +24,7 @@ export interface Conversation {
   status: string;
   pausado_ate?: string | null;
   espelho?: boolean | null; // conversa fora do funil da Júria (aba "Outros" do CRM)
+  fechada_em?: string | null; // conversa fechada pelo escritório (aba "Fechadas"); reabre quando o contato escreve
 }
 
 export interface Message {

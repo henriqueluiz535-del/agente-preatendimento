@@ -649,7 +649,8 @@ tbody tr{transition:background .12s ease}
 .wachat{display:flex;flex-direction:column;border:none;border-radius:0;overflow:hidden;height:calc(100vh - 210px);min-height:460px;background:#0b141a}
 .wahd{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#1f2c34;flex-shrink:0}
 .wava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#6a7175,#4a5155);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.wahd b{font-size:13.5px;color:#e9edef;display:block;line-height:1.2}
+.wahd b{font-size:13.5px;color:#e9edef;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.2;overflow-wrap:anywhere}
+.wahd small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wahd small{color:#8696a0;font-size:11px}
 .wabody{flex:1;overflow:auto;padding:16px 14px;display:flex;flex-direction:column;gap:4px;background-color:#0b141a;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'><g fill='none' stroke='%23e9edef' stroke-opacity='.05' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M34 40c-5-7-15-5-15 3 0 7 8 12 15 17 7-5 15-10 15-17 0-8-10-10-15-3z'/><path d='M198 24l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/><path d='M118 58V36l14-4v22'/><circle cx='113' cy='58' r='5'/><circle cx='127' cy='54' r='5'/><path d='M30 142q22-24 44 0-22 24-44 0z'/><path d='M34 142h36'/><path d='M160 150h34v16q0 10-17 10t-17-10z'/><path d='M194 153q10 0 10 7t-10 7'/><circle cx='226' cy='120' r='14'/><path d='M226 112l7 5-3 8h-8l-3-8z'/><circle cx='70' cy='210' r='5'/><circle cx='81' cy='218' r='5'/><circle cx='77' cy='231' r='5'/><circle cx='63' cy='231' r='5'/><circle cx='59' cy='218' r='5'/><path d='M150 210l-12 20h10l-8 18 20-24h-10l8-14z'/><circle cx='222' cy='210' r='12'/><path d='M222 202v8l6 4'/><circle cx='90' cy='90' r='12'/><path d='M85 87h.1M95 87h.1M84 94q6 5 12 0'/><path d='M180 176l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/></g></svg>")}
@@ -730,6 +731,13 @@ body.claro .wam .wtick.azul{color:#34a5d8}
 .wreply{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(11,20,26,.55);color:#cfd8dc;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2}
 .wam:hover .wreply{display:flex}
 @media (hover:none){.wreply{display:flex;opacity:.55}}
+.wreply.wmais{right:30px;font-size:15px;line-height:1;font-weight:700}
+.wapag{display:block;font-style:italic;font-size:12px;opacity:.78;margin-bottom:4px}
+.wam.apag .wcont{opacity:.62}
+.wedit{font-style:italic;opacity:.8}
+.wagrbt.wfechbt{background:transparent;color:#aebac1;border:1px solid rgba(134,150,160,.35);padding:7px 11px;font-weight:600}
+.wagrbt.wfechbt:hover{background:rgba(134,150,160,.14);color:#e9edef}
+@media(max-width:560px){.wagrbt.wfechbt span{display:none}.wagrbt.wfechbt{padding:8px}}
 .wquote{border-left:4px solid #06cf9c;background:rgba(11,20,26,.28);border-radius:6px;padding:5px 9px;margin-bottom:5px;font-size:12px;cursor:default}
 .wam.lead .wquote{border-left-color:#53bdeb}
 .wquote b{display:block;font-size:11px;color:#06cf9c;margin-bottom:1px}
@@ -943,8 +951,15 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.7';
+var VERSAO='2.7.8';
 var NOVIDADES=[
+ {v:'2.7.8',data:'17/12/2026',titulo:'Fechar conversa e apagar mensagem',itens:[
+  'Botão Fechar no topo da conversa: ela sai das listas e vai pra nova aba Fechadas. Nada é apagado, e se a pessoa escrever de novo a conversa reabre sozinha',
+  'Fechar já pode mover o lead pra Venda perdida no Funil, com o motivo. E o contrário: lead marcado como Venda perdida no Funil tem a conversa fechada',
+  'Apagar pra todos: a mensagem some do WhatsApp do cliente e continua visível aqui, marcada como "Mensagem apagada" com a data (até 2 dias depois do envio)',
+  'Editar mensagem de texto pelo CRM, até 15 minutos depois de enviar. O cliente vê como "editada"',
+  'Use o botão ⋯ que aparece na mensagem enviada pelo escritório (pedidos de um escritório parceiro)'
+ ]},
  {v:'2.7.7',data:'16/12/2026',titulo:'Conversas ao vivo',itens:[
   'A conversa aberta atualiza sozinha: mensagem nova e o ✓✓ azul aparecem sem trocar de conversa',
   'Quem respondeu sobe pro topo da lista, como no WhatsApp',
@@ -2260,7 +2275,7 @@ function salvarPerda(id){
   var obs=document.getElementById('p_obs').value.trim();
   var motivo=mot+(obs?' — '+obs:'');
   api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({etapa:'perdido',motivo_perda:motivo})})
-    .then(function(){fecharModal();carregarLeads().then(renderFunil)})
+    .then(function(){fecharModal();carregarFechadas();carregarLeads().then(renderFunil)})
     .catch(function(e){document.getElementById('p_erro').textContent='Erro: '+e.message});
 }
 function modalFechamento(lead){
@@ -2641,10 +2656,7 @@ function renderConversas(){
   h+='<div class="convgrid"><div class="walist">'+
     '<div class="wlhd">'+
       '<div class="wbusca">🔍<input id="wbusca" placeholder="Pesquisar conversa" value="'+esc(WCV.busca)+'" oninput="WCV.busca=this.value;desenhaListaConv()"/></div>'+
-      '<div class="wchips">'+
-        [['todas','Todas'],['precisam','Precisam de você'],['triagem','Com a IA'],['outros','Do celular']].map(function(f){
-          return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('')+
-      '</div>'+
+      '<div class="wchips" id="wchips">'+chipsConv()+'</div>'+
       '<div class="wavis hidden" id="wavis">⚠️ WhatsApp do escritório desconectado — mensagens não entram nem saem. Avise o suporte HENRIQUECER.</div>'+
     '</div>'+
     '<div class="wlitens" id="wlitens"></div>'+
@@ -2657,6 +2669,7 @@ function renderConversas(){
   '</div></div>';
   el.innerHTML=h;
   desenhaListaConv();
+  carregarFechadas().then(function(){if(!CHAT_ATUAL&&!OUTRO_ATUAL)desenhaListaConv()});
   carregarPrevias();
   carregarFixadas();
   checarStatusWhats();
@@ -2706,9 +2719,11 @@ function checarStatusWhats(){
 function desenhaListaConv(){
   var box=document.getElementById('wlitens');if(!box)return;
   if(WCV.filtro==='outros'){desenhaListaOutros();return}
+  if(WCV.filtro==='fechadas'){desenhaListaFechadas();return}
   var q=(WCV.busca||'').toLowerCase();
   var lista=LEADS.filter(function(l){
     if(!l.conversation_id)return false;
+    if(estaFechada(l.conversation_id))return false; // fechada mora só na aba Fechadas
     var c=l.conversations||{};
     if(WCV.filtro==='triagem'&&c.status!=='ativo')return false;
     if(WCV.filtro==='precisam'&&c.status!=='encaminhado'&&c.status!=='pausado')return false;
@@ -2773,7 +2788,7 @@ function htmlMsgsDe(lista,i0){
 }
 function trocaBolhasMudadas(box,ant,novas){
   for(var i=0;i<ant.length&&i<novas.length;i++){
-    if(novas[i].id&&novas[i].id===ant[i].id&&String(novas[i].content||'')!==String(ant[i].content||'')){
+    if(novas[i].id&&novas[i].id===ant[i].id&&(String(novas[i].content||'')!==String(ant[i].content||'')||(novas[i].apagada_em||'')!==(ant[i].apagada_em||'')||(novas[i].editada_em||'')!==(ant[i].editada_em||''))){
       var bb=box.querySelector('[data-mid="'+novas[i].id+'"]');
       if(bb)bb.outerHTML=renderMsgWA(novas[i],bb.classList.contains('ini'));
     }
@@ -2833,7 +2848,7 @@ function convSondar(){
   if(CONV_ERROS>0&&CONV_N%(CONV_ERROS>3?8:4)!==0)return;
   if(CONV_N%12===0&&!LEADS_BUSY){
     LEADS_BUSY=true;
-    carregarLeads().then(function(){LEADS_BUSY=false;carregarPrevias()}).catch(function(){LEADS_BUSY=false;CONV_ERROS++});
+    carregarLeads().then(function(){LEADS_BUSY=false;carregarFechadas().then(carregarPrevias)}).catch(function(){LEADS_BUSY=false;CONV_ERROS++});
     if(WCV.filtro==='outros'&&OUTROS!==null)api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];if(WCV.filtro==='outros')desenhaListaOutros()}).catch(function(){});
   }else if(CONV_N%3===0)carregarPrevias();
   atualizarChatAberto();
@@ -2878,6 +2893,7 @@ function desenhaListaOutros(){
   }
   var q=(WCV.busca||'').toLowerCase();
   var lista=OUTROS.filter(function(c){
+    if(estaFechada(c.id))return false;
     return !q||String(c.nome_contato||'').toLowerCase().includes(q)||String(c.contato||'').includes(q);
   });
   if(!lista.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nada por aqui ainda. Conversas do dia a dia do WhatsApp (que a Júria não atende) vão aparecendo nesta aba.</div>';return}
@@ -2897,6 +2913,163 @@ function desenhaListaOutros(){
       pinBt(c.id)+'</div>'+
     '</div>'}).join('');
 }
+// ---------- conversas fechadas (aba "Fechadas") + editar/apagar mensagem ----------
+var FECH={disp:false,msgs:false,mapa:{}};
+function podeConv(){return !!EU&&(EU.admin||!EU.acessos||EU.acessos.conversas==null||EU.acessos.conversas==='edita')}
+function estaFechada(cid){return !!(cid&&FECH.mapa[cid])}
+function carregarFechadas(){
+  return api('/api/crm/conversas/fechadas').then(function(d){
+    var antes=FECH.disp;var m={};
+    ((d&&d.fechadas)||[]).forEach(function(c){m[c.id]=c});
+    FECH={disp:!!(d&&d.disponivel),msgs:!!(d&&d.mensagens),mapa:m};
+    if(antes!==FECH.disp)pintaChipsConv();
+    return FECH;
+  }).catch(function(){return FECH});
+}
+function chipsConv(){
+  var fs=[['todas','Todas'],['precisam','Precisam de você'],['triagem','Com a IA'],['outros','Do celular']];
+  if(FECH.disp)fs.push(['fechadas','Fechadas']);
+  return fs.map(function(f){
+    return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('');
+}
+function pintaChipsConv(){var c=document.getElementById('wchips');if(c)c.innerHTML=chipsConv()}
+function desenhaListaFechadas(){
+  var box=document.getElementById('wlitens');if(!box)return;
+  if(OUTROS===null){
+    api('/api/crm/outros').then(function(d){OUTROS=(d&&d.conversas)||[];OUTROS_SOLISTA=!!(d&&d.soLista);if(WCV.filtro==='fechadas')desenhaListaFechadas()})
+      .catch(function(){OUTROS=[];if(WCV.filtro==='fechadas')desenhaListaFechadas()});
+  }
+  var q=(WCV.busca||'').toLowerCase();
+  var itens=[];
+  LEADS.forEach(function(l){
+    if(!l.conversation_id||!estaFechada(l.conversation_id))return;
+    var c=l.conversations||{};
+    itens.push({cid:l.conversation_id,nome:l.nome||c.nome_contato||'(sem nome)',contato:c.contato||'',lead:l.id});
+  });
+  (OUTROS||[]).forEach(function(c){
+    if(estaFechada(c.id))itens.push({cid:c.id,nome:c.nome_contato||c.contato||'(sem nome)',contato:c.contato||'',lead:null});
+  });
+  itens=itens.filter(function(i){return !q||String(i.nome).toLowerCase().includes(q)||String(i.contato).includes(q)});
+  if(!itens.length){box.innerHTML='<div class="vazio" style="color:#8696a0;padding:30px 16px">Nenhuma conversa fechada. Pra fechar uma, abra a conversa e use o botão Fechar no topo.</div>';return}
+  itens.sort(function(a,b){return new Date(FECH.mapa[b.cid].em)-new Date(FECH.mapa[a.cid].em)});
+  box.innerHTML=itens.map(function(i){
+    var f=FECH.mapa[i.cid];
+    var sub=f.motivo?f.motivo:(f.por?'Fechada por '+f.por:'Conversa fechada');
+    var aberta=i.lead?CHAT_ATUAL===i.lead:OUTRO_ATUAL===i.cid;
+    return '<div class="witem'+(aberta?' on':'')+'" data-id="'+(i.lead?i.lead:'o-'+i.cid)+'" onclick="'+(i.lead?'abrirChat(\\''+i.lead+'\\')':'abrirChatOutro(\\''+i.cid+'\\')')+'">'+
+      '<div class="wava">'+esc(String(i.nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
+      '<div class="wtx"><b>'+esc(i.nome)+'</b><small>'+esc(sub)+'</small></div>'+
+      '<div class="wmeta2"><span class="whora">'+horaCurta(f.em)+'</span></div>'+
+    '</div>'}).join('');
+}
+// botão do topo da conversa: Fechar (aberta) ou Reabrir (fechada)
+function btFecharHd(cid,leadId){
+  if(!FECH.disp||!cid||!podeConv())return '';
+  if(estaFechada(cid))return '<button class="btn ghost sm" id="reabBt" onclick="reabrirConv(\\''+cid+'\\')" title="Volta pras listas de conversas">Reabrir</button>';
+  return '<button class="wagrbt wfechbt" id="fechBt" onclick="modalFecharConversa(\\''+cid+'\\','+(leadId?'\\''+leadId+'\\'':'null')+')" title="Fechar conversa: sai das listas e vai pra aba Fechadas" aria-label="Fechar conversa">'+ic('x',14)+'<span>Fechar</span></button>';
+}
+function modalFecharConversa(cid,leadId){
+  var l=leadId?LEADS.find(function(x){return x.id===leadId}):null;
+  var ehVenda=!!l&&l.etapa!=='fechado'&&l.etapa!=='perdido';
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Fechar conversa</h3>'+
+   '<p class="mini">A conversa sai das listas e vai pra aba <b>Fechadas</b>. Nada é apagado, e se a pessoa escrever de novo ela reabre sozinha.</p>'+
+   '<label>Motivo'+(ehVenda?' *':' (opcional)')+'</label><select id="fc_mot"><option value="">Escolha…</option><option>Não se encaixa na tese</option><option>Sem retorno / sumiu</option><option>Achou caro</option><option>Fechou com outro advogado</option><option>Desistiu</option><option>Assunto resolvido</option><option>Outro</option></select>'+
+   '<label>Detalhes (opcional)</label><textarea id="fc_obs" rows="2" placeholder="Ex: o contrato dele é de consórcio"></textarea>';
+  if(ehVenda)h+='<label class="asck" style="margin-top:12px"><input type="checkbox" id="fc_perd" checked/><span>Mover o lead pra <b>Venda perdida</b> no Funil, com esse motivo</span></label>';
+  else if(l&&l.etapa==='fechado')h+='<p class="mini" style="margin-top:10px">Este contato é cliente (Venda fechada): só a conversa é fechada, o Funil não muda.</p>';
+  h+='<div class="erroMsg" id="fc_err"></div>'+
+   '<button class="btn" style="width:100%;margin-top:12px" id="fc_bt" onclick="confirmarFechar(\\''+cid+'\\','+(leadId?'\\''+leadId+'\\'':'null')+')">Fechar conversa</button>';
+  abrirModal(h);
+}
+function confirmarFechar(cid,leadId){
+  var mot=(document.getElementById('fc_mot')||{}).value||'';
+  var obs=((document.getElementById('fc_obs')||{}).value||'').trim();
+  var pc=document.getElementById('fc_perd');var perd=!!(pc&&pc.checked);
+  var er=document.getElementById('fc_err');var bt=document.getElementById('fc_bt');
+  if(mot==='Outro'&&!obs){if(er)er.textContent='Escreva o motivo em Detalhes.';return}
+  var motivo=(mot&&mot!=='Outro'?mot:'')+(obs?(mot&&mot!=='Outro'?' — ':'')+obs:'');
+  if(perd&&!motivo){if(er)er.textContent='Escolha o motivo: é ele que vai pro Funil como motivo da perda.';return}
+  if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Fechando…'}
+  api('/api/crm/conversas/'+cid+'/fechar',{method:'POST',body:JSON.stringify({motivo:motivo,perdido:perd})})
+    .then(function(d){
+      FECH.mapa[cid]={id:cid,em:new Date().toISOString(),por:(EU&&EU.nome)||null,motivo:motivo||null};
+      if(d&&d.perdido&&leadId){var l=LEADS.find(function(x){return x.id===leadId});if(l){l.etapa='perdido';l.motivo_perda=motivo}}
+      fecharModal();
+      toast(d&&d.aviso?d.aviso:(d&&d.perdido?'Conversa fechada e lead movido pra Venda perdida':'Conversa fechada — está na aba Fechadas'),d&&d.aviso?'erro':undefined);
+      renderConversas();
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Fechar conversa'}if(er)er.textContent=e.message});
+}
+function reabrirConv(cid){
+  var bt=document.getElementById('reabBt');if(bt){if(bt.disabled)return;bt.disabled=true}
+  api('/api/crm/conversas/'+cid+'/reabrir',{method:'POST'})
+    .then(function(d){
+      delete FECH.mapa[cid];
+      toast(d&&d.leadPerdido?'Conversa reaberta. O lead continua em Venda perdida no Funil — mova por lá se for o caso.':'Conversa reaberta');
+      if(WCV.filtro==='fechadas')WCV.filtro='todas';
+      var lead=CHAT_ATUAL;var outro=OUTRO_ATUAL;
+      if(lead)CHAT_ABRIR=lead;
+      renderConversas();
+      if(!lead&&outro){WCV.filtro='outros';renderConversas()}
+    })
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+// ----- editar / apagar mensagem enviada pelo escritório -----
+var PRAZO_EDITAR=15*60000,PRAZO_APAGAR=48*3600000;
+function idadeMsg(m){return Date.now()-new Date(m.created_at).getTime()}
+function msgSoTexto(m){var c=String(m.content||'');return !/\\[(arquivo|audio):/.test(c)&&!/^\\[(áudio|imagem|vídeo|documento)\\]/.test(c)}
+function podeMexerMsg(m){
+  return FECH.msgs&&podeConv()&&!!m.id&&!!m.wa_id&&(m.role==='advogado'||m.role==='assistant')&&!m.apagada_em&&m.canal!=='avisos'&&idadeMsg(m)<PRAZO_APAGAR;
+}
+function menuMsg(mid){
+  var m=(MSGS_CHAT||[]).find(function(x){return x.id===mid});if(!m||!podeMexerMsg(m))return;
+  var podeEd=msgSoTexto(m)&&idadeMsg(m)<PRAZO_EDITAR;
+  var previa=String(m.content||'').replace(/\\[(arquivo|audio):[^\\]]+\\]/g,'').trim().slice(0,220);
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Mensagem enviada</h3>'+
+   '<div class="pop" style="margin-top:0;white-space:pre-wrap">'+esc(previa||'(sem texto)')+'</div>'+
+   '<button class="btn ghost" style="width:100%;margin-top:12px" id="mm_ed"'+(podeEd?'':' disabled')+' onclick="modalEditarMsg(\\''+mid+'\\')">'+ic('pen',14)+' Editar o texto</button>'+
+   (podeEd?'':'<p class="mini" style="margin-top:5px">'+(msgSoTexto(m)?'O WhatsApp só deixa editar até 15 minutos depois do envio.':'Só mensagem de texto pode ser editada.')+'</p>')+
+   '<button class="btn ghost" style="width:100%;margin-top:8px;color:var(--erro)" id="mm_ap" onclick="modalApagarMsg(\\''+mid+'\\')">'+ic('x',14)+' Apagar pra todos</button>');
+}
+function modalEditarMsg(mid){
+  var m=(MSGS_CHAT||[]).find(function(x){return x.id===mid});if(!m)return;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Editar mensagem</h3>'+
+   '<p class="mini">O texto muda no WhatsApp do cliente, que vê a mensagem como "editada". Dá pra editar até 15 minutos depois do envio.</p>'+
+   '<label>Mensagem</label><textarea id="ed_tx" rows="6">'+esc(String(m.content||''))+'</textarea>'+
+   '<div class="erroMsg" id="ed_err"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" id="ed_bt" onclick="salvarEdicaoMsg(\\''+mid+'\\')">Salvar edição</button>');
+}
+function salvarEdicaoMsg(mid){
+  var cid=convAberta();var m=(MSGS_CHAT||[]).find(function(x){return x.id===mid});if(!cid||!m)return;
+  var tx=((document.getElementById('ed_tx')||{}).value||'').trim();
+  var er=document.getElementById('ed_err');var bt=document.getElementById('ed_bt');
+  if(!tx){if(er)er.textContent='Escreva a mensagem.';return}
+  if(tx===String(m.content||'').trim()){if(er)er.textContent='O texto está igual ao que já foi enviado.';return}
+  if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Salvando…'}
+  api('/api/crm/conversas/'+cid+'/mensagens/'+mid,{method:'PATCH',body:JSON.stringify({texto:tx})})
+    .then(function(d){m.content=tx;m.editada_em=(d&&d.editada_em)||new Date().toISOString();fecharModal();pintaBolha(mid);toast('Mensagem editada no WhatsApp ✓')})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar edição'}if(er)er.textContent=e.message});
+}
+function modalApagarMsg(mid){
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Apagar pra todos?</h3>'+
+   '<p class="mini">A mensagem some do WhatsApp do cliente. Aqui no CRM ela continua aparecendo, marcada como apagada, pra ficar o registro.</p>'+
+   '<p class="mini" style="margin-top:6px">Se o cliente já leu, apagar não desfaz a leitura.</p>'+
+   '<div class="erroMsg" id="ap_err"></div>'+
+   '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" style="flex:1" onclick="fecharModal()">Cancelar</button>'+
+   '<button class="btn" style="flex:1" id="ap_bt" onclick="confirmarApagarMsg(\\''+mid+'\\')">Apagar pra todos</button></div>');
+}
+function confirmarApagarMsg(mid){
+  var cid=convAberta();var m=(MSGS_CHAT||[]).find(function(x){return x.id===mid});if(!cid||!m)return;
+  var er=document.getElementById('ap_err');var bt=document.getElementById('ap_bt');
+  if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Apagando…'}
+  api('/api/crm/conversas/'+cid+'/mensagens/'+mid,{method:'DELETE'})
+    .then(function(d){m.apagada_em=(d&&d.apagada_em)||new Date().toISOString();m.apagada_por=(d&&d.apagada_por)||null;fecharModal();pintaBolha(mid);toast('Mensagem apagada no WhatsApp ✓')})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Apagar pra todos'}if(er)er.textContent=e.message});
+}
+function pintaBolha(mid){
+  var box=document.getElementById('cchat');var m=(MSGS_CHAT||[]).find(function(x){return x.id===mid});if(!box||!m)return;
+  var bb=box.querySelector('[data-mid="'+mid+'"]');if(bb)bb.outerHTML=renderMsgWA(m,bb.classList.contains('ini'));
+}
 var OUTRO_ATUAL=null;
 function abrirChatOutro(cid){
   OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;
@@ -2906,7 +3079,7 @@ function abrirChatOutro(cid){
   var hd=document.getElementById('wahd');
   if(hd)hd.innerHTML='<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
-    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">'+ic('star',13)+' Promover a lead</button>');
+    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">'+ic('star',13)+' Promover a lead</button>'+btFecharHd(cid,null));
   var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
   var rpO=document.getElementById('wrpanel');if(rpO)rpO.classList.add('hidden');
   if(OUTROS_SOLISTA){
@@ -2989,10 +3162,12 @@ function renderMsgWA(m,ini){
     ?(m.origem==='celular'?' · pelo celular':m.origem==='crm'?' · pelo CRM':m.origem==='agendada'?' · agendada 🕐':' · Advogado')
     :'';
   if(m.canal==='avisos')quem+=' · <b class="wcob">Cobrança</b>';
-  var meta='<span class="wmeta">'+hora+quem+tickHtml(m)+'</span>';
+  var meta='<span class="wmeta">'+(m.editada_em&&!m.apagada_em?'<i class="wedit">editada</i> ':'')+hora+quem+tickHtml(m)+'</span>';
+  var apag=m.apagada_em?'<i class="wapag"'+(m.apagada_por?' title="Apagada por '+esc(m.apagada_por)+'"':'')+'>Mensagem apagada em '+new Date(m.apagada_em).toLocaleDateString('pt-BR')+'.</i>':'';
+  var btMais=podeMexerMsg(m)?'<button class="wreply wmais" onclick="menuMsg(\\''+m.id+'\\')" title="Editar ou apagar esta mensagem" aria-label="Editar ou apagar">⋯</button>':'';
   var citacao=m.quote_texto?'<div class="wquote"><b>'+rotuloQuote(m.quote_role)+'</b><span>'+esc(String(m.quote_texto).slice(0,160))+'</span></div>':'';
-  var btResp=m.id?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">'+ic('undo',14)+'</button>':'';
-  return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+'"'+(m.id?' data-mid="'+m.id+'"':'')+'>'+btResp+citacao+conteudo+meta+'</div>';
+  var btResp=m.id&&!m.apagada_em?'<button class="wreply" onclick="responderMsg(\\''+m.id+'\\')" title="Responder esta mensagem">'+ic('undo',14)+'</button>':'';
+  return '<div class="wam '+(m.role==='user'?'lead':'ia')+(ini?' ini':'')+(m.apagada_em?' apag':'')+'"'+(m.id?' data-mid="'+m.id+'"':'')+'>'+btResp+btMais+citacao+apag+(m.apagada_em?'<span class="wcont">'+conteudo+'</span>':conteudo)+meta+'</div>';
 }
 function tickHtml(m){
   if(m.role==='user')return '';
@@ -3065,7 +3240,7 @@ function abrirChat(id){
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
     '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
-      'Agendar reunião</button>';
+      'Agendar reunião</button>'+btFecharHd(l.conversation_id,id);
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');

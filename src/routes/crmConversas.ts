@@ -116,8 +116,15 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     }
     if (!fechou) {
       // já estava fechada (ok, segue) ou a migração ainda não rodou
-      const { error: eCol } = await db.from('conversations').select('fechada_em').eq('id', conv.id).eq('tenant_id', u.tenant_id).maybeSingle();
+      const { data: chk, error: eCol } = await db
+        .from('conversations')
+        .select('fechada_em, fechada_status')
+        .eq('id', conv.id)
+        .eq('tenant_id', u.tenant_id)
+        .maybeSingle();
       if (eCol) return reply.code(409).send({ error: 'fechar conversa ainda não está disponível neste escritório — avise a HENRIQUECER' });
+      // não fechou e não estava fechada: nada de seguir e mexer no funil
+      if (!(chk as any)?.fechada_em) return reply.code(500).send({ error: 'não consegui fechar a conversa — tente de novo em instantes' });
     } else {
       await chipSistema(conv.id, `Conversa fechada por ${quem(u)}${motivo ? ` — ${motivo}` : ''}`);
     }
@@ -267,7 +274,8 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
     if (texto === atual.trim()) return reply.code(400).send({ error: 'o texto está igual ao que já foi enviado' });
     try {
       // o destino vai como o MESMO chat da chave: versões novas da Evolution recusam quando os dois diferem
-      await editarMensagem(p.instancia, p.jid, p.jid, String(p.msg.wa_id), texto);
+      // (sem confirmação do chat, o destino vai como o número salvo, que a Evolution normaliza)
+      await editarMensagem(p.instancia, p.confirmado ? p.jid : p.conv.contato, p.jid, String(p.msg.wa_id), texto);
     } catch (err) {
       logger.error({ err, mid }, 'WhatsApp recusou a edição da mensagem');
       return reply.code(502).send({ error: 'o WhatsApp não aceitou a edição — a mensagem continua como estava. Confira se o WhatsApp está conectado.' });

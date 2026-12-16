@@ -2931,7 +2931,7 @@ function carregarFechadas(){
     FECH.mudou=sigAntes!==Object.keys(m).sort().join(',');
     if(antes!==FECH.disp)pintaChipsConv();
     return FECH;
-  }).catch(function(){return FECH});
+  }).catch(function(){FECH.ligou=false;FECH.mudou=false;return FECH});
 }
 function chipsConv(){
   var fs=[['todas','Todas'],['precisam','Precisam de você'],['triagem','Com a IA'],['outros','Do celular']];

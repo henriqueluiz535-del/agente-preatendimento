@@ -352,8 +352,17 @@ export async function reabrirConversa(
   if (!conv || !(conv as any).fechada_em) return false;
   const patch: Record<string, unknown> = { fechada_em: null, fechada_por: null, fechada_motivo: null, fechada_status: null };
   const antes = String((conv as any).fechada_status ?? '');
-  const volta = restaurar && !(conv as any).espelho && ['ativo', 'pausado', 'encerrado'].includes(antes);
-  if (volta) patch.status = antes;
+  // Só devolve pra Júria quando o fechamento foi um engano recente (até 24h) e o contato
+  // não virou cliente. Reabrir uma conversa fechada há dias é gesto do escritório: fica
+  // com ele, sem a Júria mandar mensagem sozinha pra quem já tinha sido dispensado.
+  const recente = Date.now() - new Date(String((conv as any).fechada_em)).getTime() < 24 * 3600_000;
+  let volta = restaurar && recente && !(conv as any).espelho && ['ativo', 'pausado', 'encerrado'].includes(antes);
+  if (volta && (await conversaDeCliente(tenantId, conversationId, true))) volta = false;
+  if (volta) {
+    patch.status = antes;
+    // a contagem de follow-up recomeça a partir de agora (senão sairia um em minutos)
+    if (antes === 'ativo') patch.ultimo_contato_lead = new Date().toISOString();
+  }
   const { data, error } = await db
     .from('conversations')
     .update(patch)

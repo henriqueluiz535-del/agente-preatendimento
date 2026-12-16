@@ -163,7 +163,7 @@ export async function handleLeadMessage(
       tenant.id,
       'qualificado',
       '🔁 Conversa fechada voltou',
-      `${nomeContato || contato} escreveu de novo. A conversa reabriu e está em "Precisam de você".`,
+      `${nomeContato || contato} escreveu de novo. A conversa reabriu${conversa.espelho ? ' (aba Do celular)' : ' e está em "Precisam de você"'}.`,
     ).catch(() => {});
   }
 

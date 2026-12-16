@@ -952,6 +952,7 @@ var NOVIDADES=[
   'O ✓✓ só fica azul quando o cliente leu de verdade (antes aparecia azul sempre)',
   'Anexar arquivo e mensagens rápidas foram pro lado esquerdo do campo de texto; no celular o campo ganhou a linha inteira',
   'Conversas muito longas voltam a mostrar as mensagens mais recentes',
+  'Pasta do caso: botão "Avisar cliente" em cada movimentação do processo — o texto já vem pronto, você revisa e manda pelo WhatsApp do escritório',
   'Notificações por função: cada pessoa recebe no celular só os avisos das áreas a que tem acesso (o comercial não recebe andamento de processo; quem não está no comercial não recebe lead chegando)'
  ]},
  {v:'2.7.6',data:'15/12/2026',titulo:'Financeiro com novo visual',itens:[
@@ -2480,13 +2481,17 @@ function desenhaCaso(){
       if(meta.radar_detalhe)h+='<div class="mini" style="margin-top:5px">'+esc(meta.radar_detalhe)+'</div>';
       var movs=d.movimentos||[];
       MOVS_CASO=movs;
+      // "Avisar cliente": só com conversa no WhatsApp e pra quem pode responder em Conversas (o servidor confere de novo)
+      var podeAvisarMov=!!(l.conversation_id&&c.contato)&&(EU.admin||!EU.acessos||EU.acessos.conversas==null||EU.acessos.conversas==='edita');
       if(movs.length){
         h+='<div style="margin-top:12px"><div class="mini" style="font-weight:800;letter-spacing:1.2px;text-transform:uppercase;font-size:9.5px;margin-bottom:3px">Últimas movimentações</div>';
         movs.slice(0,6).forEach(function(m,iMov){
           h+='<div style="display:flex;gap:9px;padding:6px 0;border-bottom:1px solid var(--linha);font-size:12px;align-items:baseline">'+
             '<span class="mini" style="white-space:nowrap;font-variant-numeric:tabular-nums">'+new Date(m.data).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})+'</span>'+
             '<span style="min-width:0;flex:1">'+esc(m.nome)+(m.complemento?' <span class="mini">('+esc(m.complemento)+')</span>':'')+'</span>'+
-            '<button class="btn ghost sm" style="flex-shrink:0;padding:2px 9px;font-size:10.5px" onclick="demandaDaMov('+iMov+')" title="Criar demanda com prazo a partir desta movimentação">+ prazo</button></div>';
+            '<span style="display:flex;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">'+
+            (podeAvisarMov?'<button class="btn ghost sm" style="padding:2px 9px;font-size:10.5px" id="avmov'+iMov+'" onclick="avisarMov('+iMov+')" title="Mandar esta novidade pro cliente no WhatsApp — você revisa o texto antes">'+(MOVS_AVISADAS[chaveMov(m)]?'Avisado ✓':'Avisar cliente')+'</button>':'')+
+            '<button class="btn ghost sm" style="padding:2px 9px;font-size:10.5px" onclick="demandaDaMov('+iMov+')" title="Criar demanda com prazo a partir desta movimentação">+ prazo</button></span></div>';
         });
         h+='</div>';
       }
@@ -5824,6 +5829,34 @@ function mudarModulo(id,on,inp){
   api('/api/crm/modulos',{method:'PATCH',body:JSON.stringify({id:id,ligado:on})})
     .then(function(d){MODS=d.modulos||MODS;aplicarModulos();desenhaModulos();toast((MOD_INFO[id]||['',id])[1]+(on?' ligado — já está no menu':' desligado — saiu do menu'))})
     .catch(function(e){if(inp){inp.disabled=false;inp.checked=!on}toast(e.message,'erro')});
+}
+// ----- aviso de andamento ao cliente (manual: o advogado revisa e envia) -----
+var MOVS_AVISADAS={};
+function chaveMov(m){return ((CASO&&CASO.lead&&CASO.lead.id)||'')+'|'+String(m.data||'')+'|'+String(m.nome||'')}
+function avisarMov(i){
+  var m=(MOVS_CASO||[])[i];if(!m||!CASO||!CASO.lead)return;
+  var nome=String(CASO.lead.nome||'').trim().split(/\\s+/)[0]||'';
+  var d0=new Date(m.data);var quando=isNaN(d0.getTime())?'':' em '+d0.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+  var txt='Olá'+(nome?', '+nome:'')+'! Tudo bem?\\n\\n'+
+    'Passando pra te manter por dentro: o seu processo teve uma movimentação'+quando+': '+String(m.nome||'').trim()+(m.complemento?' ('+String(m.complemento).trim()+')':'')+'.\\n\\n'+
+    'Seguimos acompanhando de perto. Se for preciso alguma providência da sua parte, a gente te avisa por aqui. Qualquer dúvida, é só responder.';
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' Avisar o cliente do andamento</h3>'+
+   '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua — a Júria pausa 24h nessa conversa pra resposta ficar com vocês.</p>'+
+   '<p class="mini" style="margin-top:6px">O nome da movimentação vem do tribunal, em linguagem técnica. Explique com as suas palavras e confira a decisão antes de falar em resultado.</p>'+
+   '<label>Mensagem</label><textarea id="av_tx" rows="8">'+esc(txt)+'</textarea>'+
+   '<div class="erroMsg" id="av_err"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" id="av_bt" onclick="enviarAvisoMov('+i+')">Enviar pro cliente</button>');
+}
+function enviarAvisoMov(i){
+  var m=(MOVS_CASO||[])[i];if(!m||!CASO||!CASO.lead)return;
+  var tx=((document.getElementById('av_tx')||{}).value||'').trim();
+  var er=document.getElementById('av_err');var bt=document.getElementById('av_bt');
+  if(!tx){if(er)er.textContent='Escreva a mensagem.';return}
+  if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Enviando…'}
+  var chave=chaveMov(m);
+  api('/api/crm/leads/'+CASO.lead.id+'/responder',{method:'POST',body:JSON.stringify({texto:tx})})
+    .then(function(){MOVS_AVISADAS[chave]=true;fecharModal();toast('Aviso enviado pro cliente no WhatsApp ✓');var b=document.getElementById('avmov'+i);if(b)b.textContent='Avisado ✓'})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar pro cliente'}if(er)er.textContent=e.message});
 }
 function demandaDaMov(i){
   var m=(MOVS_CASO||[])[i];if(!m)return;

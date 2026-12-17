@@ -13,7 +13,7 @@ const S = BAT + '';
     if (u === '/api/crm/suporte' && m === 'GET') o = { mensagens: [{ autor: 'escritorio', autor_nome: 'Dr. Francisco', texto: '🐞 Problema reportado (tela: Financeiro)\nO botão não salva[arquivo:t1/suporte/1-abc-print.jpg][audio:t1/suporte/1-abc-audio.webm]', created_at: new Date().toISOString() }] };
     if (u === '/api/crm/sugestoes') o = { sugestoes: [] };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.10'); localStorage.setItem('crm_nov_visto', '2.7.10'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.11'); localStorage.setItem('crm_nov_visto', '2.7.11'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
   const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
   await pg.evaluate(() => irPara('financeiro')); await pg.waitForTimeout(500);

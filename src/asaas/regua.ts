@@ -388,7 +388,7 @@ export async function rodarRegua(): Promise<void> {
     if (error) return; // migração pendente: nada a fazer
     for (const cfg of (data ?? []) as AsaasCfg[]) {
       // a cada 6 horas, confere se o Asaas continua avisando os pagamentos deste escritório
-      if (cfg.chave_cifrada) await vigiarWebhook(cfg);
+      if (cfg.chave_cifrada) await vigiarWebhook(cfg).catch(() => undefined); // o vigia não lança; o catch é só garantia pro resto do ciclo
       if (!(cfg.regua as any)?.ativa) continue;
       try {
         await rodarDoEscritorio(cfg);

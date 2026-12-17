@@ -23,7 +23,7 @@ import {
 } from '../asaas/client.js';
 import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
 import { enviarPushTenant } from '../core/push.js';
-import { AVISO_CHAVE_INVALIDA, esquecerSaudeWebhook, registrarWebhook, sincronizarCobrancas, urlWebhookAsaas, webhookSaudavel } from '../asaas/vigia.js';
+import { AVISO_CHAVE_INVALIDA, AVISO_CONEXAO_SEM_WEBHOOK, esquecerSaudeWebhook, pedirConferenciaWebhook, registrarWebhook, sincronizando, sincronizarCobrancas, sincronizarEmSegundoPlano, urlWebhookAsaas, webhookSaudavel } from '../asaas/vigia.js';
 import { canalDeEnvio, chavesDesconhecidas, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
@@ -76,7 +76,6 @@ async function fechado(u: CrmUsuario, reply: FastifyReply): Promise<boolean> {
 const ultimaVez = new Map<string, number>();
 /** Escritórios com um lote de cobranças ou uma sincronização rodando agora (um de cada por vez). */
 const gerando = new Set<string>();
-const sincronizando = new Set<string>();
 function cedoDemais(chave: string, ms: number): boolean {
   const agora = Date.now();
   if ((ultimaVez.get(chave) ?? 0) > agora - ms) return true;
@@ -203,7 +202,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
         webhookId = novoWh.webhookId;
         tokenCifrado = novoWh.tokenCifrado;
       } catch (err) {
-        avisoWebhook = 'conectei, mas não consegui criar o aviso automático no Asaas: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação');
+        avisoWebhook = AVISO_CONEXAO_SEM_WEBHOOK + ': ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação');
       }
     }
     const erro = await salvarCfg(u.tenant_id, {
@@ -232,6 +231,17 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const contaAntes = contaDe(antes);
     if (contaAntes && antes?.webhook_id && antes.webhook_id !== webhookId) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
     esquecerSaudeWebhook(u.tenant_id);
+    // Reconectou a MESMA conta: o que foi pago enquanto ela esteve desconectada (ou com a chave sem
+    // valer) não deu baixa. Se há cobrança em aberto aqui, busca no Asaas o que mudou — sem segurar a tela.
+    if (!trocouDeConta) {
+      try {
+        const { data: abertas } = await db.from('crm_parcelas').select('id').eq('tenant_id', u.tenant_id).eq('status', 'pendente').not('asaas_id', 'is', null).limit(1);
+        const cfgNova = abertas?.length ? (await lerCfg(u.tenant_id)).cfg : null;
+        if (cfgNova) sincronizarEmSegundoPlano(u.tenant_id, cfgNova, conta, 'reconexão');
+      } catch {
+        // não deu pra conferir agora: o botão Sincronizar agora continua na tela
+      }
+    }
     logger.info({ tenant: u.tenant_id, ambiente: info.ambiente, por: u.email }, 'Asaas: conta conectada');
     // todo mundo que cuida do financeiro fica sabendo: trocar a conta muda pra onde o dinheiro vai
     void enviarPushTenant(u.tenant_id, 'parcela', 'Conta do Asaas conectada', `${quemFez(u)} conectou a conta ${String(info.contaNome ?? '').replace(/\s+/g, ' ').slice(0, 60)} ao CRM. Se não foi combinado, confira em Financeiro, Cobrança Asaas.`).catch(() => undefined);
@@ -524,13 +534,10 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       await db.from('crm_asaas_config').update({ ultimo_webhook_em: new Date().toISOString() }).eq('tenant_id', tenant);
       return reply.send({ ok: true });
     } catch (err) {
-      if (err instanceof AsaasErro && err.status === 401) {
-        // a chave foi revogada no Asaas: reenviar não resolve, e uma fila de erros só faria o
-        // Asaas interromper o aviso. Aceita, e a tela pede pra reconectar.
-        await db.from('crm_asaas_config').update({ ultimo_erro: AVISO_CHAVE_INVALIDA }).eq('tenant_id', tenant);
-        logger.warn({ tenant, evento }, 'Asaas: evento recebido, mas a chave do escritório deixou de valer');
-        return reply.send({ ok: true });
-      }
+      // o Asaas recusou a chave do escritório: pode ser passageiro (o evento é reenviado, regra abaixo)
+      // ou a chave foi revogada — o vigia confere no próximo ciclo e, se for o caso, avisa na tela
+      const chaveRecusada = err instanceof AsaasErro && err.status === 401;
+      if (chaveRecusada) pedirConferenciaWebhook(tenant);
       // erro nosso ou do Asaas: 500 faz o Asaas reenviar. Mas a fila dele é em ordem —
       // um evento que falha sempre travaria todos os outros. Depois de 30 minutos e 4
       // falhas da mesma cobrança, aceita (200), deixa o aviso na tela e segue.
@@ -544,7 +551,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       falhasEvento.delete(chaveEv);
       await db
         .from('crm_asaas_config')
-        .update({ ultimo_erro: 'Um aviso do Asaas não pôde ser aplicado. Clique em "Sincronizar agora" para conferir as cobranças.' })
+        .update({ ultimo_erro: chaveRecusada ? AVISO_CHAVE_INVALIDA : 'Um aviso do Asaas não pôde ser aplicado. Clique em "Sincronizar agora" para conferir as cobranças.' })
         .eq('tenant_id', tenant);
       return reply.send({ ok: true });
     }

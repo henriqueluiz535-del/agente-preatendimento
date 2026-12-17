@@ -171,6 +171,11 @@ export const EVENTOS_COBRANCA = [
   'PAYMENT_CHARGEBACK_REQUESTED',
 ];
 export const listarWebhooks = async (c: Conta): Promise<any[]> => (await chamar<any>(c, 'GET', '/webhooks?limit=100'))?.data ?? [];
+/** Igual, mas devolve null se a resposta não vier como lista — pra quem vai DECIDIR em cima dela (o vigia) não confundir "resposta estranha" com "não tem aviso". */
+export const listarWebhooksEstrito = async (c: Conta): Promise<any[] | null> => {
+  const r = await chamar<any>(c, 'GET', '/webhooks?limit=100');
+  return Array.isArray(r?.data) ? r.data : null;
+};
 export const criarWebhook = (c: Conta, corpo: Record<string, unknown>) => chamar<any>(c, 'POST', '/webhooks', corpo);
 export const excluirWebhook = (c: Conta, id: string) => chamar<any>(c, 'DELETE', `/webhooks/${encodeURIComponent(id)}`);
 

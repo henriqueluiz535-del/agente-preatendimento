@@ -63,14 +63,41 @@ await ctl('/_recusarWebhook', { on: false });
 ok(await ate(async () => { const x = (await call('fran', 'GET', '/asaas')).j; return x.webhookOk === true && !x.ultimoErro; }), 'o Asaas voltou a aceitar: o vigia recria, a tela volta a "ligada" e o aviso de erro some');
 ok((await whs()).length === 1, 'continua com um aviso só (não empilha avisos repetidos)', await whs());
 
-// 7) chave revogada no Asaas
+// 6b) o Asaas responde com erro ou com uma resposta estranha: o vigia NÃO mexe em nada (não confunde com "sumiu")
+const whAntes6b = (await whs())[0]; const posts6b = (await asaas()).chamadas.filter(c => c.m === 'POST' && c.p === '/webhooks').length;
+await ctl('/_listaWebhooks', { modo: 'erro500' }); await espera(5000);
+await ctl('/_listaWebhooks', { modo: 'estranha' }); await espera(5000);
+await ctl('/_listaWebhooks', { modo: 'normal' });
+r = await call('fran', 'GET', '/asaas');
+ok((await whs()).length === 1 && (await whs())[0].id === whAntes6b.id && (await asaas()).chamadas.filter(c => c.m === 'POST' && c.p === '/webhooks').length === posts6b && r.j.webhookOk === true && !r.j.ultimoErro, 'Asaas com erro ou resposta fora do padrão: o aviso fica como está e a tela não assusta ninguém', r.j);
+
+// 6c) o aviso guardado aqui não existe mais lá, mas sobrou outro com o mesmo endereço e um token que ninguém tem
+await set('crm_asaas_config', T, { webhook_id: 'wh_que_nao_existe' });
+const novo6c = await ate(async () => { const w = await whs(); const c = await cfg(); return w.length === 1 && w[0].id === c.webhook_id && w[0].id !== whAntes6b.id ? w[0] : null; });
+ok(!!novo6c, 'aviso com o nosso endereço, mas que não é o guardado aqui: não é dado como saudável — o vigia troca por um que ele conhece', [await whs(), (await cfg()).webhook_id]);
+ok(await hook(T, (novo6c || {}).authToken || 'x'.repeat(40), { event: 'PAYMENT_UPDATED', payment: { id: pg.id } }) === 200, 'e o token do aviso novo é o que o CRM tem guardado');
+
+// 6d) o aviso aponta pra OUTRO endereço (domínio trocado, ou outra instalação no mesmo banco): o vigia não apaga
+const posts6d = (await asaas()).chamadas.filter(c => c.m !== 'GET' && /^\/webhooks/.test(c.p)).length; const url6d = (await whs())[0].url;
+await ctl('/_webhook', { chave: CHAVE, patch: { url: 'https://outro-endereco.exemplo/webhook/asaas/' + T } });
+ok(await ate(async () => (await call('fran', 'GET', '/asaas')).j.webhookOk === false), 'aviso apontando pra outro endereço: a tela mostra baixa automática desligada');
+ok((await whs()).length === 1 && (await whs())[0].id === novo6c.id && (await asaas()).chamadas.filter(c => c.m !== 'GET' && /^\/webhooks/.test(c.p)).length === posts6d, 'mas o vigia não apaga nem troca esse aviso (quem resolve é reconectar)', await whs());
+await ctl('/_webhook', { chave: CHAVE, patch: { url: url6d } });
+ok(await ate(async () => { const x = (await call('fran', 'GET', '/asaas')).j; return x.webhookOk === true && !x.ultimoErro; }), 'endereço certo de volta: a tela volta a "ligada" e o aviso some');
+
+// 7) chave revogada no Asaas, com um cliente pagando no meio
+const P7 = (await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(12), valor: 310, descricao: 'Paga com a chave revogada' })).j.parcelas[0].id;
+await call('fran', 'POST', '/asaas/cobrancas', { parcela: P7 }); const pg7 = (await asaas()).contas[CHAVE].pagamentos.find(x => x.externalReference === P7);
 const whVivo = (await whs())[0];
 await ctl('/_revogar', { chave: CHAVE });
 ok(await ate(async () => /chave do Asaas deixou de valer/.test((await call('fran', 'GET', '/asaas')).j.ultimoErro || '')), 'chave apagada no Asaas: a tela pede pra reconectar com uma chave nova');
 r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === false, 'e a baixa automática aparece como desligada', r.j);
-ok(await hook(T, whVivo.authToken, { event: 'PAYMENT_RECEIVED', payment: { id: pg.id } }) === 200, 'evento que chega com a chave revogada é aceito (não faz o Asaas empilhar reenvios)');
+await ctl('/_mudar', { chave: CHAVE, id: pg7.id, patch: { status: 'RECEIVED', paymentDate: dia(0) } });
+ok(await hook(T, whVivo.authToken, { event: 'PAYMENT_RECEIVED', payment: { id: pg7.id } }) === 500, 'evento que chega com a chave recusada pede reenvio ao Asaas (se a recusa for passageira, o pagamento não se perde)');
+ok((await parcela(P7)).status === 'pendente', 'enquanto a chave não vale, a parcela fica pendente (não inventa baixa)');
 await ctl('/_revogar', { chave: CHAVE, volta: true });
 ok(await ate(async () => { const x = (await call('fran', 'GET', '/asaas')).j; return x.webhookOk === true && !x.ultimoErro; }), 'a chave voltou a valer: o vigia percebe e limpa o aviso');
+ok(await ate(async () => (await parcela(P7)).status === 'pago'), 'e o pagamento feito nesse intervalo é reposto sozinho', await parcela(P7));
 
 // 8) aviso de erro de OUTRA coisa não é apagado pelo vigia
 await set('crm_asaas_config', T, { ultimo_erro: 'Lembretes parados: o WhatsApp de avisos está desconectado.' }); await espera(5000);
@@ -83,9 +110,15 @@ ok((await whs()).length === 0, 'módulo desligado: o vigia não recria aviso na 
 await call('fran', 'PATCH', '/modulos', { id: 'asaas', ligado: true });
 ok(await ate(async () => (await whs()).length === 1), 'módulo religado: o aviso volta sozinho');
 
-// 10) desconectou: nada de vigia
+// 10) desconectou: nada de vigia. Pagou enquanto estava desconectado: ao reconectar, a baixa vem sozinha
+const P10 = (await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(14), valor: 275, descricao: 'Paga com a conta desconectada' })).j.parcelas[0].id;
+await call('fran', 'POST', '/asaas/cobrancas', { parcela: P10 }); const pg10 = (await asaas()).contas[CHAVE].pagamentos.find(x => x.externalReference === P10);
 r = await call('fran', 'POST', '/asaas/desconectar'); ok(r.st === 200, 'desconecta');
-await espera(6000); ok((await whs()).length === 0, 'conta desconectada: o vigia não cria aviso', await whs());
+await ctl('/_mudar', { chave: CHAVE, id: pg10.id, patch: { status: 'RECEIVED', paymentDate: dia(0) } });
+await espera(6000); ok((await whs()).length === 0 && (await parcela(P10)).status === 'pendente', 'conta desconectada: o vigia não cria aviso nem mexe em parcela', await whs());
+r = await call('fran', 'POST', '/asaas/conectar', { chave: CHAVE }); ok(r.st === 200 && r.j.trocouDeConta === false, 'reconecta a mesma conta', r);
+ok(await ate(async () => (await parcela(P10)).status === 'pago'), 'reconectou: o pagamento feito enquanto estava desconectado dá baixa sozinho', await parcela(P10));
+r = await call('fran', 'POST', '/asaas/desconectar'); await espera(4500); ok((await whs()).length === 0, 'desconectado de novo: sem aviso');
 
 // 11) o outro escritório não foi tocado em nenhum momento
 const wh2depois = (await whs(CHAVE2))[0];

@@ -219,6 +219,17 @@ tbody tr:hover{background:var(--sup3)}
 /* conversas */
 .convgrid{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:420px;border:1px solid var(--linha);border-radius:14px;overflow:hidden;box-shadow:0 12px 34px rgba(0,0,0,.3)}
 @media(max-width:800px){.convgrid{grid-template-columns:1fr}.walist{border-right:none;border-bottom:1px solid rgba(134,150,160,.16)}.walist,.wachat{height:auto;max-height:62vh;min-height:320px}}
+/* celular: uma coisa de cada vez — a lista OU a conversa aberta, ocupando a tela (antes a conversa abria embaixo da lista, fora da vista) */
+.wvoltar{display:none;width:40px;height:40px;margin:-3px -4px -3px -8px;align-items:center;justify-content:center;background:none;border:0;border-radius:50%;color:#aebac1;cursor:pointer;flex-shrink:0}
+.wvoltar:active{background:rgba(134,150,160,.18)}
+body.claro .wvoltar{color:#54656f}
+@media(max-width:800px){
+  .convgrid .walist,.convgrid .wachat{max-height:none;min-height:320px;height:calc(100vh - 142px);height:calc(100dvh - 142px);border-bottom:none}
+  .convgrid:not(.aberta) .wachat{display:none}
+  .convgrid.aberta .walist{display:none}
+  .wvoltar{display:inline-flex}
+}
+@media(max-width:560px){.wahd .wtx{display:none}.wahd .wagrbt{padding:8px}}
 .convlist{background:var(--card);border:1px solid var(--linha);border-radius:14px;overflow:auto;max-height:70vh}
 .convitem{padding:11px 13px;border-bottom:1px solid var(--linha);cursor:pointer}
 .convitem:hover,.convitem.on{background:#1d1d1d}
@@ -737,6 +748,9 @@ body.claro .wam .wtick.azul{color:#34a5d8}
 .wreply{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(11,20,26,.55);color:#cfd8dc;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2}
 .wam:hover .wreply{display:flex}
 @media (hover:none){.wreply{display:flex;opacity:.55}}
+/* tela de toque: os botões da mensagem ficam sempre à vista, então o texto abre espaço pra eles */
+@media (hover:none){.wam{padding-right:32px}.wam:has(.wmais){padding-right:58px}}
+@media(max-width:560px){.wam{max-width:86%}}
 .wreply.wmais{right:30px;font-size:15px;line-height:1;font-weight:700}
 .wapag{display:block;font-style:italic;font-size:12px;opacity:.78;margin-bottom:4px}
 .wam.apag .wcont{opacity:.62}
@@ -957,8 +971,13 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.10';
+var VERSAO='2.7.11';
 var NOVIDADES=[
+ {v:'2.7.11',data:'18/12/2026',titulo:'Conversas no celular',itens:[
+  'No celular, tocar numa conversa agora abre ela na tela inteira, com botão de voltar pra lista. Antes ela abria embaixo da lista e era preciso rolar',
+  'Os botões de responder e de opções não ficam mais por cima do texto da mensagem no celular',
+  'Cobrança Asaas: o sistema confere sozinho, várias vezes ao dia, se o Asaas continua avisando os pagamentos. Se o aviso parar, ele religa e busca o que ficou pra trás'
+ ]},
  {v:'2.7.10',data:'17/12/2026',titulo:'Cobrança por Pix e boleto (Asaas)',itens:[
   'Novo módulo Cobrança Asaas: ligue em Módulos e, no Financeiro, cole a chave da conta do Asaas do escritório. Ela fica guardada com criptografia',
   'Cada parcela vira cobrança num clique, por Pix, boleto ou os dois. O link sai pronto pra mandar ao cliente',
@@ -3181,15 +3200,30 @@ function pintaBolha(mid){
   var bb=box.querySelector('[data-mid="'+mid+'"]');if(bb)bb.outerHTML=renderMsgWA(m,bb.classList.contains('ini'));
 }
 var OUTRO_ATUAL=null;
+var WVOLTAR='<button class="wvoltar" onclick="voltarListaConv()" title="Voltar pra lista de conversas" aria-label="Voltar pra lista de conversas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>';
+// no celular só cabe uma coisa na tela: abrir conversa esconde a lista, e o botão de voltar devolve
+var CONV_POS=0; // onde a lista estava rolada quando a conversa abriu (com a lista escondida não dá mais pra ler)
+function marcaConvAberta(){
+  var g=document.querySelector('#vw-conversas .convgrid');if(!g)return;
+  var li=document.getElementById('wlitens');if(li&&!g.classList.contains('aberta'))CONV_POS=li.scrollTop;
+  g.classList.add('aberta');
+  if(window.matchMedia&&window.matchMedia('(max-width:800px)').matches)window.scrollTo(0,0);
+}
+function voltarListaConv(){
+  var pos=CONV_POS;
+  renderConversas(); // fecha a conversa de verdade: mensagem nova volta a contar como não vista
+  var poe=function(){var b=document.getElementById('wlitens');if(b&&!CHAT_ATUAL&&!OUTRO_ATUAL)b.scrollTop=pos};
+  poe();setTimeout(poe,350); // a lista pode ser redesenhada quando as prévias chegam
+}
 function abrirChatOutro(cid){
-  OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;
+  OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
   var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
   var nome=c.nome_contato||c.contato||'(sem nome)';
   var hd=document.getElementById('wahd');
-  if(hd)hd.innerHTML='<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
+  if(hd)hd.innerHTML=WVOLTAR+'<div class="wava">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+' · fora da Júria</small></div>'+
-    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">'+ic('star',13)+' Promover a lead</button>'+btFecharHd(cid,null));
+    (OUTROS_SOLISTA?'':'<button class="btn ghost sm" id="promBt" onclick="promoverOutro(\\''+cid+'\\')" title="Vira lead no funil, na etapa Novo">'+ic('star',13)+'<span class="wtx"> Promover a lead</span></button>'+btFecharHd(cid,null));
   var ag=document.getElementById('wagpend');if(ag){ag.classList.add('hidden');ag.innerHTML=''}
   var rpO=document.getElementById('wrpanel');if(rpO)rpO.classList.add('hidden');
   if(OUTROS_SOLISTA){
@@ -3340,17 +3374,17 @@ function pintarReplyBar(){
   b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">'+ic('x',13)+'</button>';
 }
 function abrirChat(id){
-  CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;
+  CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
   var c=l.conversations||{};
   var nome=l.nome||c.nome_contato||'(sem nome)';
   var hd=document.getElementById('wahd');
-  if(hd){hd.innerHTML='<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
+  if(hd){hd.innerHTML=WVOLTAR+'<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
     '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
-      'Agendar reunião</button>'+btFecharHd(l.conversation_id,id);
+      '<span class="wtx">Agendar reunião</span></button>'+btFecharHd(l.conversation_id,id);
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');

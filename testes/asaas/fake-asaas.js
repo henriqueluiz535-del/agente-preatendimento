@@ -2,7 +2,7 @@
 const http = require('http');
 const CHAVE = '$aact_hmlg_000TESTEtesteTESTEteste000aB3x', CHAVE2 = '$aact_hmlg_111OUTROescritorio111zzQ9';
 const contas = { [CHAVE]: { clientes: [], pagamentos: [], webhooks: [] }, [CHAVE2]: { clientes: [], pagamentos: [], webhooks: [] } };
-const chamadas = []; let n = 0; const revogadas = new Set(); let recusaWh = false; const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const chamadas = []; let n = 0; const revogadas = new Set(); let recusaWh = false; let modoLista = 'normal'; const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => {
   const url = new URL(req.url, 'http://x'); const p = url.pathname.replace(/^\/v3/, ''); const q = url.searchParams;
   const j = (x, st) => { res.writeHead(st || 200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(x)); };
@@ -12,6 +12,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   if (p === '/_webhook') { const x = JSON.parse(b); const C0 = contas[x.chave]; if (x.apagar) C0.webhooks = []; else C0.webhooks.forEach(w => Object.assign(w, x.patch)); return j({}); }
   if (p === '/_revogar') { const x = JSON.parse(b); x.volta ? revogadas.delete(x.chave) : revogadas.add(x.chave); return j({}); }
   if (p === '/_recusarWebhook') { recusaWh = JSON.parse(b).on === true; return j({}); }
+  if (p === '/_listaWebhooks') { modoLista = JSON.parse(b).modo || 'normal'; return j({}); } // 'erro500' | 'estranha' | 'normal'
   if (p === '/_mudar') { const x = JSON.parse(b); Object.assign(contas[x.chave].pagamentos.find(y => y.id === x.id), x.patch); return j({}); }
   const k = req.headers['access_token']; const C = revogadas.has(k) ? null : contas[k];
   chamadas.push({ m: req.method, p, ua: req.headers['user-agent'] || '', temChave: !!k });
@@ -31,7 +32,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
     if (req.method === 'DELETE') { if (pg.status === 'RECEIVED') return err('invalid_action', 'Não é possível remover cobrança recebida.'); pg.deleted = true; return j({ deleted: true, id: pg.id }); }
     if (req.method === 'PUT') { if (body.value !== undefined && !(body.value >= 5)) return err('invalid_value', 'O valor da cobrança não pode ser menor que R$ 5,00.'); Object.assign(pg, body); return j(pg); }
     return j(pg); }
-  if (p === '/webhooks' && req.method === 'GET') return j({ data: C.webhooks });
+  if (p === '/webhooks' && req.method === 'GET') { if (modoLista === 'erro500') return err('internal', 'erro interno', 500); if (modoLista === 'estranha') return j({ mensagem: 'manutenção' }); return j({ data: C.webhooks }); }
   if (p === '/webhooks' && req.method === 'POST') { if (recusaWh) return err('invalid_action', 'Limite de webhooks atingido.'); if (!body.authToken || body.authToken.length < 32) return err('invalid_authToken', 'Token fraco'); const w = { id: 'wh_' + (++n), ...body }; C.webhooks.push(w); return j(w); }
   if ((m = p.match(/^\/webhooks\/([^/]+)$/)) && req.method === 'DELETE') { C.webhooks = C.webhooks.filter(w => w.id !== m[1]); return j({ deleted: true }); }
   err('not_found', 'rota', 404);

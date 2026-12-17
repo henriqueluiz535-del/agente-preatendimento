@@ -512,6 +512,20 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   } else if (!pago && parc.status === 'pago' && PAGO_ASAAS.includes(String(parc.asaas_status))) {
     // estava pago PELO Asaas e o Asaas agora diz que não está (estorno, baixa desfeita,
     // contestação). Baixa dada à mão no CRM, que o Asaas nunca registrou, não é desfeita.
+    if (evento === 'SYNC') {
+      // A sincronização trabalha com uma lista que pode ter alguns segundos de idade: se o aviso de
+      // pagamento chegou nesse intervalo, a lista ainda diz "pendente". Antes de desfazer uma baixa,
+      // confere a cobrança agora; na dúvida, não desfaz.
+      const contaAgora = contaDe(cfg);
+      let segueNaoPago = false;
+      try {
+        const real = contaAgora ? await obterCobranca(contaAgora, String(p.id)) : null;
+        segueNaoPago = !!real && !PAGO_ASAAS.includes(String(real.status));
+      } catch {
+        segueNaoPago = false;
+      }
+      if (!segueNaoPago) return 'ignorada';
+    }
     patch.status = 'pendente';
     patch.pago_em = null;
   }

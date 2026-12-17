@@ -35,7 +35,7 @@ PY
   servidor_estatico
   echo "[http8099] $(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8099/crm-43.html)"
   cd "$S/n1"
-  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular; do
+  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi; do
     servidor_estatico
     roda $t node "$S/n1/$t.js"
   done
@@ -49,6 +49,10 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   ./subir.sh migrado > "$O/subir4.txt" 2>&1; roda fechar-migrado node t-fechar.mjs migrado
   VIGIA_WEBHOOK=consertar VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4b.txt" 2>&1; roda vigia node t-vigia.mjs
   VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4c.txt" 2>&1; roda vigia-obs node t-vigia-obs.mjs
+  cd "$S/inpi"; ./subir-inpi.sh migrado > "$O/subir-inpi1.txt" 2>&1; roda inpi-migrado node t-inpi.mjs migrado
+  ./subir-inpi.sh pendente > "$O/subir-inpi2.txt" 2>&1; roda inpi-pendente node t-inpi.mjs pendente
+  pkill -f "$S/inpi/fake" 2>/dev/null; [ -f "$S/inpi/inpi-app.pid" ] && kill $(cat "$S/inpi/inpi-app.pid") 2>/dev/null
+  cd "$S/asaas"
   pkill -f fake-llm.js; nohup node "$S/asaas/fake-llm.js" > "$S/asaas/llm.out" 2>&1 & sleep 0.7
   ANTHROPIC_BASE_URL=http://127.0.0.1:54600 ./subir.sh migrado > "$O/subir5.txt" 2>&1; roda juria-cliente node t-juria-cliente.mjs
   REGUA_CICLO_MS=2500 ./subir.sh pendente > "$O/subir6.txt" 2>&1; roda asaas-pendente node teste.mjs pendente

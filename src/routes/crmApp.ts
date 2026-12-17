@@ -319,8 +319,22 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .ipbts{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;max-width:240px}
 .ipbts .btn{padding:4px 10px;font-size:11.5px}
 .ipnm{color:var(--muted)}
-.chip.ipc{font-size:9.5px;padding:1px 7px}
+.chip.ipc{font-size:9.5px;padding:1px 7px;white-space:nowrap}
 .chip.ipc.am{border-color:rgba(232,163,61,.6);color:#e8a33d}
+.mkst{font-size:12.5px;color:var(--t2);margin:-4px 0 12px;min-height:18px}
+#vw-inpi .card+.card{margin-top:12px}
+.mkdesp{font-size:13px;color:var(--texto);margin-top:2px}
+.mkform{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
+.mkform input{flex:1;min-width:200px}
+.mkform #mk_num{flex:0 1 240px}
+.mkrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--linha);flex-wrap:wrap}
+.mkid{flex:1;min-width:180px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.mkid b{font-variant-numeric:tabular-nums;font-size:13.5px;overflow-wrap:anywhere}
+.mkid span{font-size:13px;color:var(--t2);overflow-wrap:anywhere}
+.mkcampos{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:10px 0 4px}
+.mkcampo span{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.02em}
+.mkcampo b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:560px){.mkcampos{grid-template-columns:1fr}.mkform input,.mkform #mk_num{flex:1 1 100%;min-width:0}.mkform .btn{width:100%;justify-content:center}}
 .iphist{margin-bottom:12px;border-color:rgba(232,184,75,.45)}
 .ipbar{height:6px;border-radius:4px;background:var(--sup1);overflow:hidden;margin:8px 0 6px}
 .ipbar i{display:block;height:100%;background:var(--dourado);transition:width .4s}
@@ -935,6 +949,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div class="mgrp">Escritório</div>
     <button title="Casos" class="mi" data-v="casos" onclick="irPara('casos')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span class="mtx">Casos</span></button>
     <button title="Intimações" class="mi" data-v="intimacoes" onclick="irPara('intimacoes')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/><path d="M8 21h8"/></svg><span class="mtx">Intimações</span><span id="intN" class="mibadge hidden"></span></button>
+    <button title="Marcas (INPI)" class="mi mx hidden" data-v="inpi" onclick="irPara('inpi')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span class="mtx">Marcas (INPI)</span><span id="inpiN" class="mibadge hidden"></span></button>
     <button title="Agenda" class="mi mx" data-v="agenda" onclick="irPara('agenda')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span class="mtx">Agenda</span></button>
     <button title="Demandas" class="mi" data-v="demandas" onclick="irPara('demandas')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="mtx">Demandas</span></button>
     <div class="mgrp">Gestão</div>
@@ -954,6 +969,7 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
     <div id="vw-leads" class="hidden"></div>
     <div id="vw-casos" class="hidden"></div>
     <div id="vw-intimacoes" class="hidden"></div>
+    <div id="vw-inpi" class="hidden"></div>
     <div id="vw-modulos" class="hidden"></div>
     <div id="vw-equipe" class="hidden"></div>
     <div id="vw-conversas" class="hidden"></div>
@@ -1510,13 +1526,14 @@ function irPara(v){
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
   var mm=document.querySelector('aside .mmais');if(mm){var dentro=document.querySelector('aside .mi.mx[data-v="'+v+'"]');mm.classList.toggle('on',!!dentro)}
   INTIM_PG=v==='intimacoes';
-  ['painel','funil','leads','casos','intimacoes','conversas','agenda','demandas','financeiro','modulos','equipe','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
+  ['painel','funil','leads','casos','intimacoes','inpi','conversas','agenda','demandas','financeiro','modulos','equipe','suporte','novidades'].forEach(function(x){document.getElementById('vw-'+x).classList.toggle('hidden',x!==v)});
   if(v!=='casos')CASO=null;
   if(v==='painel')renderPainel(7);
   if(v==='funil')carregarLeads().then(renderFunil);
   if(v==='leads')carregarLeads().then(renderLeads);
   if(v==='casos')carregarLeads().then(renderCasos);
   if(v==='intimacoes')carregarLeads().then(renderIntimPg);
+  if(v==='inpi')renderInpi();
   if(v==='modulos')renderModulos();
   if(v==='equipe')renderEquipe();
   if(v==='conversas')carregarLeads().then(renderConversas);
@@ -3323,6 +3340,7 @@ function tickHtml(m){
 function rotuloQuote(role){return role==='user'?'Cliente':role==='assistant'?'Júria':'Você'}
 // ---------- ícones SVG da interface (emoji fica pra push e conversa) ----------
 var IC={
+  tag:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
   bars:'<line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="10"/><line x1="3" y1="20" x2="21" y2="20"/>',
   wallet:'<path d="M20 7H6a2 2 0 0 1 0-4h12v4"/><path d="M4 5v13a2 2 0 0 0 2 2h14V7"/><circle cx="16" cy="13.5" r="1.2"/>',
   lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
@@ -3834,7 +3852,7 @@ var PUSH_TIPOS=[
  ['fechado','💰 Novo cliente fechado','Lead movido pra etapa Fechado','comercial'],
  ['parcela','⚠️ Parcela atrasada','Aviso diário de parcelas vencidas no Financeiro','financeiro'],
  ['radar','⚖️ Movimentação no processo','O radar achou andamento novo num caso (fonte: DataJud/CNJ)','casos'],
- ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional','intimacoes'],
+ ['intimacao','⚖️ Intimação no Diário (DJEN)','Nova comunicação pra sua OAB no Diário de Justiça Eletrônico Nacional — e despacho de marca no INPI, se o módulo estiver ligado','intimacoes'],
  ['demanda','📋 Demanda pra você','Te atribuíram uma demanda — o aviso chega só nos seus aparelhos']
 ];
 function avisoDaMinhaArea(t){
@@ -4145,6 +4163,7 @@ function carregarEu(){
 function aplicarPermissoes(){
   var A=EU.acessos||{};
   AREAS_INFO.forEach(function(a){a[2].forEach(function(v){var b=document.querySelector('aside .mi[data-v="'+v+'"]');if(b&&A[a[0]])b.classList.toggle('hidden',A[a[0]]==='nao'||(v==='intimacoes'&&MODS.intimacoes===false))})});
+  aplicarInpiMenu();
   var bf=document.querySelector('aside .mi[data-v="financeiro"]');if(bf)bf.classList.toggle('hidden',EU.financeiro==='nao');
   var be=document.querySelector('aside .mi[data-v="equipe"]');if(be)be.classList.toggle('hidden',!EU.admin);
   document.body.classList.toggle('finro',EU.financeiro==='ve');
@@ -6180,6 +6199,7 @@ function aplicarModulos(){
   if(b)b.classList.toggle('hidden',MODS.intimacoes===false||!!(EU.acessos&&EU.acessos.intimacoes==='nao'));
   var box=document.getElementById('intimBox');
   if(box)box.classList.toggle('hidden',MODS.intimacoes===false);
+  aplicarInpiMenu();atualizarBadgeInpi();
 }
 function renderModulos(){
   var el=document.getElementById('vw-modulos');if(!el)return;
@@ -6209,6 +6229,230 @@ function mudarModulo(id,on,inp){
   api('/api/crm/modulos',{method:'PATCH',body:JSON.stringify({id:id,ligado:on})})
     .then(function(d){MODS=d.modulos||MODS;aplicarModulos();desenhaModulos();toast((MOD_INFO[id]||['',id])[1]+(on?' ligado — já está no menu':' desligado — saiu do menu'))})
     .catch(function(e){if(inp){inp.disabled=false;inp.checked=!on}toast(e.message,'erro')});
+}
+// =============== MARCAS NO INPI (módulo) ===============
+// O escritório cadastra os processos de marca (e, se quiser, o nome do procurador). Toda semana o
+// servidor lê a revista do INPI e os despachos aparecem aqui pedindo um destino: demanda ou "ciente".
+var MK={ligado:false,pend:false,marcas:[],lista:[],total:0,naoTratadas:0,status:'sem_destino',q:'',offset:0,sel:{},verificando:false,conferidoAte:null,janela:6,limites:{},carregando:false,voltas:0};
+var MK_TRATAR_ID=null,MK_BUSCA_T=null,MK_POLL_T=null;
+function inpiVisivel(){return MODS.inpi===true&&!(EU.acessos&&EU.acessos.intimacoes==='nao')}
+function inpiEdita(){return !!EU.admin||!EU.acessos||EU.acessos.intimacoes==='edita'}
+function inpiNaTela(){var el=document.getElementById('vw-inpi');return !!el&&!el.classList.contains('hidden')}
+function aplicarInpiMenu(){
+  var b=document.querySelector('aside .mi[data-v="inpi"]');if(b)b.classList.toggle('hidden',!inpiVisivel());
+  if(!inpiVisivel()){MK.naoTratadas=0;if(inpiNaTela())irPara('modulos')}
+  pintarBadgeInpi();
+}
+function pintarBadgeInpi(){
+  var b=document.getElementById('inpiN');if(!b)return;
+  var n=inpiVisivel()?(MK.naoTratadas||0):0;
+  b.textContent=n>99?'99+':String(n);b.classList.toggle('hidden',!n);
+}
+function atualizarBadgeInpi(){
+  if(!inpiVisivel())return;
+  api('/api/crm/inpi?limite=1').then(function(d){if(!d||!d.ligado||d.pendenteMigracao)return;MK.naoTratadas=d.naoTratadas||0;pintarBadgeInpi()}).catch(function(){});
+}
+function mkNome(p){
+  var m=null;for(var k=0;k<MK.marcas.length;k++){if(MK.marcas[k].tipo==='processo'&&MK.marcas[k].valor===p.processo&&MK.marcas[k].rotulo){m=MK.marcas[k].rotulo;break}}
+  return m||p.marca||('Processo '+p.processo);
+}
+function mkData(p){var d=String(p.data||'');return d.length===10?d.slice(8,10)+'/'+d.slice(5,7):'—'}
+function mkUrl(){
+  var st=MK.status==='acomp'?'sem_destino':MK.status;
+  var p=['status='+st,'limite=50','offset='+(MK.offset||0)];
+  if(MK.q)p.push('q='+encodeURIComponent(MK.q));
+  return '/api/crm/inpi?'+p.join('&');
+}
+function renderInpi(){
+  var el=document.getElementById('vw-inpi');if(!el)return;
+  el.innerHTML='<div class="row"><h2>Marcas <small class="mini" style="font-weight:500">· INPI</small></h2></div>'+skl();
+  MK.offset=0;MK.sel={};MK.voltas=0;carregarInpi();
+}
+function carregarInpi(){
+  if(MK.carregando)return;MK.carregando=true;clearTimeout(MK_POLL_T);
+  api(mkUrl()).then(function(d){
+    MK.carregando=false;
+    MK.ligado=!!(d&&d.ligado);MK.pend=!!(d&&d.pendenteMigracao);
+    if(MK.ligado&&!MK.pend){
+      MK.marcas=d.marcas||[];
+      MK.lista=MK.offset?MK.lista.concat(d.publicacoes||[]):(d.publicacoes||[]);
+      MK.total=d.total||0;MK.naoTratadas=d.naoTratadas||0;MK.verificando=!!d.verificando;MK.conferidoAte=d.conferidoAte||null;MK.janela=d.janela||6;MK.limites=d.limites||{};
+      if(!MK.marcas.length&&MK.status!=='acomp')MK.status='acomp';
+    }
+    desenhaInpi();pintarBadgeInpi();
+    // cadastro novo ainda sendo procurado nas revistas anteriores: olha de novo daqui a pouco
+    if(MK.verificando&&MK.voltas<40&&inpiNaTela()){MK.voltas++;MK_POLL_T=setTimeout(function(){if(inpiNaTela())mkAtualizaQuieto()},4000)}
+  }).catch(function(e){MK.carregando=false;var el=document.getElementById('vw-inpi');if(el)el.innerHTML='<div class="row"><h2>Marcas <small class="mini" style="font-weight:500">· INPI</small></h2></div><div class="vazio">Erro: '+esc(e.message)+'</div>'});
+}
+// atualiza sem atrapalhar quem está digitando ou com um despacho aberto
+function mkAtualizaQuieto(){
+  var a=document.activeElement,el=document.getElementById('vw-inpi');
+  var ocupado=(a&&el&&el.contains(a)&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.value)||Object.keys(MK.sel).length||!!(document.getElementById('modal')&&document.getElementById('modal').innerHTML);
+  if(ocupado){MK_POLL_T=setTimeout(function(){if(inpiNaTela())mkAtualizaQuieto()},4000);return}
+  MK.offset=0;carregarInpi();
+}
+function mkAbasHtml(){
+  var abas=[['sem_destino','Sem destino',MK.naoTratadas],['todas','Todos',null],['tratadas','Tratados',null],['acomp','Acompanhados',MK.marcas.length]];
+  return '<div class="ipabas">'+abas.map(function(a){
+    return '<button class="'+(MK.status===a[0]?'on':'')+'" onclick="mudarAbaInpi(\\''+a[0]+'\\')">'+a[1]+(a[2]?' <span class="ipn'+(a[0]==='sem_destino'?' am':'')+'">'+a[2]+'</span>':'')+'</button>'}).join('')+'</div>';
+}
+function desenhaInpi(){
+  var el=document.getElementById('vw-inpi');if(!el)return;
+  var h='<div class="row"><h2>Marcas <small class="mini" style="font-weight:500">· INPI</small></h2>';
+  if(MK.ligado&&!MK.pend&&MK.marcas.length&&MK.status!=='acomp'&&inpiEdita())h+='<div class="ipacoes"><button class="btn sm" onclick="mudarAbaInpi(\\'acomp\\')">+ Acompanhar processo</button></div>';
+  h+='</div>';
+  if(!MK.ligado){el.innerHTML=h+'<div class="card">O módulo Marcas no INPI está desligado neste escritório. O administrador liga em <b>Módulos</b>.</div>';return}
+  if(MK.pend){el.innerHTML=h+'<div class="card">O módulo Marcas no INPI ainda está sendo preparado pra este escritório — avise a HENRIQUECER.</div>';return}
+  if(!MK.marcas.length){
+    h+='<div class="card"><h3>'+ic('tag')+' Acompanhe as marcas dos seus clientes</h3>'+
+      '<div class="mini" style="margin:6px 0 2px;max-width:660px">O INPI publica a Revista da Propriedade Industrial toda terça-feira. Cadastre o número do processo de cada marca e o CRM lê a revista por você: cada despacho aparece aqui, avisa no celular e pede um destino — vira demanda ou "ciente".</div></div>';
+    el.innerHTML=h+mkAcompHtml();return;
+  }
+  h+='<div class="mkst" id="mkst">'+(MK.verificando?ic('clock',13)+' Procurando nas últimas '+MK.janela+' revistas… a lista atualiza sozinha.':(MK.conferidoAte?ic('check',13)+' Revista conferida até a nº '+esc(String(MK.conferidoAte))+'. A próxima sai na terça-feira.':''))+'</div>';
+  h+=mkAbasHtml();
+  if(MK.status==='acomp'){el.innerHTML=h+mkAcompHtml();return}
+  h+='<div class="ipfiltros"><input id="mkQ" placeholder="Buscar por nº do processo, nome da marca, titular ou despacho" value="'+esc(MK.q)+'" oninput="buscarInpi(this.value)"/>'+(MK.q?'<button class="btn ghost sm" onclick="MK.q=\\'\\';recarregarInpi()">Limpar busca</button>':'')+'</div>';
+  var ed=inpiEdita(),nsel=Object.keys(MK.sel).length;
+  h+='<div class="iplote'+(nsel?'':' hidden')+'" id="mkLote"><b id="mkLoteN">'+nsel+' selecionado(s)</b>'+
+    (MK.status==='tratadas'?'<button class="btn sm" onclick="loteInpi(\\'reabrir\\',this)">Voltar pra sem destino</button>':'<button class="btn sm" onclick="loteInpi(\\'tratar\\',this)" title="Vistos e sem providência a tomar">Ciente — sem prazo</button>')+
+    '<button class="btn ghost sm" onclick="MK.sel={};desenhaInpi()">Limpar seleção</button></div>';
+  if(!MK.lista.length){
+    var msg=MK.q?['Nada encontrado','Nenhum despacho com essa busca.']:MK.status==='sem_destino'?['Tudo com destino','Nenhum despacho esperando decisão. Quando sair algo na revista, aparece aqui.']:MK.status==='tratadas'?['Nenhum despacho tratado ainda','Os despachos que virarem demanda ou ganharem "ciente" ficam aqui.']:['Nenhum despacho ainda','Nada saiu nas últimas revistas pros processos acompanhados.'];
+    el.innerHTML=h+'<div class="card">'+vz(msg[0],msg[1])+'</div>';return;
+  }
+  var todasSel=MK.lista.every(function(i){return MK.sel[i.id]});
+  h+='<div class="card iplista"><div class="iphead">'+(ed?'<label><input type="checkbox" style="width:auto"'+(todasSel?' checked':'')+' onchange="selTodasInpi(this.checked)"/> Selecionar os '+MK.lista.length+' carregados</label>':'<span></span>')+
+    '<span class="mini">'+MK.lista.length+' de '+MK.total+'</span></div>';
+  MK.lista.forEach(function(p,ix){
+    var tx=String(p.referencia||p.texto||'');
+    h+='<div class="iprow'+(p.lida?' lida':'')+'">'+
+      (ed?'<input type="checkbox" style="width:auto;margin-top:3px"'+(MK.sel[p.id]?' checked':'')+' onchange="selInpi(\\''+p.id+'\\',this.checked)"/>':'')+
+      '<div class="ipdata">'+mkData(p)+'<small>RPI '+esc(String(p.revista||''))+'</small></div>'+
+      '<div class="ipcorpo" onclick="abrirInpi('+ix+')">'+
+        '<div><b>'+esc(mkNome(p))+'</b>'+(p.lida?'':' <span class="chip ipc">novo</span>')+(p.tratada===false?' <span class="chip ipc am">sem destino</span>':'')+(p.via==='procurador'?' <span class="chip ipc" title="Entrou pelo nome do procurador cadastrado">procurador</span>':'')+'</div>'+
+        '<div class="mkdesp">'+esc(p.despacho||'Despacho')+'</div>'+
+        '<div class="mini">Processo '+esc(p.processo)+(p.titular?' · '+esc(String(p.titular).slice(0,80)):'')+(p.classes?' · classe '+esc(p.classes):'')+'</div>'+
+        (tx?'<div class="ipteor">'+esc(tx.slice(0,220))+(tx.length>220?'…':'')+'</div>':'')+
+      '</div>'+
+      (ed?'<div class="ipbts"><button class="btn sm" onclick="demandaDoInpi('+ix+')">+ demanda</button>'+(p.tratada===false?'<button class="btn ghost sm" onclick="tratarInpi('+ix+',this)">Ciente</button>':'')+'</div>':'')+
+      '</div>';
+  });
+  if(MK.lista.length<MK.total)h+='<button class="btn ghost" style="width:100%;margin-top:10px" onclick="maisInpi(this)">Carregar mais ('+(MK.total-MK.lista.length)+' restantes)</button>';
+  h+='<div class="mini" style="margin-top:10px;opacity:.75">Fonte: Revista da Propriedade Industrial (INPI) · confira sempre o despacho na revista oficial</div></div>';
+  el.innerHTML=h;
+}
+function mkAcompHtml(){
+  var ed=inpiEdita();
+  var procs=MK.marcas.filter(function(m){return m.tipo==='processo'}),nomes=MK.marcas.filter(function(m){return m.tipo==='procurador'});
+  var sit=function(m){return m.verificado_ate?'conferido até a RPI '+esc(String(m.verificado_ate)):'procurando nas últimas '+MK.janela+' revistas…'};
+  var h='<div class="card"><h3 class="cth">'+ic('tag',16)+'Processos de marca <small class="mini" style="font-weight:500">'+procs.length+(MK.limites.processos?' de '+MK.limites.processos:'')+'</small></h3>';
+  if(ed)h+='<div class="mkform"><input id="mk_num" inputmode="numeric" maxlength="16" placeholder="Número do processo (9 dígitos)" onkeydown="if(event.key===\\'Enter\\')addMarcaInpi(\\'processo\\')"/>'+
+    '<input id="mk_rot" maxlength="120" placeholder="Apelido — marca e cliente (opcional)" onkeydown="if(event.key===\\'Enter\\')addMarcaInpi(\\'processo\\')"/>'+
+    '<button class="btn" id="mk_bt" onclick="addMarcaInpi(\\'processo\\')">Acompanhar</button></div><div class="erroMsg" id="mk_err"></div>';
+  if(!procs.length)h+='<div class="mini" style="margin-top:4px">Nenhum processo cadastrado ainda.'+(ed?' O número fica no protocolo do pedido e na busca de marcas do INPI.':'')+'</div>';
+  procs.forEach(function(m){
+    h+='<div class="mkrow"><div class="mkid"><b>'+esc(m.valor)+'</b>'+(m.rotulo?'<span>'+esc(m.rotulo)+'</span>':'')+'</div><span class="mini">'+sit(m)+'</span>'+
+      (ed?'<button class="btn ghost sm" title="Trocar o apelido" onclick="renomearMarcaInpi(\\''+m.id+'\\')">Apelido</button><button class="btn ghost sm" style="color:var(--erro)" onclick="removerMarcaInpi(\\''+m.id+'\\',this)">Remover</button>':'')+'</div>';
+  });
+  h+='</div>';
+  h+='<div class="card"><h3 class="cth">'+ic('scale',16)+'Pelo nome do procurador <small class="mini" style="font-weight:500">opcional</small></h3>'+
+    '<p class="mini" style="margin:0 0 10px;max-width:660px">Escreva o nome do escritório ou do advogado <b>como ele sai nas publicações do INPI</b>. O CRM passa a trazer todo processo em que esse nome aparece como procurador, inclusive os que ninguém cadastrou aqui. Maiúsculas, acentos e pontuação não importam; o resto do nome precisa ser igual.</p>';
+  if(ed)h+='<div class="mkform"><input id="mk_proc" maxlength="160" placeholder="Nome do procurador, igual ao da revista" onkeydown="if(event.key===\\'Enter\\')addMarcaInpi(\\'procurador\\')"/>'+
+    '<button class="btn" id="mk_bt2" onclick="addMarcaInpi(\\'procurador\\')">Acompanhar</button></div><div class="erroMsg" id="mk_err2"></div>';
+  nomes.forEach(function(m){
+    h+='<div class="mkrow"><div class="mkid"><b>'+esc(m.rotulo||m.valor)+'</b></div><span class="mini">'+sit(m)+'</span>'+
+      (ed?'<button class="btn ghost sm" style="color:var(--erro)" onclick="removerMarcaInpi(\\''+m.id+'\\',this)">Remover</button>':'')+'</div>';
+  });
+  return h+'</div>';
+}
+function mudarAbaInpi(a){MK.status=a;MK.offset=0;MK.sel={};MK.q='';carregarInpi()}
+function recarregarInpi(){MK.offset=0;MK.sel={};carregarInpi()}
+function maisInpi(bt){if(bt){bt.disabled=true;bt.textContent='Carregando…'}MK.offset=MK.lista.length;carregarInpi()}
+function buscarInpi(v){
+  clearTimeout(MK_BUSCA_T);
+  MK_BUSCA_T=setTimeout(function(){
+    MK.q=String(v||'').trim();recarregarInpi();
+    setTimeout(function(){var i=document.getElementById('mkQ');if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}},350);
+  },450);
+}
+function selInpi(id,on){
+  if(on)MK.sel[id]=1;else delete MK.sel[id];
+  var n=Object.keys(MK.sel).length,b=document.getElementById('mkLote'),t=document.getElementById('mkLoteN');
+  if(b)b.classList.toggle('hidden',!n);if(t)t.textContent=n+' selecionado(s)';
+}
+function selTodasInpi(on){MK.sel={};if(on)MK.lista.forEach(function(p){MK.sel[p.id]=1});desenhaInpi()}
+function loteInpi(acao,bt){
+  var ids=Object.keys(MK.sel);if(!ids.length)return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/inpi/publicacoes/lote',{method:'POST',body:JSON.stringify({ids:ids,acao:acao})})
+    .then(function(d){toast((d.alteradas||0)+(acao==='reabrir'?' despacho(s) de volta em sem destino':' despacho(s) marcado(s) como ciente'));recarregarInpi()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function addMarcaInpi(tipo){
+  var proc=tipo==='procurador';
+  var inp=document.getElementById(proc?'mk_proc':'mk_num'),rot=document.getElementById('mk_rot'),err=document.getElementById(proc?'mk_err2':'mk_err'),bt=document.getElementById(proc?'mk_bt2':'mk_bt');
+  if(!inp||!err)return;err.textContent='';
+  var v=inp.value.trim();
+  if(!proc){var dg=v.replace(/\\D/g,'');if(dg.length<6||dg.length>9){err.textContent='O número do processo de marca tem 9 dígitos — confira.';inp.focus();return}}
+  else if(v.length<5){err.textContent='Escreva o nome como ele aparece nas publicações do INPI.';inp.focus();return}
+  if(bt)bt.disabled=true;
+  api('/api/crm/inpi/marcas',{method:'POST',body:JSON.stringify({tipo:tipo,valor:v,rotulo:proc?'':(rot?rot.value.trim():'')})})
+    .then(function(){toast(proc?'Procurador cadastrado — procurando nas últimas revistas':'Processo cadastrado — procurando nas últimas revistas');MK.status='acomp';MK.voltas=0;MK.offset=0;carregarInpi()})
+    .catch(function(e){if(bt)bt.disabled=false;err.textContent=e.message});
+}
+function renomearMarcaInpi(id){
+  var m=null;MK.marcas.forEach(function(x){if(x.id===id)m=x});if(!m)return;
+  var v=prompt('Apelido do processo '+m.valor+' (ex.: nome da marca e do cliente):',m.rotulo||'');
+  if(v===null)return;
+  api('/api/crm/inpi/marcas/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({rotulo:v})})
+    .then(function(){m.rotulo=String(v).trim().slice(0,120)||null;desenhaInpi()}).catch(function(e){toast(e.message,'erro')});
+}
+function removerMarcaInpi(id,bt){
+  if(!confirm('Parar de acompanhar? Os despachos já recebidos continuam na lista; só não chegam os próximos.'))return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/inpi/marcas/'+encodeURIComponent(id),{method:'DELETE'})
+    .then(function(){toast('Removido da lista de acompanhados');MK.offset=0;carregarInpi()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function abrirInpi(ix){
+  var p=MK.lista[ix];if(!p)return;
+  var ed=inpiEdita();
+  var linha=function(r,v){return v?'<div class="mkcampo"><span>'+r+'</span><b>'+esc(v)+'</b></div>':''};
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('tag')+' '+esc(p.despacho||'Despacho')+'</h3>'+
+    '<div class="mini" style="margin:4px 0 10px">Revista '+esc(String(p.revista||''))+(p.data?' · '+dataBR(p.data):'')+(p.codigo?' · '+esc(p.codigo):'')+'</div>'+
+    '<label>Processo</label><input value="'+esc(p.processo)+'" readonly onclick="this.select()"/>'+
+    '<div class="mkcampos">'+linha('Marca',p.marca?(p.marca+(p.apresentacao?' ('+p.apresentacao+')':'')):'')+linha('Titular',p.titular)+linha('Procurador',p.procurador)+linha('Classe',p.classes)+'</div>'+
+    (p.texto?'<label>Texto do despacho</label><textarea rows="7" readonly style="font-size:12.5px;line-height:1.55">'+esc(p.texto)+'</textarea>':'<div class="mini" style="margin-top:8px">Este despacho saiu sem texto complementar na revista.</div>')+
+    (p.referencia?'<div class="pop" style="margin:10px 0 0"><b>Referência da lei:</b> '+esc(p.referencia)+' A data da demanda não é preenchida sozinha — confira o prazo e a contagem.</div>':'')+
+    '<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="https://revistas.inpi.gov.br/rpi/" target="_blank" rel="noopener">Abrir a revista no site do INPI</a>'+
+    (ed?'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="fecharModal();demandaDoInpi('+ix+')">+ Criar demanda</button>'+
+      (p.tratada===false?'<button class="btn ghost" style="flex:1" title="Visto e sem providência — sai da lista de pendentes" onclick="tratarInpi('+ix+',this)">Ciente — sem prazo</button>':'<button class="btn ghost" style="flex:1" onclick="reabrirInpi('+ix+',this)">Voltar pra sem destino</button>')+'</div>':''));
+  if(!p.lida&&ed){p.lida=true;api('/api/crm/inpi/publicacoes/lote',{method:'POST',body:JSON.stringify({ids:[p.id],acao:'lida'})}).catch(function(){});desenhaInpi()}
+}
+function tratarInpi(ix,bt){
+  var p=MK.lista[ix];if(!p)return;
+  if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  api('/api/crm/inpi/publicacoes/lote',{method:'POST',body:JSON.stringify({ids:[p.id],acao:'tratar'})})
+    .then(function(){fecharModal();toast('Despacho tratado — sem prazo a cumprir');recarregarInpi()})
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ciente'}toast(e.message,'erro')});
+}
+function reabrirInpi(ix,bt){
+  var p=MK.lista[ix];if(!p)return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/inpi/publicacoes/lote',{method:'POST',body:JSON.stringify({ids:[p.id],acao:'reabrir'})})
+    .then(function(){fecharModal();toast('Despacho de volta em sem destino');recarregarInpi()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
+function tratarInpiSilencioso(id){
+  api('/api/crm/inpi/publicacoes/lote',{method:'POST',body:JSON.stringify({ids:[id],acao:'tratar'})}).then(function(){if(inpiNaTela())recarregarInpi();else atualizarBadgeInpi()}).catch(function(){});
+}
+function demandaDoInpi(ix){
+  var p=MK.lista[ix];if(!p)return;
+  // Prazo honesto: a lei é citada como referência, mas a data fica em branco — quem conta é o advogado.
+  var pre={titulo:('INPI · '+mkNome(p)+' · '+(p.despacho||'despacho')).slice(0,140),
+    detalhes:'Processo de marca nº '+p.processo+' — despacho publicado na Revista da Propriedade Industrial '+(p.revista||'')+(p.data?' de '+dataBR(p.data):'')+'.'+(p.referencia?'\\nReferência da lei: '+p.referencia:'')+'\\nConfira o prazo e a contagem antes de protocolar.'};
+  modalNovaDemanda(null,pre);
+  MK_TRATAR_ID=p.tratada===false?p.id:null;
 }
 // ----- aviso de andamento ao cliente (manual: o advogado revisa e envia) -----
 var MOVS_AVISADAS={};
@@ -6258,7 +6502,7 @@ function modalNovaDemanda(leadId,pre){
   '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarNovaDemanda()">Criar demanda</button>';
   abrirModal(h);
   ENV_TMP=[];GRUPO_TMP='';pintarPraQuem();
-  CK_TMP=[];CK_DEM=null;INTIM_TRATAR_ID=null;renderCk();
+  CK_TMP=[];CK_DEM=null;INTIM_TRATAR_ID=null;MK_TRATAR_ID=null;renderCk();
   if(pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
     var pp=document.getElementById('d_prazo');if(pp&&pre.prazo)pp.value=pre.prazo;
@@ -6275,7 +6519,7 @@ function salvarNovaDemanda(){
   if(INTIM_TRATAR_ID)body.origem='intimacao';
   if(!body.titulo){document.getElementById('d_erro').textContent='Descreva a demanda.';return}
   api('/api/crm/demandas',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){if(INTIM_TRATAR_ID){tratarIntimSilenciosa(INTIM_TRATAR_ID);INTIM_TRATAR_ID=null}fecharModal();toast('Demanda criada');
+    .then(function(){if(INTIM_TRATAR_ID){tratarIntimSilenciosa(INTIM_TRATAR_ID);INTIM_TRATAR_ID=null}if(MK_TRATAR_ID){tratarInpiSilencioso(MK_TRATAR_ID);MK_TRATAR_ID=null}fecharModal();toast('Demanda criada');
       if(CASO)abrirCaso(CASO.lead.id);else carregarDemandas()})
     .catch(function(e){document.getElementById('d_erro').textContent='Erro: '+e.message});
 }

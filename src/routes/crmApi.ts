@@ -1827,6 +1827,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'cliente inválido' });
     // repetir: gera N parcelas mensais a partir do vencimento (ex.: 12x)
     const repetir = Math.min(Math.max(Number(b.repetir ?? 1) || 1, 1), 48);
+    // entrada recebida no ato do fechamento: nasce paga num passo só (nunca fica "pendente
+    // vencendo hoje" à mercê da régua de lembretes). Só vale pra parcela única.
+    const jaPaga = b.status === 'pago' && repetir === 1;
     const linhas = [];
     const base = new Date(venc + 'T12:00:00Z');
     for (let i = 0; i < repetir; i++) {
@@ -1840,6 +1843,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         descricao: String(b.descricao ?? '').slice(0, 200) + (repetir > 1 ? ` (${i + 1}/${repetir})` : ''),
         valor,
         vencimento: d.toISOString().slice(0, 10),
+        ...(jaPaga ? { status: 'pago', pago_em: new Date().toISOString() } : {}),
       });
     }
     const { data, error } = await db.from('crm_parcelas').insert(linhas).select('*');

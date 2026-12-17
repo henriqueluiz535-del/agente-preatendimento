@@ -142,7 +142,7 @@ export type ResultadoCobranca =
   | { ok: true; parcela: any }
   | { ok: false; erro: string; precisaCpf?: boolean; status: number };
 
-/** Gera no Asaas a cobrança (boleto/Pix/cartão) de UMA parcela pendente do CRM. */
+/** Gera no Asaas a cobrança (Pix e/ou boleto, nunca cartão) de UMA parcela pendente do CRM. */
 export async function gerarCobranca(
   tenantId: string,
   parcelaId: string,
@@ -173,7 +173,10 @@ export async function gerarCobranca(
     const cliente = await garantirCliente(conta, cfg, lead, opts.cpf);
     const hoje = hojeBRT();
     const venc = String(parc.vencimento).slice(0, 10);
-    const forma = ['BOLETO', 'PIX', 'CREDIT_CARD'].includes(String(opts.forma)) ? String(opts.forma) : 'UNDEFINED';
+    // Cartão de crédito fica de fora: nele o Asaas desconta taxa e o escritório recebe menos
+    // que a parcela. BOLETO = "Pix ou boleto" (o boleto do Asaas sai com o QR Code do Pix
+    // quando a conta tem chave Pix); PIX = só Pix. Nunca UNDEFINED, que abriria o cartão.
+    const forma = String(opts.forma) === 'PIX' ? 'PIX' : 'BOLETO';
     const valor = Math.round(Number(parc.valor) * 100) / 100;
     // Já existe cobrança viva com a referência desta parcela (clique repetido depois de
     // uma falha no meio do caminho)? Usa ela — nunca cria a mesma cobrança duas vezes.

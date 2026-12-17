@@ -27,7 +27,7 @@ import {
   validarChave,
 } from '../asaas/client.js';
 import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
-import { canalDeEnvio, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
+import { canalDeEnvio, chavesDesconhecidas, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
 
@@ -145,7 +145,6 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       webhookOk: !!(conta && cfg?.webhook_id),
       ultimoWebhookEm: cfg?.ultimo_webhook_em ?? null,
       desligarNotif: cfg?.desligar_notif === true,
-      usarPrincipal: cfg?.usar_principal === true,
       avisos: { temNumero: !!cfg?.instancia_avisos, conectado: avisosConectado },
       regua: normalizarRegua(cfg?.regua),
       ultimoErro: cfg?.ultimo_erro ?? null,
@@ -268,8 +267,16 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     if (!migrado) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar o Asaas (migração)' });
     const patch: Record<string, unknown> = {};
     if (typeof b.desligar_notif === 'boolean') patch.desligar_notif = b.desligar_notif;
-    if (typeof b.usar_principal === 'boolean') patch.usar_principal = b.usar_principal;
-    if (b.regua !== undefined) patch.regua = normalizarRegua(b.regua);
+    if (b.regua !== undefined) {
+      // chave que a régua não sabe preencher iria crua pro cliente ("Olá, {cliente}!"): recusa antes de salvar
+      // Confere o texto já limpo (o que de fato seria salvo e enviado). Desligar a régua nunca é barrado.
+      const nova = normalizarRegua(b.regua);
+      const fora = nova.ativa ? nova.etapas.flatMap((e) => chavesDesconhecidas(e.texto)) : [];
+      if (fora.length) {
+        return reply.code(400).send({ error: `não conheço ${[...new Set(fora)].slice(0, 3).join(', ')} — use só {nome}, {valor}, {vencimento}, {link} e {escritorio}` });
+      }
+      patch.regua = nova;
+    }
     if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
     const erro = await salvarCfg(u.tenant_id, patch);
     if (erro) return reply.code(500).send({ error: 'não consegui salvar' });

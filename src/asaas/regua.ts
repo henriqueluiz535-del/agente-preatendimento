@@ -85,12 +85,29 @@ export function diaDeEnvio(vencimento: string, dias: number, mandaFds: boolean):
 const brl = (v: unknown): string => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBR = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
+export const CHAVES_REGUA = ['nome', 'valor', 'vencimento', 'link', 'escritorio'] as const;
+// {Nome}, { nome } e {escritório} valem igual a {nome} e {escritorio}: quem escreve o texto é o advogado
+const CHAVE_RE = /\{\s*([A-Za-zÀ-ÿ_]{1,30})\s*\}/g;
+const chaveNorm = (k: string): string => k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Chaves entre { } que a régua não sabe preencher (iriam cruas pro cliente). */
+export function chavesDesconhecidas(texto: unknown): string[] {
+  const fora = new Set<string>();
+  for (const m of String(texto ?? '').normalize('NFC').matchAll(CHAVE_RE)) {
+    if (!(CHAVES_REGUA as readonly string[]).includes(chaveNorm(m[1]))) fora.add(`{${m[1]}}`);
+  }
+  return [...fora];
+}
+
 export function montarTexto(modelo: string, d: { nome: string; valor: unknown; vencimento: string; link: string | null; escritorio: string }): string {
   const primeiro = (d.nome || '').trim().split(/\s+/)[0] || 'tudo bem';
-  let t = modelo;
-  if (!d.link) t = t.split('\n').filter((l) => !l.includes('{link}')).join('\n'); // sem cobrança no Asaas: a linha do link some
+  let t = String(modelo ?? '').normalize('NFC');
+  if (!d.link) t = t.split('\n').filter((l) => !/\{\s*link\s*\}/i.test(l)).join('\n'); // sem cobrança no Asaas: a linha do link some
   const troca: Record<string, string> = { nome: primeiro, valor: brl(d.valor), vencimento: dataBR(d.vencimento), link: d.link ?? '', escritorio: d.escritorio };
-  t = t.replace(/\{(nome|valor|vencimento|link|escritorio)\}/g, (_m, k: string) => troca[k]);
+  t = t.replace(CHAVE_RE, (m, k: string) => {
+    const c = chaveNorm(k);
+    return Object.prototype.hasOwnProperty.call(troca, c) ? troca[c] : m;
+  });
   return t.replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
 }
 
@@ -108,18 +125,16 @@ export async function estadoAvisos(instancia: string | null | undefined): Promis
   }
 }
 
-/** Por onde a cobrança sai: o número de avisos, ou (se o escritório autorizou) o principal. */
+/**
+ * Por onde a cobrança sai: só pelo número de avisos. O número em que a Júria atende
+ * nunca é usado pela régua (cobrança em volume pode levar o WhatsApp a restringi-lo).
+ */
 export async function canalDeEnvio(
   tenantId: string,
   cfg: AsaasCfg,
 ): Promise<{ instancia: string; canal: 'avisos' | 'principal' } | { erro: string }> {
   if (cfg.instancia_avisos && (await estadoAvisos(cfg.instancia_avisos)) === true) {
     return { instancia: cfg.instancia_avisos, canal: 'avisos' };
-  }
-  if (cfg.usar_principal) {
-    const { data: t } = await db.from('tenants').select('evolution_instance, modo_atendimento').eq('id', tenantId).maybeSingle();
-    if (t?.evolution_instance && t.modo_atendimento !== 'somente_crm') return { instancia: t.evolution_instance, canal: 'principal' };
-    return { erro: 'o escritório não tem WhatsApp principal conectado' };
   }
   return { erro: cfg.instancia_avisos ? 'o WhatsApp de avisos está desconectado' : 'conecte o WhatsApp de avisos e cobrança' };
 }

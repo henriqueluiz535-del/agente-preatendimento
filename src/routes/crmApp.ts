@@ -358,6 +358,12 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .asopc>label{margin:0;font-size:13px;color:var(--texto);text-transform:none;letter-spacing:0;font-weight:500}
 .asck{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--texto);text-transform:none;letter-spacing:0;font-weight:500;cursor:pointer}
 .asck input{width:auto;margin:0;accent-color:var(--dourado)}
+.fhsec{font-size:13px;font-weight:700;color:var(--texto);margin:16px 0 0;padding-top:13px;border-top:1px solid var(--linha)}
+.fhsec.pri{border-top:0;padding-top:0;margin-top:12px}
+.duo.fhd{align-items:flex-end}
+.aslinha.asfm{padding:8px 0;border-top:0}
+.aslinha.asfm+.aslinha.asfm{border-top:1px solid var(--linha)}
+.pop.fhres{margin:10px 0 0;font-variant-numeric:tabular-nums}
 .aset{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--linha)}
 .asetc{display:flex;align-items:center;gap:9px;padding-top:6px}
 .asetc b{font-size:13px;font-weight:600}
@@ -951,8 +957,15 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.8';
+var VERSAO='2.7.9';
 var NOVIDADES=[
+ {v:'2.7.9',data:'18/12/2026',titulo:'Fechamento já lança as parcelas',itens:[
+  'Ao mover o lead pra Venda fechada, o formulário agora cria as parcelas de verdade no Financeiro: valor combinado, entrada, em quantas vezes fica o restante e o 1º vencimento',
+  'A entrada já recebida pode entrar no Financeiro como paga, no mesmo passo',
+  'Honorários de êxito continuam só como estimativa: não viram parcela nem cobrança',
+  'Cobrança no Asaas: você liga ou desliga Pix e Boleto. Cartão de crédito saiu das opções',
+  'Tudo é opcional. Quem não mexe no Financeiro registra o combinado, e as parcelas ficam pra quem cuida dele'
+ ]},
  {v:'2.7.8',data:'17/12/2026',titulo:'Fechar conversa e apagar mensagem',itens:[
   'Botão Fechar no topo da conversa: ela sai das listas e vai pra nova aba Fechadas. Nada é apagado, e se a pessoa escrever de novo a conversa reabre sozinha',
   'Fechar já pode mover o lead pra Venda perdida no Funil, com o motivo. E o contrário: lead marcado como Venda perdida no Funil tem a conversa fechada',
@@ -2278,18 +2291,73 @@ function salvarPerda(id){
     .then(function(){fecharModal();carregarFechadas();carregarLeads().then(renderFunil)})
     .catch(function(e){document.getElementById('p_erro').textContent='Erro: '+e.message});
 }
+function podeFinEd(){return !!EU&&(!!EU.admin||EU.financeiro==='edita')}
+function numF(id){var e=document.getElementById(id);var v=e?parseFloat(String(e.value).replace(',','.')):0;return isFinite(v)&&v>0?Math.round(v*100)/100:0}
+function fhData(iso){return iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4)}
+// mesmo cálculo do servidor: mês a mês, e dia 31 vira o último dia do mês curto
+function fhVenc(iso,i){
+  var a=parseInt(iso.slice(0,4),10),m=parseInt(iso.slice(5,7),10)-1,d=parseInt(iso.slice(8,10),10);
+  var x=new Date(Date.UTC(a,m+i,1,12));var ult=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate();
+  x.setUTCDate(Math.min(d,ult));return x.toISOString().slice(0,10);
+}
 function modalFechamento(lead){
+  var fin=podeFinEd();
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Fechou com '+esc(lead.nome||'este lead')+'!</h3>'+
-  '<p class="mini">Registre os honorários para acompanhar seu retorno.</p>'+
-  '<label>Honorários iniciais (cobrado)</label><input id="f_ini" type="number" placeholder="2500"/>'+
-  '<label>Já recebido</label><input id="f_rec" type="number" placeholder="1000"/>'+
-  '<label>Parcelamento do restante</label><input id="f_par" placeholder="3x de R$ 500"/>'+
-  '<label>Honorários finais (estimativa, opcional)</label><input id="f_fin" type="number" placeholder="12000"/>'+
-  '<label>Origem do cliente</label><div class="duo"><select id="f_orig">'+ORIGENS.map(function(o){return '<option>'+esc(o)+'</option>'}).join('')+'</select>'+
+  '<p class="mini">Registre o que foi combinado. Tudo é opcional: dá pra completar depois no Financeiro.</p>'+
+  '<div class="fhsec pri">Honorários iniciais</div>'+
+  '<div class="duo fhd"><div><label>Valor combinado (R$)</label><input id="f_ini" type="number" min="0" step="0.01" placeholder="2500" oninput="fhMudou(1)"/></div>'+
+  '<div><label>Entrada já recebida (R$)</label><input id="f_rec" type="number" min="0" step="0.01" placeholder="1000" oninput="fhMudou(1)"/></div></div>';
+  if(fin){
+    h+='<label>O restante fica em</label><select id="f_n" onchange="fhMudou(1)"><option value="0">Não lançar parcelas agora</option><option value="1">1 parcela</option>'+
+      [2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+n+'x (uma por mês)</option>'}).join('')+'</select>'+
+    '<div class="duo fhd hidden" id="f_pl"><div><label>Valor da parcela (R$)</label><input id="f_vp" type="number" min="0" step="0.01" oninput="fhMudou(0)"/></div>'+
+    '<div><label>1º vencimento</label><input id="f_venc" type="date" value="'+fhVenc(hojeISOf(),1)+'" onchange="fhMudou(0)"/></div></div>'+
+    '<div class="pop fhres hidden" id="f_res"></div>'+
+    '<label class="asck hidden" id="f_ckent_l" style="margin-top:10px"><input type="checkbox" id="f_ckent" checked/><span id="f_ckent_t"></span></label>'+
+    '<label class="asck hidden" id="f_ckas_l" style="margin-top:10px"><input type="checkbox" id="f_ckas" checked onchange="fhMudou(0)"/><span>Gerar as cobranças no Asaas</span></label>'+
+    '<div class="hidden" id="f_formaL">'+asFormaHtml('f')+'</div>';
+  }else{
+    h+='<label>Parcelamento do restante</label><input id="f_par" placeholder="3x de R$ 500"/>'+
+    '<p class="mini" style="margin-top:5px">As parcelas e a cobrança são lançadas por quem cuida do Financeiro.</p>';
+  }
+  h+='<div class="fhsec">Honorários de êxito</div>'+
+  '<label>Estimativa (R$, opcional)</label><input id="f_fin" type="number" min="0" step="0.01" placeholder="12000"/>'+
+  '<p class="mini" style="margin-top:5px">É só uma previsão: não vira parcela nem cobrança. Quando o caso terminar, lance o valor real no Financeiro.</p>'+
+  '<div class="fhsec">Origem do cliente</div>'+
+  '<div class="duo"><select id="f_orig">'+ORIGENS.map(function(o){return '<option>'+esc(o)+'</option>'}).join('')+'</select>'+
   '<button class="btn ghost sm" onclick="novaOrigem()">+ origem</button></div>'+
   '<div class="erroMsg" id="f_erro"></div>'+
-  '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarFechamento(\\''+lead.id+'\\')">Salvar fechamento</button>';
+  '<button class="btn" style="width:100%;margin-top:12px" id="f_bt" onclick="salvarFechamento(\\''+lead.id+'\\')">Salvar fechamento</button>';
   abrirModal(h);
+  asFormaMudou('f');
+  if(fin&&MODS.asaas&&ASA===null){ASA={};carregarAsaas().then(function(){fhMudou(0)})}
+}
+// recalc=1: mudou o valor, a entrada ou o nº de parcelas → refaz o valor de cada parcela
+function fhMudou(recalc){
+  var sel=document.getElementById('f_n');if(!sel)return;
+  var ini=numF('f_ini'),rec=numF('f_rec'),n=parseInt(sel.value||'0',10)||0;
+  var rest=Math.max(0,Math.round((ini-rec)*100)/100);
+  var pl=document.getElementById('f_pl'),res=document.getElementById('f_res'),vp=document.getElementById('f_vp');
+  if(pl)pl.classList.toggle('hidden',n<1);
+  if(recalc&&vp&&n>0)vp.value=rest>0?(Math.round(rest/n*100)/100).toFixed(2):'';
+  var v=numF('f_vp'),venc=(document.getElementById('f_venc')||{}).value||'';
+  var t='';
+  if(n<1){if(rest>0)t='Restam <b>'+brl(rest)+'</b> sem parcela lançada. Escolha acima em quantas vezes fica.'}
+  else if(!v)t='Informe o valor de cada parcela.';
+  else{
+    t='<b>'+(n===1?'1 parcela de ':n+'x de ')+brl(v)+'</b>';
+    if(/^\\d{4}-\\d{2}-\\d{2}$/.test(venc))t+=n===1?' · vence em '+fhData(venc):' · 1ª em '+fhData(venc)+' · última em '+fhData(fhVenc(venc,n-1));
+    var soma=Math.round(n*v*100)/100;
+    if(rest>0&&Math.abs(soma-rest)>0.009)t+='<div class="mini" style="margin-top:4px">As parcelas somam '+brl(soma)+'; o restante é '+brl(rest)+' (diferença de '+brl(Math.abs(soma-rest))+').</div>';
+  }
+  if(res){res.innerHTML=t;res.classList.toggle('hidden',!t)}
+  var el=document.getElementById('f_ckent_l'),et=document.getElementById('f_ckent_t');
+  if(el){el.classList.toggle('hidden',!(rec>0));if(et)et.textContent='Lançar a entrada de '+brl(rec)+' como recebida hoje no Financeiro'}
+  var al=document.getElementById('f_ckas_l');
+  var comAs=n>0&&asaasPronto()&&ASA.podeEditar;
+  if(al)al.classList.toggle('hidden',!comAs);
+  var fl=document.getElementById('f_formaL'),ca=document.getElementById('f_ckas');
+  if(fl)fl.classList.toggle('hidden',!(comAs&&ca&&ca.checked));
 }
 function novaOrigem(){
   var nome=prompt('Nome da nova origem (ex: parceria):');
@@ -2300,11 +2368,39 @@ function novaOrigem(){
   }).catch(function(e){toast(e.message,'erro')});
 }
 function salvarFechamento(id){
-  var body={lead_id:id,honorario_inicial:document.getElementById('f_ini').value,inicial_recebido:document.getElementById('f_rec').value,
-    parcelas:document.getElementById('f_par').value,honorario_final_estimado:document.getElementById('f_fin').value,origem:document.getElementById('f_orig').value};
-  api('/api/crm/fechamentos',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){fecharModal();carregarLeads().then(renderFunil);toast('Fechamento registrado — parabéns!')})
-    .catch(function(e){document.getElementById('f_erro').textContent='Erro: '+e.message});
+  var er=document.getElementById('f_erro'),bt=document.getElementById('f_bt');
+  var ini=numF('f_ini'),rec=numF('f_rec');
+  var sel=document.getElementById('f_n');var n=sel?(parseInt(sel.value||'0',10)||0):0;
+  var vp=numF('f_vp'),venc=(document.getElementById('f_venc')||{}).value||'';
+  if(ini>0&&rec>ini){er.textContent='A entrada recebida está maior que o valor combinado.';return}
+  if(n>0&&!vp){er.textContent='Informe o valor de cada parcela.';return}
+  if(n>0&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(venc)){er.textContent='Informe o 1º vencimento.';return}
+  var ckE=document.getElementById('f_ckent'),ckA=document.getElementById('f_ckas');
+  var lancaEnt=!!(sel&&ckE&&ckE.checked&&rec>0);
+  var comAsaas=!!(n>0&&ckA&&ckA.checked&&asaasPronto()&&ASA.podeEditar);var formaAs=asFormaVal('f');
+  if(comAsaas&&!formaAs){er.textContent='Ligue pelo menos uma forma de pagamento.';return}
+  var txtPar=n>0?(n===1?'1 parcela de ':n+'x de ')+brl(vp)+(n===1?', vence em ':', 1ª em ')+fhData(venc):((document.getElementById('f_par')||{}).value||'');
+  var body={lead_id:id,honorario_inicial:ini||'',inicial_recebido:rec||'',parcelas:txtPar,
+    honorario_final_estimado:(document.getElementById('f_fin')||{}).value,origem:document.getElementById('f_orig').value};
+  if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  er.textContent='';
+  api('/api/crm/fechamentos',{method:'POST',body:JSON.stringify(body)}).then(function(){
+    // o fechamento já está salvo: daqui pra frente, falha de parcela não desfaz a venda
+    var lf=LEADS.find(function(x){return x.id===id});if(lf)lf.etapa='fechado';
+    var ids=[],feitos=0,p=Promise.resolve();
+    if(lancaEnt)p=p.then(function(){return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:id,descricao:'Entrada dos honorários',valor:rec,vencimento:hojeISOf(),repetir:1,status:'pago'})})})
+      .then(function(d){if(d&&d.parcelas&&d.parcelas[0])feitos++});
+    if(n>0)p=p.then(function(){return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:id,descricao:'Honorários iniciais',valor:vp,vencimento:venc,repetir:n})})})
+      .then(function(d){ids=((d&&d.parcelas)||[]).map(function(x){return x.id});feitos+=ids.length});
+    p.then(function(){
+      fecharModal();carregarLeads().then(renderFunil);
+      toast('Fechamento registrado — parabéns!'+(feitos?' '+feitos+(feitos>1?' lançamentos':' lançamento')+' no Financeiro.':''));
+      if(comAsaas&&ids.length)gerarCobrancaAsaas(ids,null,formaAs);
+    },function(e){
+      fecharModal();carregarLeads().then(renderFunil);
+      toast('Fechamento registrado, mas não consegui lançar tudo no Financeiro ('+e.message+'). Confira as parcelas por lá.','erro');
+    });
+  },function(e){if(bt){bt.disabled=false;bt.textContent='Salvar fechamento'}er.textContent='Erro: '+e.message});
 }
 
 // =============== LEADS (lista) ===============
@@ -4612,8 +4708,8 @@ function renderHonorarios(){
       '<td><span class="stp '+st+'">'+(st==='pago'?'Pago':(st==='atrasado'?'Atrasado':'Pendente'))+'</span></td>'+
       '<td style="white-space:nowrap;text-align:right">'+
       (st!=='pago'&&p.lead_id?'<button class="btn ghost sm" title="Envia a cobrança pelo WhatsApp do escritório (mensagem editável)" onclick="modalCobrar(\\''+p.id+'\\')">'+ic('chat',13)+' Cobrar</button> ':'')+
-      (st!=='pago'&&p.asaas_url?'<button class="btn ghost sm" title="Copia o link de pagamento (boleto, Pix ou cartão) pra mandar ao cliente" onclick="copiarLinkAsaas(\\''+p.id+'\\')">'+ic('down',13)+' Link</button> ':'')+
-      (st!=='pago'&&asOk&&p.lead_id&&!p.asaas_id?'<button class="btn ghost sm" title="Gera boleto, Pix ou cartão no Asaas pra esta parcela" onclick="gerarCobrancaAsaas(\\''+p.id+'\\')">'+ic('wallet',13)+' Gerar cobrança</button> ':'')+
+      (st!=='pago'&&p.asaas_url?'<button class="btn ghost sm" title="Copia o link de pagamento (Pix ou boleto) pra mandar ao cliente" onclick="copiarLinkAsaas(\\''+p.id+'\\')">'+ic('down',13)+' Link</button> ':'')+
+      (st!=='pago'&&asOk&&p.lead_id&&!p.asaas_id?'<button class="btn ghost sm" title="Gera a cobrança (Pix ou boleto) no Asaas pra esta parcela" onclick="gerarCobrancaAsaas(\\''+p.id+'\\')">'+ic('wallet',13)+' Gerar cobrança</button> ':'')+
       (st==='pago'
         ?'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pendente\\')">'+ic('undo',13)+' Reabrir</button>'
         :'<button class="btn ghost sm" onclick="mudarParcela(\\''+p.id+'\\',\\'pago\\')">'+ic('check',13)+' Pago</button>')+
@@ -4682,9 +4778,11 @@ function modalParcela(leadId){
    '<div class="duo"><div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500"/></div>'+
    '<div><label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'"/></div></div>'+
    '<label>Quantas parcelas</label><select id="pc_rep">'+[1,2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+(n===1?'Só uma':n+'x (uma por mês)')+'</option>'}).join('')+'</select>'+
-   (asaasPronto()&&ASA.podeEditar?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="pc_asaas" checked/> Gerar a cobrança no Asaas (boleto, Pix ou cartão)</label>':'')+
+   (asaasPronto()&&ASA.podeEditar?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="pc_asaas" checked onchange="document.getElementById(\\'pc_formaL\\').classList.toggle(\\'hidden\\',!this.checked)"/> Gerar a cobrança no Asaas</label>'+
+     '<div id="pc_formaL">'+asFormaHtml('pc')+'</div>':'')+
    '<div class="erroMsg" id="pc_erro"></div>'+
    '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarParcela()">Salvar</button>');
+  asFormaMudou('pc');
 }
 function salvarParcela(){
   var er=document.getElementById('pc_erro');
@@ -4695,9 +4793,10 @@ function salvarParcela(){
     repetir:parseInt(document.getElementById('pc_rep').value||'1',10)};
   if(!b.valor||b.valor<=0){er.textContent='Informe o valor.';return}
   if(!b.vencimento){er.textContent='Informe o vencimento.';return}
-  var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&b.lead_id);
+  var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&b.lead_id);var formaAs=asFormaVal('pc');
+  if(comAsaas&&!formaAs){er.textContent='Ligue pelo menos uma forma de pagamento.';return}
   api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(d){fecharModal();toast('Parcelas criadas');
-    if(comAsaas&&d&&d.parcelas&&d.parcelas.length){gerarCobrancaAsaas(d.parcelas.map(function(x){return x.id}));return}
+    if(comAsaas&&d&&d.parcelas&&d.parcelas.length){gerarCobrancaAsaas(d.parcelas.map(function(x){return x.id}),null,formaAs);return}
     if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
    .catch(function(e){er.textContent=e.message});
 }
@@ -4748,9 +4847,9 @@ function desenhaAsaas(){
   h+='</div>';
   var av=ASA.avisos||{},avOk=av.conectado===true;
   h+='<div class="card"><h3 class="cth">'+ic('chat',16)+'WhatsApp de avisos e cobrança</h3>'+
-    '<p class="mini" style="margin:0 0 10px">Um segundo número, só para lembretes e cobrança. O número em que a Júria atende fica protegido, e a Júria nunca responde neste.</p>'+
-    asSt(avOk,avOk?'Número conectado':(av.temNumero?'Número desconectado':'Nenhum número conectado'),avOk?'Os lembretes saem por ele. As respostas dos clientes aparecem em Conversas, com a marca Cobrança.':'Sem este número, os lembretes não são enviados.')+
-    asLinha('Usar o número principal se este estiver fora','Não recomendado: cobrança em volume pode levar o WhatsApp a bloquear o número em que a Júria atende. E a Júria fica 24 horas sem responder o cliente que receber o lembrete.','as_princ',ASA.usarPrincipal,adm,'usar_principal');
+    '<p class="mini" style="margin:0 0 10px">Conecte pelo QR Code um número <b>só para o financeiro</b>. A Júria nunca responde nele.</p>'+
+    '<div class="pop" style="margin:0 0 10px"><b>Recomendação:</b> não use o mesmo WhatsApp que atende os leads. Cobrança em volume pode levar o WhatsApp a restringir o número, e o atendimento pararia junto. Com o mesmo número nas duas pontas, as mensagens ficam duplicadas nas Conversas e a Júria para de responder quem recebe lembrete.</div>'+
+    asSt(avOk,avOk?'Número conectado':(av.temNumero?'Número desconectado':'Nenhum número conectado'),avOk?'Os lembretes saem por ele. As respostas dos clientes aparecem em Conversas, com a marca Cobrança.':'Sem este número, os lembretes automáticos não são enviados. A cobrança manual, pelo botão da parcela, continua funcionando.');
   if(adm)h+='<div class="asbts">'+(avOk?'<button class="btn ghost sm" style="color:var(--erro)" onclick="desconectarAvisos()">Desconectar número</button>':'<button class="btn sm" id="as_qr" onclick="conectarAvisos()">'+(av.temNumero?'Reconectar número':'Conectar número')+'</button>')+'</div>';
   h+='</div></div>';
   var r=ASA.regua||{etapas:[]};
@@ -4795,7 +4894,7 @@ function sincronizarAsaas(){
 function salvarPrefAsaas(campo,valor,inp){
   if(inp)inp.disabled=true;var b={};b[campo]=valor;
   api('/api/crm/asaas/config',{method:'PATCH',body:JSON.stringify(b)})
-    .then(function(){if(inp)inp.disabled=false;if(campo==='desligar_notif')ASA.desligarNotif=valor;else ASA.usarPrincipal=valor;toast('Salvo');carregarPreviaRegua()})
+    .then(function(){if(inp)inp.disabled=false;if(campo==='desligar_notif')ASA.desligarNotif=valor;toast('Salvo');carregarPreviaRegua()})
     .catch(function(e){if(inp){inp.disabled=false;inp.checked=!valor}toast(e.message,'erro')});
 }
 function conectarAvisos(){
@@ -4824,16 +4923,24 @@ function desconectarAvisos(){
   if(!confirm('Desconectar o WhatsApp de avisos?\\n\\nOs lembretes param de sair até você conectar de novo.'))return;
   api('/api/crm/asaas/whatsapp/desconectar',{method:'POST'}).then(function(){toast('Número desconectado');ASA=null;renderAsaas()}).catch(function(e){toast(e.message,'erro')});
 }
+// chaves entre { } que a régua não sabe preencher (iriam cruas pro cliente)
+function asChavesFora(tx){
+  var ok=['nome','valor','vencimento','link','escritorio'],fora=[],re=/\\{\\s*([A-Za-zÀ-ÿ_]{1,30})\\s*\\}/g,m;
+  while((m=re.exec(String(tx||'').normalize('NFC')))){var k=m[1].normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();if(ok.indexOf(k)<0&&fora.indexOf('{'+m[1]+'}')<0)fora.push('{'+m[1]+'}')}
+  return fora;
+}
 function salvarRegua(){
   var bt=document.getElementById('rg_bt');var r=ASA.regua;
   var nova={ativa:document.getElementById('rg_ativa').checked,hora:parseInt(document.getElementById('rg_hora').value,10),fds:document.getElementById('rg_fds').checked,etapas:[]};
   for(var i=0;i<r.etapas.length;i++){
     var e=r.etapas[i],d=document.getElementById('rg_d'+i),tx=(document.getElementById('rg_t'+i).value||'').trim();
     if(!tx){toast('O texto da etapa "'+asEtapaRot(e.id)+'" está vazio.','erro');return}
+    var fora=nova.ativa?asChavesFora(tx):[];
+    if(fora.length){toast('Na etapa "'+asEtapaRot(e.id)+'", não conheço '+fora.join(', ')+'. Use só {nome}, {valor}, {vencimento}, {link} e {escritorio}.','erro');return}
     var n=d?Math.max(1,parseInt(d.value,10)||Math.abs(e.dias)):0;
     nova.etapas.push({id:e.id,dias:e.dias<0?-n:(e.dias===0?0:n),on:document.getElementById('rg_on'+i).checked,texto:tx});
   }
-  if(nova.ativa&&!(ASA.avisos&&ASA.avisos.conectado===true)&&!ASA.usarPrincipal&&!confirm('O WhatsApp de avisos não está conectado.\\n\\nA régua fica ligada, mas nenhum lembrete sai até você conectar o número. Salvar assim mesmo?'))return;
+  if(nova.ativa&&!(ASA.avisos&&ASA.avisos.conectado===true)&&!confirm('O WhatsApp de avisos não está conectado.\\n\\nA régua fica ligada, mas nenhum lembrete sai até você conectar o número. Salvar assim mesmo?'))return;
   if(bt){bt.disabled=true;bt.textContent='Salvando…'}
   api('/api/crm/asaas/config',{method:'PATCH',body:JSON.stringify({regua:nova})})
     .then(function(d){ASA.regua=d.regua;toast(d.regua.ativa?'Régua salva e ligada':'Régua salva (desligada)');desenhaAsaas();carregarPreviaRegua()})
@@ -4844,7 +4951,7 @@ function pintaPreviaRegua(){
   var el=document.getElementById('rg_previa'),p=ASA_X.previa;if(!el||!p)return;
   var h='<div class="asprev"><b>'+(p.total?(p.ativa?'Hoje saem ':'Se a régua estivesse ligada, hoje sairiam ')+p.total+(p.total===1?' lembrete':' lembretes'):'Nenhum lembrete para hoje')+'</b>';
   if(p.ativa&&p.motivoParado)h+='<div class="asalerta" style="margin:8px 0 0">'+ic('clock',15)+'<span>Parado: '+esc(p.motivoParado)+'.</span></div>';
-  else if(p.total&&p.canal)h+='<span class="mini"> · pelo '+(p.canal==='avisos'?'número de avisos':'número principal')+'</span>';
+  else if(p.total&&p.canal)h+='<span class="mini"> · pelo número de avisos</span>';
   (p.hoje||[]).slice(0,8).forEach(function(x,i){
     h+='<div class="asprl"><span><b>'+esc(x.cliente)+'</b> · '+brl(x.valor)+' · vence '+dataBR(x.vencimento)+' · '+asEtapaRot(x.etapa)+(x.temLink?'':' · sem link do Asaas')+'</span>'+
       '<button class="btn ghost sm" onclick="var t=document.getElementById(\\'aspt'+i+'\\');t.classList.toggle(\\'hidden\\')">Ver texto</button></div><pre class="aspt hidden" id="aspt'+i+'">'+esc(x.texto)+'</pre>';
@@ -4893,28 +5000,49 @@ function gerarCobrancaAsaas(ids,cpf,forma){
     var f=(d.falhas||[]).length;
     if(f)toast(((d.feitas||[]).length)+' cobrança(s) gerada(s); '+f+' não: '+d.falhas[0].erro,'erro');
     else toast(ids.length>1?'Cobranças geradas no Asaas':'Cobrança gerada. Use o botão Link para copiar e mandar ao cliente.');
-    if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro();
+    var vf=document.getElementById('vw-financeiro');
+    if(CASO)abrirCaso(CASO.lead.id);else if(vf&&!vf.classList.contains('hidden'))carregarFinanceiro();
   }).catch(function(e){
-    if(e.dados&&e.dados.precisaCpf){modalCpfAsaas(ids,e.message,cpf);return}
+    if(e.dados&&e.dados.precisaCpf){modalCpfAsaas(ids,e.message,cpf,forma);return}
     var er=document.getElementById('cpf_err');if(er)er.textContent=e.message;else toast(e.message,'erro');
     var bt=document.getElementById('cpf_bt');if(bt){bt.disabled=false;bt.textContent='Gerar cobrança'}
   });
 }
-function modalCpfAsaas(ids,msg,tentado){
+// formas de pagamento da cobrança: cartão fica de fora (nele o Asaas desconta taxa e o escritório recebe menos que a parcela)
+// p = prefixo dos ids (cpf, pc, f). Dois liga/desliga: Pix e Boleto.
+function asFormaHtml(p,sel){
+  function ln(id,rot,on){return '<div class="aslinha asfm"><span><b>'+rot+'</b></span><label class="sw"><input type="checkbox" id="'+p+'_'+id+'"'+(on?' checked':'')+' onchange="asFormaMudou(\\''+p+'\\')"/><i></i></label></div>'}
+  return '<label>Como o cliente paga</label>'+ln('pix','Pix',true)+ln('bol','Boleto',sel!=='PIX')+'<p class="mini" id="'+p+'_fnota" style="margin-top:6px"></p>';
+}
+// o que vai pro Asaas: BOLETO (o boleto dele já traz o QR Code do Pix) ou PIX (só Pix); '' = nenhuma ligada
+function asFormaVal(p){
+  var a=document.getElementById(p+'_pix'),b=document.getElementById(p+'_bol');
+  if(!a||!b)return 'BOLETO';
+  return b.checked?'BOLETO':(a.checked?'PIX':'');
+}
+function asFormaMudou(p){
+  var a=document.getElementById(p+'_pix'),b=document.getElementById(p+'_bol'),n=document.getElementById(p+'_fnota');if(!a||!b||!n)return;
+  var nada=!a.checked&&!b.checked;
+  n.textContent=nada?'Ligue pelo menos uma forma de pagamento.':(b.checked?(a.checked?'O boleto sai com o QR Code do Pix junto (se a conta do Asaas tiver chave Pix), e o cliente escolhe.':'O boleto do Asaas já sai com o QR Code do Pix junto quando a conta tem chave Pix: não dá pra tirar.'):'O cliente recebe só o Pix (QR Code e copia e cola).');
+  n.style.color=nada?'var(--erro)':'';
+  var e=document.getElementById(p==='f'?'f_erro':(p==='pc'?'pc_erro':'cpf_err'));if(e&&!nada&&/forma de pagamento/.test(e.textContent))e.textContent='';
+}
+function modalCpfAsaas(ids,msg,tentado,forma){
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>CPF ou CNPJ do cliente</h3>'+
     '<p class="mini" style="margin-top:-4px">O Asaas exige o documento de quem vai pagar. Ele fica guardado no cadastro do cliente e não é pedido de novo.</p>'+
     '<label>CPF ou CNPJ</label><input id="cpf_in" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="'+esc(tentado||'')+'" onkeydown="if(event.key===\\'Enter\\')confirmarCpfAsaas()"/>'+
-    '<label>Como o cliente paga</label><select id="cpf_forma"><option value="">O cliente escolhe (boleto, Pix ou cartão)</option><option value="PIX">Só Pix</option><option value="BOLETO">Só boleto</option><option value="CREDIT_CARD">Só cartão de crédito</option></select>'+
+    asFormaHtml('cpf',forma)+
     '<div class="erroMsg" id="cpf_err">'+(tentado?esc(msg||''):'')+'</div>'+
     '<button class="btn" id="cpf_bt" style="width:100%;margin-top:10px" onclick="confirmarCpfAsaas()">Gerar cobrança</button>');
-  ASA_X.cpfIds=ids;
+  ASA_X.cpfIds=ids;asFormaMudou('cpf');
   var i=document.getElementById('cpf_in');if(i)i.focus();
 }
 function confirmarCpfAsaas(){
   var v=((document.getElementById('cpf_in')||{}).value||'').replace(/\\D/g,''),er=document.getElementById('cpf_err'),bt=document.getElementById('cpf_bt');
   if(v.length!==11&&v.length!==14){if(er)er.textContent='Digite os 11 números do CPF ou os 14 do CNPJ.';return}
+  var fm=asFormaVal('cpf');if(!fm){if(er)er.textContent='Ligue pelo menos uma forma de pagamento.';return}
   if(bt){bt.disabled=true;bt.textContent='Gerando…'}
-  gerarCobrancaAsaas(ASA_X.cpfIds||[],v,(document.getElementById('cpf_forma')||{}).value||'');
+  gerarCobrancaAsaas(ASA_X.cpfIds||[],v,fm);
 }
 function copiarLinkAsaas(id){
   var p=PARC.find(function(x){return x.id===id});if(!p||!p.asaas_url)return;

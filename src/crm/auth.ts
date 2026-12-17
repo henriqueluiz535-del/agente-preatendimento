@@ -44,6 +44,8 @@ export async function criarUsuarioCrm(
   email: string,
   senha: string,
   nome?: string,
+  /** Só vale pra acesso NOVO. Sem isto, o banco aplica o padrão (administrador). */
+  papel?: string,
 ): Promise<void> {
   const emailNorm = email.trim().toLowerCase();
   // O e-mail é único no sistema inteiro: nunca deixar um convite (ou o painel)
@@ -70,8 +72,19 @@ export async function criarUsuarioCrm(
   }
   const { error } = await db
     .from('crm_usuarios')
-    .insert({ tenant_id: tenantId, email: emailNorm, senha_hash: hashSenha(senha), nome: nome ?? null });
+    .insert({ tenant_id: tenantId, email: emailNorm, senha_hash: hashSenha(senha), nome: nome ?? null, ...(papel ? { papel } : {}) });
   if (error) throw error;
+}
+
+/**
+ * O escritório já tem alguém de verdade com acesso? (a conta de suporte da agência não conta)
+ * O primeiro acesso de um escritório nasce administrador; os seguintes, criados por convite
+ * ou pelo painel da agência, nascem como advogado — quem promove é o administrador do escritório.
+ */
+export async function escritorioJaTemUsuario(tenantId: string): Promise<boolean> {
+  const { data, error } = await db.from('crm_usuarios').select('email').eq('tenant_id', tenantId).limit(200);
+  if (error) throw error;
+  return (data ?? []).some((x: any) => !String(x.email ?? '').endsWith('@henriquecer.crm'));
 }
 
 /** Derruba todas as sessões de um usuário (troca de senha, conta comprometida). */

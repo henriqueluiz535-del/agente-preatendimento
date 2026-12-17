@@ -60,6 +60,13 @@ async function limiteDoEscritorio(tenantId: string): Promise<number> {
 }
 
 const ehAdminRow = (m: any) => !m.papel || m.papel === 'admin';
+/**
+ * A conta de suporte da agência ajuda com os acessos comuns, mas não cria, não altera e não
+ * apaga quem manda no escritório ou no dinheiro dele (administrador e quem edita o Financeiro):
+ * com a senha de um deles daria pra trocar a conta do Asaas do escritório.
+ */
+const mandaNoDinheiro = (m: any): boolean => ehAdminRow(m) || acessoFinanceiro({ ...m, email: String(m?.email ?? '') } as CrmUsuario) === 'edita';
+const NEGADO_SUPORTE = 'o suporte não cria nem altera acesso de administrador ou de quem edita o Financeiro — isso é com o administrador do escritório';
 
 export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
   /** Quem sou eu: o front usa pra mostrar/esconder menus. O servidor confere de novo em cada rota. */
@@ -96,6 +103,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     if (!EMAIL_RE.test(email)) return reply.code(400).send({ error: 'e-mail inválido' });
     if (email.endsWith('@henriquecer.crm')) return reply.code(400).send({ error: 'e-mail reservado' });
     if (senha.length < 8) return reply.code(400).send({ error: 'a senha precisa ter pelo menos 8 caracteres' });
+    if (ehSuporteHenriquecer(u) && mandaNoDinheiro({ email, papel, acesso_financeiro: fin, permissoes: limparPermissoes(b.permissoes) })) return reply.code(403).send({ error: NEGADO_SUPORTE });
     const { lista, pendente } = await membros(u.tenant_id);
     if (pendente) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar a Equipe (migração)' });
     const limite = await limiteDoEscritorio(u.tenant_id);
@@ -128,6 +136,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     if (pendente) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar a Equipe (migração)' });
     const alvo = lista.find((m) => m.id === id);
     if (!alvo) return reply.code(404).send({ error: 'pessoa não encontrada na equipe' });
+    if (ehSuporteHenriquecer(u) && mandaNoDinheiro(alvo)) return reply.code(403).send({ error: NEGADO_SUPORTE });
     const ehVoce = id === u.id;
     const patch: Record<string, unknown> = {};
     if (b.nome !== undefined) {
@@ -166,6 +175,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
       trocouSenha = true;
     }
     if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
+    if (ehSuporteHenriquecer(u) && mandaNoDinheiro({ ...alvo, ...patch })) return reply.code(403).send({ error: NEGADO_SUPORTE });
     // o escritório nunca fica sem administrador ativo
     const viraNaoAdmin = (patch.papel !== undefined && patch.papel !== 'admin') || patch.ativo === false;
     if (viraNaoAdmin && ehAdminRow(alvo) && alvo.ativo !== false) {
@@ -192,6 +202,7 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     if (pendente) return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar a Equipe (migração)' });
     const alvo = lista.find((m) => m.id === id);
     if (!alvo) return reply.code(404).send({ error: 'pessoa não encontrada na equipe' });
+    if (ehSuporteHenriquecer(u) && mandaNoDinheiro(alvo)) return reply.code(403).send({ error: NEGADO_SUPORTE });
     if (ehAdminRow(alvo) && alvo.ativo !== false && !lista.some((m) => m.id !== id && ehAdminRow(m) && m.ativo !== false))
       return reply.code(400).send({ error: 'o escritório precisa de pelo menos um administrador ativo' });
     await encerrarSessoesDoUsuario(id);

@@ -34,9 +34,11 @@ const soDigitos = (v: unknown): string => String(v ?? '').replace(/\D/g, '');
 export const hojeBRT = (): string => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 /** Status do Asaas que significam "dinheiro recebido". */
-export const PAGO_ASAAS = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
-/** Recebido de verdade pelo Asaas (boleto/Pix/cartão) — não dá pra desfazer pelo CRM. */
-const PAGO_PELO_ASAAS = ['RECEIVED', 'CONFIRMED'];
+export const PAGO_ASAAS = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH', 'DUNNING_RECEIVED'];
+/** Recebido de verdade pelo Asaas (boleto/Pix, ou recuperado na negativação) — não dá pra desfazer pelo CRM. */
+const PAGO_PELO_ASAAS = ['RECEIVED', 'CONFIRMED', 'DUNNING_RECEIVED'];
+/** Em disputa, estorno ou negativação: a régua de lembretes não mexe. */
+export const SEM_LEMBRETE_ASAAS = ['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL', 'DUNNING_REQUESTED'];
 
 export interface AsaasCfg {
   tenant_id: string;
@@ -237,15 +239,17 @@ async function contaDoTenant(tenantId: string): Promise<Conta | null> {
 }
 const SEM_CONFIRMAR = 'não consegui confirmar com o Asaas agora — tente de novo em instantes';
 /** Roda `f` com a conta do escritório. Sem conta: nada a fazer. Não deu pra saber: devolve `naDuvida` (nunca "segue sem o Asaas"). */
-async function comConta(tenantId: string, naDuvida: Gancho, f: (conta: Conta) => Promise<Gancho>): Promise<Gancho> {
+/** naDuvida = o banco não respondeu; semConta = módulo desligado ou conta desconectada. */
+async function comConta(tenantId: string, naDuvida: Gancho, semConta: Gancho, f: (conta: Conta) => Promise<Gancho>): Promise<Gancho> {
   let conta: Conta | null;
   try {
     conta = await contaDoTenant(tenantId);
   } catch {
     return naDuvida;
   }
-  return conta ? f(conta) : {};
+  return conta ? f(conta) : semConta;
 }
+const COBRANCA_VIVA = 'a cobrança desta parcela continua valendo no Asaas, e a conta não está conectada aqui (ou o módulo está desligado)';
 
 /** O escritório marcou a parcela como paga no CRM: avisa o Asaas ("recebido em dinheiro"). */
 export async function aoMarcarPaga(tenantId: string, parc: any): Promise<Gancho> {
@@ -253,7 +257,8 @@ export async function aoMarcarPaga(tenantId: string, parc: any): Promise<Gancho>
   const naoDeu = (d: string): Gancho => ({
     aviso: `Marquei como paga aqui, mas o Asaas não aceitou a baixa (${d}). Dê a baixa também no painel do Asaas pra cobrança parar de valer.`,
   });
-  return comConta(tenantId, naoDeu('sem comunicação agora'), async (conta) => {
+  const solta: Gancho = { aviso: `Marquei como paga aqui, mas ${COBRANCA_VIVA}. Cancele a cobrança no painel do Asaas, senão o cliente ainda consegue pagar o link.` };
+  return comConta(tenantId, naoDeu('sem comunicação agora'), solta, async (conta) => {
     try {
       await receberEmDinheiro(conta, parc.asaas_id, { paymentDate: hojeBRT(), value: Number(parc.valor), notifyCustomer: false });
       await db.from('crm_parcelas').update({ asaas_status: 'RECEIVED_IN_CASH' }).eq('id', parc.id).eq('tenant_id', tenantId);
@@ -272,7 +277,7 @@ export async function aoReabrir(tenantId: string, parc: any): Promise<Gancho> {
     return { bloqueia: 'esta parcela foi paga pelo Asaas — o estorno é feito no painel do Asaas e volta pra cá sozinho' };
   }
   if (st !== 'RECEIVED_IN_CASH') return {};
-  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, {}, async (conta) => {
     try {
       const cob = await desfazerDinheiro(conta, parc.asaas_id);
       await db.from('crm_parcelas').update({ asaas_status: cob?.status ?? 'PENDING' }).eq('id', parc.id).eq('tenant_id', tenantId);
@@ -289,8 +294,9 @@ export async function aoExcluir(tenantId: string, parc: any): Promise<Gancho> {
   if (PAGO_PELO_ASAAS.includes(String(parc.asaas_status))) {
     return { bloqueia: 'esta parcela foi paga pelo Asaas — ela faz parte do seu caixa e não pode ser apagada' };
   }
-  // Asaas desconectado ou módulo desligado: apaga só aqui. Banco oscilando: não apaga nada.
-  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+  // Asaas desconectado ou módulo desligado: apaga só aqui, avisando. Banco oscilando: não apaga nada.
+  const solta: Gancho = !['PENDING', 'OVERDUE', '', 'null', 'undefined'].includes(String(parc.asaas_status ?? '')) ? {} : { aviso: `Apaguei aqui, mas ${COBRANCA_VIVA}. Cancele a cobrança no painel do Asaas, senão o cliente ainda consegue pagar o link.` };
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, solta, async (conta) => {
     try {
       await excluirCobranca(conta, parc.asaas_id);
       return {};
@@ -310,7 +316,9 @@ export async function aoEditar(tenantId: string, parc: any, patch: { valor?: num
   if (patch.descricao !== undefined && patch.descricao !== parc.descricao) corpo.description = patch.descricao;
   if (!Object.keys(corpo).length) return {};
   if (PAGO_ASAAS.includes(String(parc.asaas_status))) return { bloqueia: 'cobrança já paga no Asaas não pode ser alterada' };
-  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, async (conta) => {
+  // sem conta não altera: a parcela ficaria diferente do boleto que o cliente tem em mãos
+  const solta: Gancho = { bloqueia: `não alterei: ${COBRANCA_VIVA}. Conecte a conta de novo pra mudar valor, vencimento ou descrição` };
+  return comConta(tenantId, { bloqueia: SEM_CONFIRMAR }, solta, async (conta) => {
     try {
       await atualizarCobranca(conta, parc.asaas_id, corpo);
       return {};
@@ -510,6 +518,17 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   if (parc.origem === 'asaas' || evento === 'PAYMENT_UPDATED') {
     if (valor > 0) patch.valor = valor;
     if (venc) patch.vencimento = venc;
+  }
+  // Pago por um valor diferente do que está aqui (parcela editada com o módulo desligado, ou
+  // cobrança editada no painel e o aviso se perdeu): o caixa mostra o que o Asaas recebeu.
+  if (pago && valor > 0 && Math.abs(valor - Number(parc.valor)) > 0.005 && patch.valor === undefined) {
+    patch.valor = valor;
+    logger.warn({ tenant: tenantId, parcela: parc.id, de: Number(parc.valor), para: valor }, 'Asaas: parcela paga por valor diferente do que estava no CRM');
+    await db
+      .from('crm_asaas_config')
+      .update({ ultimo_erro: 'Uma parcela foi paga no Asaas por um valor diferente do que estava aqui. Ajustei pelo valor do Asaas — confira em Honorários.' })
+      .eq('tenant_id', tenantId)
+      .is('ultimo_erro', null); // não passa por cima de um aviso que já esteja na tela
   }
   if (!parc.lead_id && p.customer) {
     const dono = await leadDoClienteAsaas(tenantId, contaDe(cfg), String(p.customer));

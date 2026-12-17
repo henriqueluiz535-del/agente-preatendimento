@@ -6,7 +6,7 @@ import { logger } from '../logger.js';
 import { relatorioAuditoria } from '../core/auditoria.js';
 import { createTenant, getTenantByInstance, listTenants, listLeads, listLeadMessages, desativarTenant, reativarTenant, updateTenant, resumoCrmTenant, listApelidosCriativo, setApelidoCriativo, engajamentoPorConversa, getOrCreateConversation, resumeConversationByContact, addMessage, ensureLead } from '../db/repositories.js';
 import { createInstance, connectInstance, connectionState, logoutInstance, deleteInstance, sendText, webhookFind, webhookSet, urlWebhook } from '../evolution/client.js';
-import { criarUsuarioCrm, gerarSenhaAleatoria } from '../crm/auth.js';
+import { criarUsuarioCrm, escritorioJaTemUsuario, gerarSenhaAleatoria } from '../crm/auth.js';
 import { gerarConvite, gerarAcessoDireto } from '../crm/convite.js';
 import { loginEquipe, validarTokenEquipe, listarEquipe, criarMembro, removerMembro } from '../painel/equipe.js';
 import {
@@ -664,9 +664,25 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!email?.trim()) return reply.code(400).send({ error: 'email é obrigatório' });
     const tenant = await getTenantByInstance(instance);
     if (!tenant) return reply.code(404).send({ error: 'tenant não encontrado' });
+    // Redefinir a senha de quem JÁ tem acesso entrega a conta dessa pessoa (inclusive o financeiro
+    // e o Asaas do escritório): só o dono da agência faz. Operador só cria acesso novo.
+    const papelPainel = (req as any).papel as string | undefined;
+    let papelNovo: string | undefined;
+    if (papelPainel !== 'dono') {
+      const { data: jaTem, error: eJa } = await db.from('crm_usuarios').select('id').eq('email', email.trim().toLowerCase()).maybeSingle();
+      if (eJa) return reply.code(500).send({ error: 'não consegui conferir o e-mail agora — tente de novo' });
+      if (jaTem) return reply.code(403).send({ error: 'este e-mail já tem acesso — só o administrador da agência redefine a senha' });
+      // escritório que já tem gente: o acesso novo nasce como advogado (o administrador de lá promove)
+      try {
+        if (await escritorioJaTemUsuario(tenant.id)) papelNovo = 'advogado';
+      } catch {
+        return reply.code(500).send({ error: 'não consegui conferir a equipe do escritório agora — tente de novo' });
+      }
+    }
     const senha = gerarSenhaAleatoria();
     try {
-      await criarUsuarioCrm(tenant.id, email, senha, tenant.nome_advogado);
+      await criarUsuarioCrm(tenant.id, email, senha, tenant.nome_advogado, papelNovo);
+      logger.info({ tenant: tenant.id, email: email.trim().toLowerCase(), papelPainel: papelPainel ?? null, papelNovo: papelNovo ?? 'padrão' }, 'Painel: acesso ao CRM criado ou redefinido');
     } catch (e: any) {
       if (e?.code === 'EMAIL_OUTRO_ESCRITORIO') return reply.code(409).send({ error: e.message });
       throw e;
@@ -710,7 +726,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (b.nome_escritorio?.trim()) patch.nome_escritorio = b.nome_escritorio.trim();
     if (b.nome_advogado?.trim()) patch.nome_advogado = b.nome_advogado.trim();
     if (b.areas !== undefined) patch.areas = b.areas;
-    if (b.whatsapp_advogado !== undefined) patch.whatsapp_advogado = normalizarWhatsapp(b.whatsapp_advogado);
+    if (b.whatsapp_advogado !== undefined) {
+      const novoZap = normalizarWhatsapp(b.whatsapp_advogado);
+      // é pra esse número que vai a senha nova do "Esqueci a senha": trocar é com o dono da agência
+      if (novoZap !== (tenant.whatsapp_advogado ?? '') && (req as any).papel !== 'dono') {
+        return reply.code(403).send({ error: 'só o administrador da agência troca o WhatsApp do advogado' });
+      }
+      patch.whatsapp_advogado = novoZap;
+    }
     if (b.instrucoes_customizadas !== undefined) patch.instrucoes_customizadas = b.instrucoes_customizadas;
     if (b.modo_atendimento !== undefined) {
       if (!['todos', 'so_anuncio'].includes(b.modo_atendimento)) {

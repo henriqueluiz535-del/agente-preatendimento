@@ -30,8 +30,10 @@ export function decifrar(blob: unknown): string | null {
   try {
     const [v, iv, tag, corpo] = String(blob ?? '').split('.');
     if (v !== PREFIXO || !iv || !tag || !corpo) return null;
-    const d = createDecipheriv('aes-256-gcm', chaveMestra(), Buffer.from(iv, 'base64url'));
-    d.setAuthTag(Buffer.from(tag, 'base64url'));
+    const etiqueta = Buffer.from(tag, 'base64url');
+    if (etiqueta.length !== 16) return null; // etiqueta curta enfraquece a conferência de integridade
+    const d = createDecipheriv('aes-256-gcm', chaveMestra(), Buffer.from(iv, 'base64url'), { authTagLength: 16 });
+    d.setAuthTag(etiqueta);
     return Buffer.concat([d.update(Buffer.from(corpo, 'base64url')), d.final()]).toString('utf8');
   } catch {
     return null;

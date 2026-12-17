@@ -14,7 +14,7 @@ import { connectionState, sendText, foiEnviadoPeloCrm } from '../evolution/clien
 import { parseIncoming } from '../evolution/webhook.js';
 import { addMessage, getConversation, marcarEntregaPorWaId , reabrirSeFechada } from '../db/repositories.js';
 import { enviarPushTenant } from '../core/push.js';
-import { type AsaasCfg, PAGO_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
+import { type AsaasCfg, PAGO_ASAAS, SEM_LEMBRETE_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
 import { AsaasErro, obterCobranca } from './client.js';
 
 export interface Etapa {
@@ -100,7 +100,10 @@ export function chavesDesconhecidas(texto: unknown): string[] {
 }
 
 export function montarTexto(modelo: string, d: { nome: string; valor: unknown; vencimento: string; link: string | null; escritorio: string }): string {
-  const primeiro = (d.nome || '').trim().split(/\s+/)[0] || 'tudo bem';
+  const bruto = ((d.nome || '').normalize('NFC').trim().split(/\s+/)[0] || '').replace(/[.,;:!?]+$/, '');
+  // só letras do nosso alfabeto: nome com número, link, outro alfabeto ou caractere invisível
+  // não entra no texto da cobrança (quem edita nome de cliente nem sempre é do financeiro)
+  const primeiro = /^\p{Script=Latin}[\p{Script=Latin}'’-]{0,29}$/u.test(bruto) ? bruto : 'tudo bem';
   let t = String(modelo ?? '').normalize('NFC');
   if (!d.link) t = t.split('\n').filter((l) => !/\{\s*link\s*\}/i.test(l)).join('\n'); // sem cobrança no Asaas: a linha do link some
   const troca: Record<string, string> = { nome: primeiro, valor: brl(d.valor), vencimento: dataBR(d.vencimento), link: d.link ?? '', escritorio: d.escritorio };
@@ -186,7 +189,7 @@ export async function pendenciasDeHoje(tenantId: string, regua: Regua, hoje = ho
   // de cada parcela, a etapa que cai hoje (se duas caírem no mesmo dia, vale a mais próxima do vencimento/atraso)
   const alvo: { p: any; e: Etapa }[] = [];
   for (const p of parcelas ?? []) {
-    if (['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE'].includes(String(p.asaas_status))) continue;
+    if (SEM_LEMBRETE_ASAAS.includes(String(p.asaas_status))) continue;
     const venc = String(p.vencimento).slice(0, 10);
     const hojeDela = ativas.filter((e) => diaDeEnvio(venc, e.dias, regua.fds) === hoje).sort((a, b) => b.dias - a.dias)[0];
     if (hojeDela) alvo.push({ p, e: hojeDela });
@@ -300,6 +303,7 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
   let restam = TETO_DIA - (hojeEnviados?.length ?? 0);
   let enviados = 0;
   let asaasFalhou = 0; // Asaas fora do ar: depois de 2 falhas seguidas, não insiste neste ciclo
+  let semContaAsaas = false;
   // percorre a lista toda (um item travado não segura a fila), até mandar POR_CICLO
   for (const p of pend) {
     if (enviados >= POR_CICLO || restam <= 0) break;
@@ -307,6 +311,10 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     const { data: fresca } = await db.from('crm_parcelas').select('status').eq('id', p.parcelaId).eq('tenant_id', tenantId).maybeSingle();
     if (fresca?.status !== 'pendente') continue;
     // tem cobrança no Asaas: confere LÁ se já foi paga (o aviso de pagamento pode ter se perdido)
+    if (p.asaasId && !conta) {
+      semContaAsaas = true; // sem a conta não dá pra conferir se já foi paga: não manda
+      continue;
+    }
     if (p.asaasId && conta) {
       if (asaasFalhou >= 2) continue; // sem conferir no Asaas não manda; os sem cobrança seguem
       try {
@@ -362,8 +370,11 @@ async function rodarDoEscritorio(cfg: AsaasCfg): Promise<void> {
     }
   }
   if (enviados) {
-    await marcarErro(tenantId, null);
+    if (!semContaAsaas) await marcarErro(tenantId, null);
     logger.info({ tenant: tenantId, enviados, canal: canal.canal }, 'Régua: lembretes enviados');
+  }
+  if (semContaAsaas) {
+    await marcarErro(tenantId, 'Lembretes das parcelas com cobrança parados: a conta do Asaas está desconectada, e sem ela não dá pra conferir se o cliente já pagou.');
   }
 }
 

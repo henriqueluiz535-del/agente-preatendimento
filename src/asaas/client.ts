@@ -48,7 +48,7 @@ async function chamar<T = any>(conta: Conta, metodo: string, caminho: string, co
       redirect: 'error',
     });
   } catch (err) {
-    logger.warn({ err: (err as Error).message, caminho: caminho.split('?')[0] }, 'Asaas: sem resposta');
+    logger.warn({ err: (err as Error).name, causa: String((err as any)?.cause?.code ?? '').slice(0, 40), caminho: caminho.split('?')[0] }, 'Asaas: sem resposta');
     throw new AsaasErro(0, 'sem_resposta', 'o Asaas não respondeu — tente de novo em instantes');
   }
   const txt = await res.text();

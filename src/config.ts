@@ -78,7 +78,7 @@ export const config = {
   // depois o DOMINIO do Caddy, depois PUBLIC_URL quando ela já for https.
   urlExterna: ((): string => {
     const explicita = sanitize(process.env.URL_EXTERNA ?? '').replace(/\/$/, '');
-    if (/^https?:\/\//i.test(explicita)) return explicita;
+    if (/^https:\/\//i.test(explicita) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(explicita)) return explicita;
     const dominio = sanitize(process.env.DOMINIO ?? '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
     if (dominio && dominio !== 'localhost' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(dominio)) return `https://${dominio}`;
     const pub = sanitize(process.env.PUBLIC_URL ?? '').replace(/\/$/, '');

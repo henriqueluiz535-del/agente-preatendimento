@@ -8,7 +8,7 @@ import {
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoArea, ehSuporteHenriquecer } from '../crm/permissoes.js';
-import { login, usuarioPorToken, criarUsuarioCrm, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
+import { login, usuarioPorToken, criarUsuarioCrm, escritorioJaTemUsuario, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
 import { ensureLead, addMessage, chipSistema, fecharConversa, reabrirConversa } from '../db/repositories.js';
@@ -192,6 +192,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { email } = (req.body ?? {}) as { email?: string };
     const chave = (email ?? '').trim().toLowerCase();
     if (!chave) return reply.code(400).send({ error: 'informe o e-mail' });
+    if (chave.endsWith('@henriquecer.crm')) return reply.send({ ok: true }); // conta de suporte não redefine senha por aqui
     // No máximo 1 pedido a cada 10 minutos por e-mail
     const ultimo = resetRecentes.get(chave) ?? 0;
     if (Date.now() - ultimo < 10 * 60_000) return reply.send({ ok: true });
@@ -260,7 +261,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .maybeSingle();
       if (!tenant?.ativo) return reply.code(400).send({ error: 'escritório não encontrado' });
       try {
-        await criarUsuarioCrm(tenantId, email, senha, tenant.nome_advogado);
+        // o primeiro acesso do escritório é o administrador; quem entra depois pelo mesmo
+        // convite (link repassado) entra como advogado, e o administrador promove se for o caso
+        const papelNovo = (await escritorioJaTemUsuario(tenantId)) ? 'advogado' : undefined;
+        await criarUsuarioCrm(tenantId, email, senha, tenant.nome_advogado, papelNovo);
       } catch (e: any) {
         if (e?.code === 'EMAIL_OUTRO_ESCRITORIO') {
           return reply.code(409).send({ error: 'este e-mail já tem acesso em outro escritório — use outro e-mail' });
@@ -1815,18 +1819,24 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ parcelas: data ?? [] });
   });
 
+  /** Data de calendário de verdade, entre 2000 e 2100 (2025-13-45 e 0050-01-15 não passam). */
+  const dataDeParcela = (v: unknown): v is string => {
+    if (typeof v !== 'string' || !/^(20\d{2}|2100)-\d{2}-\d{2}$/.test(v)) return false;
+    const d = new Date(v + 'T12:00:00Z');
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  };
   app.post('/api/crm/parcelas', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
     if (semFinanceiro(u, reply, true)) return;
     const b = (req.body ?? {}) as any;
-    const valor = Number(b.valor ?? 0);
+    const valor = Math.round((Number(b.valor ?? 0) || 0) * 100) / 100;
     const venc = String(b.vencimento ?? '');
-    if (!valor || valor <= 0) return reply.code(400).send({ error: 'informe o valor' });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) return reply.code(400).send({ error: 'informe o vencimento' });
+    if (!(valor > 0) || valor > 100_000_000) return reply.code(400).send({ error: 'informe o valor' });
+    if (!dataDeParcela(venc)) return reply.code(400).send({ error: 'informe o vencimento' });
     if (!(await leadDoTenant(u, b.lead_id))) return reply.code(400).send({ error: 'cliente inválido' });
     // repetir: gera N parcelas mensais a partir do vencimento (ex.: 12x)
-    const repetir = Math.min(Math.max(Number(b.repetir ?? 1) || 1, 1), 48);
+    const repetir = Math.min(Math.max(Math.floor(Number(b.repetir ?? 1)) || 1, 1), 48);
     // entrada recebida no ato do fechamento: nasce paga num passo só (nunca fica "pendente
     // vencendo hoje" à mercê da régua de lembretes). Só vale pra parcela única.
     const jaPaga = b.status === 'pago' && repetir === 1;
@@ -1847,7 +1857,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       });
     }
     const { data, error } = await db.from('crm_parcelas').insert(linhas).select('*');
-    if (error) return reply.code(500).send({ error: error.message });
+    if (error) {
+      logger.error({ err: error.message, tenant: u.tenant_id }, 'Parcelas: falha ao criar');
+      return reply.code(500).send({ error: 'não consegui criar as parcelas agora — tente de novo' });
+    }
+    logger.info({ tenant: u.tenant_id, por: u.email, qtd: linhas.length, valor, jaPaga }, 'Parcelas criadas');
     return reply.send({ ok: true, parcelas: data });
   });
 
@@ -1860,6 +1874,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const b = (req.body ?? {}) as any;
     const { data: atual, error: eAtual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
     if (eAtual) return reply.code(500).send({ error: 'não consegui abrir a parcela agora — tente de novo' });
+    // parcela com cobrança no Asaas mexe na conta do escritório: o suporte da agência não faz isso
+    if (atual?.asaas_id && ehSuporteHenriquecer(u)) return reply.code(403).send({ error: 'parcela com cobrança no Asaas só é alterada por alguém do escritório' });
     if (!atual) return reply.code(404).send({ error: 'parcela não encontrada' });
     const patch: Record<string, unknown> = {};
     const edicao: { valor?: number; vencimento?: string; descricao?: string } = {};
@@ -1868,7 +1884,10 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       if (!(v > 0) || v > 100_000_000) return reply.code(400).send({ error: 'informe o valor' });
       patch.valor = edicao.valor = v;
     }
-    if (b.vencimento !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento)) patch.vencimento = edicao.vencimento = b.vencimento;
+    if (b.vencimento !== undefined) {
+      if (!dataDeParcela(b.vencimento)) return reply.code(400).send({ error: 'vencimento inválido' });
+      patch.vencimento = edicao.vencimento = b.vencimento;
+    }
     if (b.descricao !== undefined) patch.descricao = edicao.descricao = String(b.descricao).slice(0, 200);
     // parcela com cobrança no Asaas: a mudança vale lá primeiro (senão o boleto fica diferente do CRM)
     if (Object.keys(edicao).length) {
@@ -1889,7 +1908,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     if (!Object.keys(patch).length) return reply.code(400).send({ error: 'nada pra atualizar' });
     const { error } = await db.from('crm_parcelas').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
-    if (error) return reply.code(500).send({ error: error.message });
+    if (error) {
+      logger.error({ err: error.message, tenant: u.tenant_id }, 'Parcelas: falha ao alterar');
+      return reply.code(500).send({ error: 'não consegui salvar a parcela agora — tente de novo' });
+    }
+    logger.info({ tenant: u.tenant_id, por: u.email, parcela: id, campos: Object.keys(patch), comAsaas: !!atual.asaas_id }, 'Parcela alterada');
     let aviso: string | undefined;
     if (marcarPaga) aviso = (await aoMarcarPaga(u.tenant_id, { ...atual, ...edicao })).aviso;
     return reply.send({ ok: true, aviso });
@@ -1904,14 +1927,21 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { data: atual, error: eAtual } = await db.from('crm_parcelas').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
     // sem conseguir ler, não apaga: a parcela pode ter um boleto vivo no Asaas
     if (eAtual) return reply.code(500).send({ error: 'não consegui abrir a parcela agora — tente de novo' });
+    let aviso: string | undefined;
     if (atual) {
+      if (atual.asaas_id && ehSuporteHenriquecer(u)) return reply.code(403).send({ error: 'parcela com cobrança no Asaas só é apagada por alguém do escritório' });
       // com cobrança no Asaas, apaga lá primeiro — boleto órfão continuaria cobrando o cliente
       const g = await aoExcluir(u.tenant_id, atual);
       if (g.bloqueia) return reply.code(409).send({ error: g.bloqueia });
+      aviso = g.aviso;
     }
     const { error } = await db.from('crm_parcelas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
-    if (error) return reply.code(500).send({ error: error.message });
-    return reply.send({ ok: true });
+    if (error) {
+      logger.error({ err: error.message, tenant: u.tenant_id }, 'Parcelas: falha ao apagar');
+      return reply.code(500).send({ error: 'não consegui apagar a parcela agora — tente de novo' });
+    }
+    if (atual) logger.info({ tenant: u.tenant_id, por: u.email, parcela: id, valor: atual.valor, comAsaas: !!atual.asaas_id }, 'Parcela apagada');
+    return reply.send({ ok: true, aviso });
   });
 
   // ---------- Cobrança pelo WhatsApp (parcela pendente/atrasada) ----------
@@ -2049,8 +2079,11 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     { id: 'inpi', padrao: false, pronto: false },
     { id: 'asaas', padrao: false, pronto: true },
   ];
-  /** Piloto do Asaas: quem pode LIGAR o módulo (desligar, qualquer admin pode). */
-  const asaasLiberado = (u: CrmUsuario): boolean => process.env.ASAAS_LIBERADO === 'todos' || ehSuporteHenriquecer(u);
+  /**
+   * Quem pode LIGAR o módulo do Asaas (desligar, qualquer admin pode). Liberado pra todos os
+   * escritórios desde a 2.7.10; ASAAS_LIBERADO=piloto no .env volta a fechar (só o suporte liga).
+   */
+  const asaasLiberado = (u: CrmUsuario): boolean => process.env.ASAAS_LIBERADO !== 'piloto' || ehSuporteHenriquecer(u);
   const lerModulos = (salvo: unknown): Record<string, boolean> => {
     const obj = salvo && typeof salvo === 'object' ? (salvo as Record<string, unknown>) : {};
     const out: Record<string, boolean> = {};
@@ -2079,6 +2112,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!mod) return reply.code(400).send({ error: 'módulo desconhecido' });
     if (!mod.pronto) return reply.code(400).send({ error: 'esse módulo chega em breve' });
     if (id === 'asaas' && b.ligado === true && !asaasLiberado(u)) return reply.code(400).send({ error: 'esse módulo chega em breve' });
+    if (id === 'asaas' && ehSuporteHenriquecer(u) && process.env.ASAAS_LIBERADO !== 'piloto') {
+      return reply.code(403).send({ error: 'quem liga e desliga a Cobrança Asaas é o administrador do escritório' });
+    }
     const { data, error } = await db.from('tenants').select('modulos').eq('id', u.tenant_id).maybeSingle();
     if (error) return reply.code(400).send({ error: 'peça pra HENRIQUECER rodar a migração dos módulos' });
     const atual = lerModulos((data as any)?.modulos);

@@ -957,9 +957,16 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.9';
+var VERSAO='2.7.10';
 var NOVIDADES=[
- {v:'2.7.9',data:'18/12/2026',titulo:'Fechamento já lança as parcelas',itens:[
+ {v:'2.7.10',data:'17/12/2026',titulo:'Cobrança por Pix e boleto (Asaas)',itens:[
+  'Novo módulo Cobrança Asaas: ligue em Módulos e, no Financeiro, cole a chave da conta do Asaas do escritório. Ela fica guardada com criptografia',
+  'Cada parcela vira cobrança num clique, por Pix, boleto ou os dois. O link sai pronto pra mandar ao cliente',
+  'Baixa automática: quando o cliente paga, a parcela fica paga aqui sozinha',
+  'O fechamento da venda já pode gerar as cobranças de todas as parcelas de uma vez',
+  'O CRM nunca saca nem transfere dinheiro da conta: só cria, altera e cancela cobranças'
+ ]},
+ {v:'2.7.9',data:'17/12/2026',titulo:'Fechamento já lança as parcelas',itens:[
   'Ao mover o lead pra Venda fechada, o formulário agora cria as parcelas de verdade no Financeiro: valor combinado, entrada, em quantas vezes fica o restante e o 1º vencimento',
   'A entrada já recebida pode entrar no Financeiro como paga, no mesmo passo',
   'Honorários de êxito continuam só como estimativa: não viram parcela nem cobrança',
@@ -4766,7 +4773,7 @@ function enviarCobranca(id){
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar cobrança'}if(er)er.textContent=e.message});
 }
 function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
-function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(carregarFinanceiro).catch(function(e){toast(e.message,'erro')})}
+function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
 function modalParcela(leadId){
   var ops='<option value="">(sem vínculo com cliente)</option>';
   LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
@@ -5053,6 +5060,8 @@ function copiarLinkAsaas(id){
 function asChipParc(p){
   if(p.asaas_status==='REFUNDED')return ' <span class="aschip av" title="O pagamento foi estornado no Asaas">estornada no Asaas</span>';
   if(p.asaas_status==='DELETED')return ' <span class="aschip av" title="A cobrança foi excluída no painel do Asaas. A parcela continua aqui.">cobrança excluída no Asaas</span>';
+  // paga aqui à mão, mas o Asaas não registrou a baixa: o link que o cliente tem ainda aceita pagamento
+  if(p.asaas_id&&p.status==='pago'&&['RECEIVED','CONFIRMED','RECEIVED_IN_CASH','DUNNING_RECEIVED'].indexOf(String(p.asaas_status))<0)return ' <span class="aschip av" title="A parcela está paga aqui, mas a cobrança continua valendo no Asaas. Cancele a cobrança no painel do Asaas pra o cliente não pagar duas vezes.">cobrança aberta no Asaas</span>';
   if(p.asaas_id)return ' <span class="aschip" title="'+(p.origem==='asaas'?'Cobrança criada no Asaas':'Tem cobrança gerada no Asaas')+'">Asaas</span>';
   return '';
 }

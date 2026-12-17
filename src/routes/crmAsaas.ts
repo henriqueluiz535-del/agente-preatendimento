@@ -27,6 +27,7 @@ import {
   validarChave,
 } from '../asaas/client.js';
 import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
+import { enviarPushTenant } from '../core/push.js';
 import { canalDeEnvio, chavesDesconhecidas, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
@@ -41,6 +42,12 @@ async function auth(req: FastifyRequest, reply: FastifyReply, nivel: Nivel): Pro
   }
   if (!podeVerFinanceiro(u)) {
     reply.code(403).send({ error: 'seu acesso não inclui o Financeiro', semAcesso: true });
+    return null;
+  }
+  // A conta de suporte da agência só CONSULTA o Asaas do escritório. Conectar a conta, gerar
+  // cobrança, vincular e configurar são atos do próprio escritório: o dinheiro é dele.
+  if (nivel !== 've' && ehSuporteHenriquecer(u)) {
+    reply.code(403).send({ error: 'o suporte só consulta o Asaas — quem conecta e cobra é o administrador do escritório' });
     return null;
   }
   if (nivel !== 've' && !podeEditarFinanceiro(u)) {
@@ -74,6 +81,9 @@ const urlWebhookAsaas = (tenantId: string): string | null =>
 
 // trava simples por escritório pra ações pesadas (sincronizar, conectar)
 const ultimaVez = new Map<string, number>();
+/** Escritórios com um lote de cobranças ou uma sincronização rodando agora (um de cada por vez). */
+const gerando = new Set<string>();
+const sincronizando = new Set<string>();
 function cedoDemais(chave: string, ms: number): boolean {
   const agora = Date.now();
   if ((ultimaVez.get(chave) ?? 0) > agora - ms) return true;
@@ -81,6 +91,12 @@ function cedoDemais(chave: string, ms: number): boolean {
   if (ultimaVez.size > 5000) for (const [k, t] of ultimaVez) if (t < agora - 3600_000) ultimaVez.delete(k);
   return false;
 }
+
+/** Nome curto + e-mail (o e-mail ninguém edita) pra dizer quem mexeu na conta do Asaas. */
+const quemFez = (u: CrmUsuario): string => {
+  const nome = String(u.nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return nome ? `${nome} (${u.email})` : u.email;
+};
 
 async function salvarCfg(tenantId: string, patch: Record<string, unknown>): Promise<string | null> {
   const { error } = await db
@@ -125,7 +141,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply, 've');
     if (!u) return;
     const ligado = await moduloLigado(u.tenant_id);
-    const podeConfigurar = ehAdmin(u) && podeEditarFinanceiro(u);
+    const suporte = ehSuporteHenriquecer(u);
+    const podeConfigurar = !suporte && ehAdmin(u) && podeEditarFinanceiro(u);
     if (!ligado) return reply.send({ ligado: false, podeConfigurar });
     const { cfg, migrado } = await lerCfg(u.tenant_id);
     if (!migrado) return reply.send({ ligado: true, pendenteMigracao: true, podeConfigurar });
@@ -134,7 +151,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({
       ligado: true,
       podeConfigurar,
-      podeEditar: podeEditarFinanceiro(u),
+      podeEditar: !suporte && podeEditarFinanceiro(u),
       conectado: !!conta,
       // chave gravada mas ilegível = o segredo do servidor mudou: precisa colar de novo
       reconectar: !!cfg?.chave_cifrada && !conta,
@@ -156,7 +173,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply, 'admin');
     if (!u || (await fechado(u, reply))) return;
     const chave = String(((req.body ?? {}) as any).chave ?? '').trim();
-    if (chave.length < 20 || chave.length > 400 || /\s/.test(chave)) {
+    if (!/^[\x21-\x7e]{20,400}$/.test(chave)) {
       return reply.code(400).send({ error: 'cole a chave da API do Asaas inteira (ela começa com $aact_)' });
     }
     if (cedoDemais('con:' + u.tenant_id, 5_000)) return reply.code(429).send({ error: 'aguarde alguns segundos e tente de novo' });
@@ -231,8 +248,10 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     }
     // a conta antiga (se era outra) fica com um webhook órfão — limpa
     const contaAntes = contaDe(antes);
-    if (contaAntes && antes?.webhook_id && contaAntes.chave !== chave) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
+    if (contaAntes && antes?.webhook_id && antes.webhook_id !== webhookId) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
     logger.info({ tenant: u.tenant_id, ambiente: info.ambiente, por: u.email }, 'Asaas: conta conectada');
+    // todo mundo que cuida do financeiro fica sabendo: trocar a conta muda pra onde o dinheiro vai
+    void enviarPushTenant(u.tenant_id, 'parcela', 'Conta do Asaas conectada', `${quemFez(u)} conectou a conta ${String(info.contaNome ?? '').replace(/\s+/g, ' ').slice(0, 60)} ao CRM. Se não foi combinado, confira em Financeiro, Cobrança Asaas.`).catch(() => undefined);
     return reply.send({ ok: true, ambiente: info.ambiente, contaNome: info.contaNome, aviso: avisoWebhook, trocouDeConta });
   });
 
@@ -255,6 +274,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     });
     if (erro) return reply.code(500).send({ error: 'não consegui desconectar' });
     logger.info({ tenant: u.tenant_id, por: u.email }, 'Asaas: conta desconectada');
+    void enviarPushTenant(u.tenant_id, 'parcela', 'Conta do Asaas desconectada', `${quemFez(u)} desconectou a conta do Asaas. A baixa automática das parcelas parou.`).catch(() => undefined);
     return reply.send({ ok: true });
   });
 
@@ -328,6 +348,9 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const b = (req.body ?? {}) as any;
     const ids: string[] = (Array.isArray(b.parcelas) ? b.parcelas : [b.parcela]).filter((x: unknown) => typeof x === 'string').slice(0, 48);
     if (!ids.length || ids.some((id) => !UUID_RE.test(id))) return reply.code(400).send({ error: 'parcela inválida' });
+    if (gerando.has(u.tenant_id)) return reply.code(429).send({ error: 'já tem cobranças sendo geradas — espere terminar' });
+    gerando.add(u.tenant_id);
+    try {
     if (b.cpf && ids.length > 1) {
       const { data: donos, error: eD } = await db.from('crm_parcelas').select('lead_id').eq('tenant_id', u.tenant_id).in('id', ids);
       if (eD) return reply.code(500).send({ error: 'não consegui conferir as parcelas' });
@@ -348,6 +371,9 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       if (r.status === 400 && /conecte a conta/.test(r.erro)) break;
     }
     return reply.send({ ok: falhas.length === 0, feitas, falhas });
+    } finally {
+      gerando.delete(u.tenant_id);
+    }
   });
 
   /** Puxa do Asaas as cobranças dos últimos 90 dias em diante (conserta o que o webhook tenha perdido). */
@@ -357,11 +383,13 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const { cfg } = await lerCfg(u.tenant_id);
     const conta = contaDe(cfg);
     if (!cfg || !conta) return reply.code(400).send({ error: 'conecte a conta do Asaas primeiro' });
+    if (sincronizando.has(u.tenant_id)) return reply.code(429).send({ error: 'a sincronização ainda está rodando — espere terminar' });
     if (cedoDemais('sinc:' + u.tenant_id, 60_000)) return reply.code(429).send({ error: 'a sincronização acabou de rodar — espere um minuto' });
     const desde = new Date(Date.parse(hojeBRT()) - 90 * 86400_000).toISOString().slice(0, 10);
     const cont = { criada: 0, atualizada: 0, removida: 0, ignorada: 0 };
     let incompleta = false;
     try {
+      sincronizando.add(u.tenant_id);
       for (let offset = 0; ; offset += 100) {
         if (offset >= 1000) {
           incompleta = true; // conta grande: o resto entra pelos avisos do Asaas
@@ -374,6 +402,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       const d = err instanceof AsaasErro ? err.descricao : 'falha ao sincronizar';
       return reply.code(502).send({ error: d, parcial: cont });
+    } finally {
+      sincronizando.delete(u.tenant_id);
     }
     return reply.send({ ok: true, novas: cont.criada, atualizadas: cont.atualizada, incompleta });
   });

@@ -994,7 +994,8 @@ var NOVIDADES=[
   'Novo módulo Marcas no INPI: o administrador liga em Módulos e o item Marcas (INPI) aparece no menu',
   'Cadastre o número do processo de cada marca. O CRM lê a revista do INPI toda semana e mostra cada despacho, com aviso no celular',
   'Cada despacho pede um destino: vira demanda ou ganha um ciente. A tela mostra a referência da lei, mas o prazo da demanda fica em branco pra você conferir e preencher',
-  'Opcional: cadastre o nome do procurador como ele sai na revista e receba também os processos que ninguém cadastrou'
+  'Opcional: cadastre o nome do procurador como ele sai na revista e receba também os processos que ninguém cadastrou',
+  'Escritório novo: logo no primeiro acesso, o administrador já é convidado a cadastrar a OAB pra receber as intimações. Dá pra deixar pra depois'
  ]},
  {v:'2.7.11',data:'18/12/2026',titulo:'Conversas no celular',itens:[
   'No celular, tocar numa conversa agora abre ela na tela inteira, com botão de voltar pra lista. Antes ela abria embaixo da lista e era preciso rolar',
@@ -1400,8 +1401,8 @@ function iniciar(){
   }).catch(function(){});
   api('/api/crm/origens').then(function(d){ORIGENS=d.origens}).catch(function(){});
   atualizarNovDot();
-  carregarModulos();
-  carregarEu();
+  // com os módulos e o usuário carregados: convite pra cadastrar a OAB (só admin, só se ainda não tem)
+  Promise.all([carregarModulos(),carregarEu()]).then(function(){setTimeout(oferecerOab,1300);carregarOperacional();carregarChecklist()}); // o Painel foi desenhado antes de saber quem entrou: refaz a faixa do escritório
   atualizarBadgeIntim();
   irPara('painel');
   // tour das novidades: abre sozinho só quando muda versão GRANDE (x.y) —
@@ -1892,6 +1893,7 @@ function iniciarTour(){
 function fecharTour(){
   localStorage.setItem('crm_tour_visto',VERSAO);
   ['tourOv','tourRing','tourCard'].forEach(function(i){var e=document.getElementById(i);if(e)e.remove()});
+  setTimeout(oferecerOab,700); // terminou o tour: agora sim o convite da OAB, se couber
 }
 function tourPasso(i){
   if(i<0||i>=TOUR_PASSOS.length){fecharTour();return}
@@ -2150,9 +2152,11 @@ function carregarChecklist(){
     api('/api/crm/leads').then(function(d){return d.leads||[]}).catch(function(){return []}),
     api('/api/crm/demandas').then(function(d){return d.demandas||[]}).catch(function(){return []}),
     api('/api/crm/eventos').then(function(d){return d.eventos||[]}).catch(function(){return []}),
-    api('/api/crm/whats/status').then(function(d){return !!d.conectado}).catch(function(){return false})
+    api('/api/crm/whats/status').then(function(d){return !!d.conectado}).catch(function(){return false}),
+    // OAB do escritório: só entra na lista do administrador (é ele quem cadastra)
+    oabPodeOferecer()?api('/api/crm/intimacoes?limite=1').catch(function(){return null}):null
   ]).then(function(r){
-    var leads=r[0],dems=r[1],evs=r[2],whats=r[3];
+    var leads=r[0],dems=r[1],evs=r[2],whats=r[3],I=r[4];
     var pushOk=false;try{pushOk=('Notification' in window)&&Notification.permission==='granted'}catch(e){}
     var itens=[
       [ic('fone',14),'WhatsApp conectado à Júria',whats],
@@ -2162,6 +2166,7 @@ function carregarChecklist(){
       [ic('sino',14),'Notificações ativadas neste aparelho',pushOk],
       [ic('folder',14),'Primeiro cliente fechado (vira pasta do caso)',leads.some(function(l){return l.etapa==='fechado'})]
     ];
+    if(I&&I.config!==undefined&&!I.pendenteMigracao)itens.splice(1,0,[ic('scale',14),'OAB cadastrada (as intimações chegam aqui)',!!I.config,"irPara('intimacoes')"]);
     var feitos=itens.filter(function(i){return i[2]}).length;
     if(feitos===itens.length){try{localStorage.setItem('crm_cklok','1')}catch(e){}box.innerHTML='';return}
     var pct=Math.round(feitos/itens.length*100);
@@ -2171,7 +2176,7 @@ function carregarChecklist(){
       '<div style="height:8px;border-radius:5px;background:#242014;border:1px solid var(--linha);overflow:hidden;margin:9px 0 11px"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#8a6b1f,var(--dourado))"></div></div>'+
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:5px 16px">';
     itens.forEach(function(i){
-      h+='<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;'+(i[2]?'opacity:.55':'')+'">'+
+      h+='<div'+(i[3]&&!i[2]?' class="cklir" onclick="'+i[3]+'" title="Clique pra fazer agora"':'')+' style="display:flex;gap:8px;align-items:center;font-size:12.5px;'+(i[2]?'opacity:.55':'')+(i[3]&&!i[2]?'cursor:pointer':'')+'">'+
         '<span style="flex-shrink:0;color:'+(i[2]?'#2ecc71':'var(--dourado)')+'">'+(i[2]?ic('check',14):i[0])+'</span><span'+(i[2]?' style="text-decoration:line-through"':'')+'>'+i[1]+'</span></div>';
     });
     h+='</div></div>';
@@ -4066,8 +4071,13 @@ function carregarOperacional(){
     }
     var I=r[1];
     if(I&&I.config)cards.push([I.naoTratadas||0,'Intimações sem destino',"irPara('intimacoes')",'Publicações que ainda não viraram demanda nem ganharam ciente',(I.naoTratadas||0)?'at':'']);
-    if(!cards.length){bx.innerHTML='';return}
-    bx.innerHTML='<div class="pnlsec">Escritório <small>· agora</small></div><div class="kpis kpisop">'+cards.map(function(x){
+    // escritório sem OAB cadastrada: lembrete discreto pro administrador (some ao cadastrar ou ao dispensar)
+    var semLista=false;try{semLista=localStorage.getItem('crm_cklok')==='1'}catch(e){}
+    var lemb=(semLista&&I&&I.config===null&&!I.pendenteMigracao&&oabPodeOferecer()&&!oabGuardou('semlembrete'))?
+      '<div class="casoint" id="oabLembrete" onclick="irPara(\\'intimacoes\\')">'+ic('scale')+' <b>Radar de intimações desligado</b> <span class="mini">· cadastre a OAB do escritório pra receber as publicações aqui</span>'+
+      '<button class="btn ghost sm" style="margin-left:auto" onclick="event.stopPropagation();dispensarLembreteOab()">Não mostrar mais</button></div>':'';
+    if(!cards.length){bx.innerHTML=lemb;return}
+    bx.innerHTML=lemb+'<div class="pnlsec">Escritório <small>· agora</small></div><div class="kpis kpisop">'+cards.map(function(x){
       return '<div class="kpi clik" onclick="'+x[2]+'" title="Clique pra abrir" data-dica="'+esc(x[3])+'"><div class="n'+(x[4]?' '+x[4]:'')+'">'+x[0]+'</div><div class="l" title="'+esc(x[3])+'">'+x[1]+'</div></div>'}).join('')+'</div>';
   });
 }
@@ -5888,6 +5898,52 @@ function salvarOabIntim(px){
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
 }
+// ---------- primeiro acesso: OAB do escritório ----------
+// Logo depois de entrar (e do tour, se houver), o administrador é convidado a cadastrar a OAB — é ela
+// que faz as publicações do Diário chegarem aqui. Dá pra pular: quem pula ganha um lembrete discreto
+// no Painel. Não é obrigatório de propósito: OAB inventada só pra passar traria publicação de outro advogado.
+var OAB_BV={pedindo:false};
+function oabChave(s){return 'crm_oab_'+s+'_'+((EU&&EU.id)||'')}
+function oabGuardou(s){try{return !!localStorage.getItem(oabChave(s))}catch(e){return true}}
+function oabGuarda(s){try{localStorage.setItem(oabChave(s),'1')}catch(e){}}
+// só o administrador de verdade do escritório (a conta de suporte da agência não é convidada)
+function oabPodeOferecer(){return !!EU&&EU.admin===true&&!!EU.id&&!/@henriquecer\\.crm$/.test(String(EU.email||''))&&MODS.intimacoes!==false}
+function oabTelaOcupada(){var m=document.getElementById('modal');return !!document.getElementById('tourOv')||!!(m&&m.innerHTML)}
+function oferecerOab(){
+  if(OAB_BV.pedindo||!oabPodeOferecer()||oabGuardou('visto')||oabTelaOcupada())return;
+  OAB_BV.pedindo=true;
+  api('/api/crm/intimacoes?limite=1').then(function(d){
+    OAB_BV.pedindo=false;
+    // só quando o servidor diz, com todas as letras, que não há OAB cadastrada
+    if(!d||d.config!==null||d.pendenteMigracao||oabTelaOcupada())return;
+    oabGuarda('visto');
+    abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' Receba as intimações do escritório aqui</h3>'+
+      '<p class="mini" style="margin:6px 0 12px;line-height:1.55">Com a OAB cadastrada, o CRM confere o Diário de Justiça Eletrônico Nacional todos os dias. Cada publicação no nome do advogado aparece em <b>Intimações</b> e avisa no celular.</p>'+
+      '<div class="duo"><div><label>Número da OAB</label><input id="oabNumB" inputmode="numeric" maxlength="10" placeholder="Só os números" onkeydown="if(event.key===\\'Enter\\')salvarOabBoasVindas()"/></div>'+
+      '<div style="flex:0 0 96px"><label>UF</label><select id="oabUfB"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select></div></div>'+
+      '<div class="mini" style="margin-top:8px;line-height:1.5">Use a OAB verdadeira do advogado responsável: é por ela que as publicações são encontradas. Dá pra trocar depois, em Intimações.</div>'+
+      '<div class="erroMsg" id="oabErrB"></div>'+
+      '<div style="display:flex;gap:8px;margin-top:4px"><button class="btn" style="flex:1" id="oabBtB" onclick="salvarOabBoasVindas()">Ativar radar</button>'+
+      '<button class="btn ghost" style="flex:1" id="oabPularB" onclick="pularOabBoasVindas()">Agora não</button></div>');
+    setTimeout(function(){var i=document.getElementById('oabNumB');if(i&&window.innerWidth>760)i.focus()},80);
+  }).catch(function(){OAB_BV.pedindo=false});
+}
+function salvarOabBoasVindas(){
+  var num=((document.getElementById('oabNumB')||{}).value||'').replace(/\\D/g,''),uf=((document.getElementById('oabUfB')||{}).value||'').trim();
+  var er=document.getElementById('oabErrB'),bt=document.getElementById('oabBtB');
+  if(num.length<2||num.length>8){if(er)er.textContent='Informe o número da OAB (só os números).';return}
+  if(!uf){if(er)er.textContent='Escolha a UF da OAB.';return}
+  if(bt){bt.disabled=true;bt.textContent='Ativando…'}
+  api('/api/crm/intimacoes/config',{method:'POST',body:JSON.stringify({oab:num,uf:uf})})
+    .then(function(){
+      fecharModal();var l=document.getElementById('oabLembrete');if(l)l.remove();carregarChecklist();
+      toast('Radar de intimações ativado — buscando as publicações dos últimos 30 dias…');
+      [5000,15000,35000].forEach(function(ms){setTimeout(atualizarBadgeIntim,ms)});
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Ativar radar'}if(er)er.textContent=e.message});
+}
+function pularOabBoasVindas(){fecharModal();toast('Sem problema. Quando quiser, cadastre a OAB em Intimações.')}
+function dispensarLembreteOab(){oabGuarda('semlembrete');var l=document.getElementById('oabLembrete');if(l)l.remove()}
 function editarOabIntim(){INTIM.config=null;IP.trocando=true;if(INTIM_PG)desenhaIntimPg();else desenhaIntimacoes()}
 function desativarIntim(bt){
   if(!confirm('Desativar o radar de intimações? As comunicações carregadas serão apagadas do CRM (continuam no Diário oficial).'))return;

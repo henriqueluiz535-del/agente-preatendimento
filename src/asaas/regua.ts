@@ -14,6 +14,7 @@ import { connectionState, sendText, foiEnviadoPeloCrm } from '../evolution/clien
 import { parseIncoming } from '../evolution/webhook.js';
 import { addMessage, getConversation, marcarEntregaPorWaId , reabrirSeFechada } from '../db/repositories.js';
 import { enviarPushTenant } from '../core/push.js';
+import { vigiarWebhook } from './vigia.js';
 import { type AsaasCfg, PAGO_ASAAS, SEM_LEMBRETE_ASAAS, aplicarCobranca, contaDe, hojeBRT, moduloLigado } from './servico.js';
 import { AsaasErro, obterCobranca } from './client.js';
 
@@ -386,6 +387,8 @@ export async function rodarRegua(): Promise<void> {
     const { data, error } = await db.from('crm_asaas_config').select('*').limit(2000);
     if (error) return; // migração pendente: nada a fazer
     for (const cfg of (data ?? []) as AsaasCfg[]) {
+      // a cada 6 horas, confere se o Asaas continua avisando os pagamentos deste escritório
+      if (cfg.chave_cifrada) await vigiarWebhook(cfg);
       if (!(cfg.regua as any)?.ativa) continue;
       try {
         await rodarDoEscritorio(cfg);

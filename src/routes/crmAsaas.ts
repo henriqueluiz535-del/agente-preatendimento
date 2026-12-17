@@ -10,24 +10,20 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
-import { config } from '../config.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
 import { podeVerFinanceiro, podeEditarFinanceiro, ehAdmin, ehSuporteHenriquecer } from '../crm/permissoes.js';
 import { createInstance, connectInstance, logoutInstance } from '../evolution/client.js';
-import { cifrar, decifrar, iguais, novoTokenWebhook } from '../asaas/cofre.js';
+import { cifrar, decifrar, iguais } from '../asaas/cofre.js';
 import {
   AsaasErro,
-  EVENTOS_COBRANCA,
   atualizarCliente,
   obterCobranca,
-  criarWebhook,
   excluirWebhook,
-  listarCobrancas,
-  listarWebhooks,
   validarChave,
 } from '../asaas/client.js';
-import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, hojeBRT, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
+import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
 import { enviarPushTenant } from '../core/push.js';
+import { AVISO_CHAVE_INVALIDA, esquecerSaudeWebhook, registrarWebhook, sincronizarCobrancas, urlWebhookAsaas, webhookSaudavel } from '../asaas/vigia.js';
 import { canalDeEnvio, chavesDesconhecidas, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
@@ -76,9 +72,6 @@ async function fechado(u: CrmUsuario, reply: FastifyReply): Promise<boolean> {
 }
 
 // o Asaas chama de fora: tem que ser o endereço público (https), nunca o interno do Docker
-const urlWebhookAsaas = (tenantId: string): string | null =>
-  config.urlExterna ? `${config.urlExterna}/webhook/asaas/${tenantId}` : null;
-
 // trava simples por escritório pra ações pesadas (sincronizar, conectar)
 const ultimaVez = new Map<string, number>();
 /** Escritórios com um lote de cobranças ou uma sincronização rodando agora (um de cada por vez). */
@@ -159,7 +152,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       chaveFinal: conta ? cfg?.chave_final : null,
       contaNome: conta ? cfg?.conta_nome : null,
       conectadoEm: conta ? cfg?.conectado_em : null,
-      webhookOk: !!(conta && cfg?.webhook_id),
+      webhookOk: !!(conta && cfg?.webhook_id) && webhookSaudavel(u.tenant_id) !== false,
       ultimoWebhookEm: cfg?.ultimo_webhook_em ?? null,
       desligarNotif: cfg?.desligar_notif === true,
       avisos: { temNumero: !!cfg?.instancia_avisos, conectado: avisosConectado },
@@ -202,24 +195,13 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     if (!url) avisoWebhook = 'o servidor está sem endereço público configurado — as baixas automáticas não vão chegar';
     else {
       try {
-        for (const w of await listarWebhooks(conta)) {
-          if (w?.url === url && w?.id) await excluirWebhook(conta, String(w.id)).catch(() => undefined); // troca o antigo deste CRM
-        }
-        const token = novoTokenWebhook();
         const { data: adm } = await db.from('crm_usuarios').select('email').eq('tenant_id', u.tenant_id).order('created_at').limit(20);
         const email = ehSuporteHenriquecer(u)
           ? ((adm ?? []).map((a: any) => String(a.email)).find((e) => !ehSuporteHenriquecer({ email: e })) ?? u.email)
           : u.email;
-        const corpo = { name: 'CRM HENRIQUECER', url, email, enabled: true, interrupted: false, apiVersion: 3, authToken: token, sendType: 'SEQUENTIALLY' };
-        let w;
-        try {
-          w = await criarWebhook(conta, { ...corpo, events: EVENTOS_COBRANCA });
-        } catch (err) {
-          if (!(err instanceof AsaasErro) || err.status !== 400) throw err;
-          w = await criarWebhook(conta, { ...corpo, events: EVENTOS_COBRANCA.slice(0, 8) }); // só os eventos básicos
-        }
-        webhookId = w?.id ? String(w.id) : null;
-        tokenCifrado = cifrar(token);
+        const novoWh = await registrarWebhook(conta, url, email);
+        webhookId = novoWh.webhookId;
+        tokenCifrado = novoWh.tokenCifrado;
       } catch (err) {
         avisoWebhook = 'conectei, mas não consegui criar o aviso automático no Asaas: ' + (err instanceof AsaasErro ? err.descricao : 'falha de comunicação');
       }
@@ -249,6 +231,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     // a conta antiga (se era outra) fica com um webhook órfão — limpa
     const contaAntes = contaDe(antes);
     if (contaAntes && antes?.webhook_id && antes.webhook_id !== webhookId) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
+    esquecerSaudeWebhook(u.tenant_id);
     logger.info({ tenant: u.tenant_id, ambiente: info.ambiente, por: u.email }, 'Asaas: conta conectada');
     // todo mundo que cuida do financeiro fica sabendo: trocar a conta muda pra onde o dinheiro vai
     void enviarPushTenant(u.tenant_id, 'parcela', 'Conta do Asaas conectada', `${quemFez(u)} conectou a conta ${String(info.contaNome ?? '').replace(/\s+/g, ' ').slice(0, 60)} ao CRM. Se não foi combinado, confira em Financeiro, Cobrança Asaas.`).catch(() => undefined);
@@ -273,6 +256,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       ultimo_erro: null,
     });
     if (erro) return reply.code(500).send({ error: 'não consegui desconectar' });
+    esquecerSaudeWebhook(u.tenant_id);
     logger.info({ tenant: u.tenant_id, por: u.email }, 'Asaas: conta desconectada');
     void enviarPushTenant(u.tenant_id, 'parcela', 'Conta do Asaas desconectada', `${quemFez(u)} desconectou a conta do Asaas. A baixa automática das parcelas parou.`).catch(() => undefined);
     return reply.send({ ok: true });
@@ -385,27 +369,17 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     if (!cfg || !conta) return reply.code(400).send({ error: 'conecte a conta do Asaas primeiro' });
     if (sincronizando.has(u.tenant_id)) return reply.code(429).send({ error: 'a sincronização ainda está rodando — espere terminar' });
     if (cedoDemais('sinc:' + u.tenant_id, 60_000)) return reply.code(429).send({ error: 'a sincronização acabou de rodar — espere um minuto' });
-    const desde = new Date(Date.parse(hojeBRT()) - 90 * 86400_000).toISOString().slice(0, 10);
-    const cont = { criada: 0, atualizada: 0, removida: 0, ignorada: 0 };
-    let incompleta = false;
+    const cont = { criada: 0, atualizada: 0, removida: 0, ignorada: 0, incompleta: false };
     try {
       sincronizando.add(u.tenant_id);
-      for (let offset = 0; ; offset += 100) {
-        if (offset >= 1000) {
-          incompleta = true; // conta grande: o resto entra pelos avisos do Asaas
-          break;
-        }
-        const pagina = await listarCobrancas(conta, offset, desde);
-        for (const p of pagina?.data ?? []) cont[await aplicarCobranca(u.tenant_id, cfg, 'SYNC', p)]++;
-        if (!pagina?.hasMore) break;
-      }
+      await sincronizarCobrancas(u.tenant_id, cfg, conta, cont); // vai somando em `cont`: se parar no meio, o parcial vale
     } catch (err) {
       const d = err instanceof AsaasErro ? err.descricao : 'falha ao sincronizar';
       return reply.code(502).send({ error: d, parcial: cont });
     } finally {
       sincronizando.delete(u.tenant_id);
     }
-    return reply.send({ ok: true, novas: cont.criada, atualizadas: cont.atualizada, incompleta });
+    return reply.send({ ok: true, novas: cont.criada, atualizadas: cont.atualizada, incompleta: cont.incompleta });
   });
 
   /** Cobranças que vieram do Asaas e ainda não têm cliente do CRM ligado. */
@@ -550,6 +524,13 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       await db.from('crm_asaas_config').update({ ultimo_webhook_em: new Date().toISOString() }).eq('tenant_id', tenant);
       return reply.send({ ok: true });
     } catch (err) {
+      if (err instanceof AsaasErro && err.status === 401) {
+        // a chave foi revogada no Asaas: reenviar não resolve, e uma fila de erros só faria o
+        // Asaas interromper o aviso. Aceita, e a tela pede pra reconectar.
+        await db.from('crm_asaas_config').update({ ultimo_erro: AVISO_CHAVE_INVALIDA }).eq('tenant_id', tenant);
+        logger.warn({ tenant, evento }, 'Asaas: evento recebido, mas a chave do escritório deixou de valer');
+        return reply.send({ ok: true });
+      }
       // erro nosso ou do Asaas: 500 faz o Asaas reenviar. Mas a fila dele é em ordem —
       // um evento que falha sempre travaria todos os outros. Depois de 30 minutos e 4
       // falhas da mesma cobrança, aceita (200), deixa o aviso na tela e segue.

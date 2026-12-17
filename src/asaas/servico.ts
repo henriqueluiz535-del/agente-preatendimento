@@ -49,6 +49,7 @@ export interface AsaasCfg {
   webhook_id: string | null;
   webhook_token: string | null;
   conectado_em: string | null;
+  conectado_por?: string | null;
   desligar_notif: boolean;
   instancia_avisos: string | null;
   usar_principal: boolean;

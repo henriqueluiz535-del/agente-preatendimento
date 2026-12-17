@@ -23,7 +23,21 @@ import {
 } from '../asaas/client.js';
 import { UUID_RE, aplicarCobranca, contaEhOutra, soltarVinculosDaContaAntiga, contaDe, gerarCobranca, lerCfg, moduloLigado, type AsaasCfg } from '../asaas/servico.js';
 import { enviarPushTenant } from '../core/push.js';
-import { AVISO_CHAVE_INVALIDA, AVISO_CONEXAO_SEM_WEBHOOK, esquecerSaudeWebhook, pedirConferenciaWebhook, registrarWebhook, sincronizando, sincronizarCobrancas, sincronizarEmSegundoPlano, urlWebhookAsaas, webhookSaudavel } from '../asaas/vigia.js';
+import {
+  AVISO_CHAVE_INVALIDA,
+  AVISO_CONEXAO_SEM_WEBHOOK,
+  diagnosticoWebhook,
+  esquecerSaudeWebhook,
+  geracaoAsaas,
+  pedirConferenciaWebhook,
+  registrarWebhook,
+  sincronizando,
+  sincronizarCobrancas,
+  sincronizarEmSegundoPlano,
+  urlWebhookAsaas,
+  vigiarWebhook,
+  webhookSaudavel,
+} from '../asaas/vigia.js';
 import { canalDeEnvio, chavesDesconhecidas, estadoAvisos, nomeInstanciaAvisos, normalizarRegua, pendenciasDeHoje } from '../asaas/regua.js';
 
 type Nivel = 've' | 'edita' | 'admin';
@@ -140,6 +154,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     if (!migrado) return reply.send({ ligado: true, pendenteMigracao: true, podeConfigurar });
     const conta = contaDe(cfg);
     const avisosConectado = await estadoAvisos(cfg?.instancia_avisos);
+    // ainda não conferi este escritório desde o último reinício (ou reconexão): confere já, sem segurar a tela
+    if (conta && cfg && !diagnosticoWebhook(u.tenant_id)) void vigiarWebhook(cfg);
     return reply.send({
       ligado: true,
       podeConfigurar,
@@ -152,6 +168,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       contaNome: conta ? cfg?.conta_nome : null,
       conectadoEm: conta ? cfg?.conectado_em : null,
       webhookOk: !!(conta && cfg?.webhook_id) && webhookSaudavel(u.tenant_id) !== false,
+      // o que a conferência automática viu por último (só pra quem administra a conta ou pro suporte)
+      vigia: conta && (podeConfigurar || suporte) ? diagnosticoWebhook(u.tenant_id) : null,
       ultimoWebhookEm: cfg?.ultimo_webhook_em ?? null,
       desligarNotif: cfg?.desligar_notif === true,
       avisos: { temNumero: !!cfg?.instancia_avisos, conectado: avisosConectado },
@@ -220,6 +238,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ tenant: u.tenant_id }, 'Asaas: falha ao gravar a conexão');
       return reply.code(500).send({ error: 'não consegui salvar a conexão' });
     }
+    esquecerSaudeWebhook(u.tenant_id); // conexão nova gravada: sincronização antiga em andamento para aqui
     if (trocouDeConta) {
       try {
         await soltarVinculosDaContaAntiga(u.tenant_id); // só depois de a conexão nova estar gravada
@@ -230,7 +249,6 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     // a conta antiga (se era outra) fica com um webhook órfão — limpa
     const contaAntes = contaDe(antes);
     if (contaAntes && antes?.webhook_id && antes.webhook_id !== webhookId) await excluirWebhook(contaAntes, antes.webhook_id).catch(() => undefined);
-    esquecerSaudeWebhook(u.tenant_id);
     // Reconectou a MESMA conta: o que foi pago enquanto ela esteve desconectada (ou com a chave sem
     // valer) não deu baixa. Se há cobrança em aberto aqui, busca no Asaas o que mudou — sem segurar a tela.
     if (!trocouDeConta) {
@@ -382,7 +400,8 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const cont = { criada: 0, atualizada: 0, removida: 0, ignorada: 0, incompleta: false };
     try {
       sincronizando.add(u.tenant_id);
-      await sincronizarCobrancas(u.tenant_id, cfg, conta, cont); // vai somando em `cont`: se parar no meio, o parcial vale
+      const g = geracaoAsaas(u.tenant_id); // desconectaram ou trocaram a conta no meio: para
+      await sincronizarCobrancas(u.tenant_id, cfg, conta, cont, { continuar: () => geracaoAsaas(u.tenant_id) === g }); // vai somando em `cont`: se parar no meio, o parcial vale
     } catch (err) {
       const d = err instanceof AsaasErro ? err.descricao : 'falha ao sincronizar';
       return reply.code(502).send({ error: d, parcial: cont });
@@ -530,6 +549,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       }
       const r = await aplicarCobranca(tenant, cfg, evento, real);
       falhasEvento.delete(chaveEv);
+      if (webhookSaudavel(tenant) === false) pedirConferenciaWebhook(tenant); // chegou evento e a chave valeu: a tela dizia "desligada" — confere já
       logger.info({ tenant, evento, resultado: r }, 'Asaas: evento aplicado');
       await db.from('crm_asaas_config').update({ ultimo_webhook_em: new Date().toISOString() }).eq('tenant_id', tenant);
       return reply.send({ ok: true });

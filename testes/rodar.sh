@@ -47,7 +47,8 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   ./subir.sh migrado > "$O/subir2.txt" 2>&1; roda hist-migrado node t-hist.mjs migrado; roda push node t-push.mjs
   ./subir.sh migrado > "$O/subir3.txt" 2>&1; roda cliente node t-cliente.mjs
   ./subir.sh migrado > "$O/subir4.txt" 2>&1; roda fechar-migrado node t-fechar.mjs migrado
-  VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4b.txt" 2>&1; roda vigia node t-vigia.mjs
+  VIGIA_WEBHOOK=consertar VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4b.txt" 2>&1; roda vigia node t-vigia.mjs
+  VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4c.txt" 2>&1; roda vigia-obs node t-vigia-obs.mjs
   pkill -f fake-llm.js; nohup node "$S/asaas/fake-llm.js" > "$S/asaas/llm.out" 2>&1 & sleep 0.7
   ANTHROPIC_BASE_URL=http://127.0.0.1:54600 ./subir.sh migrado > "$O/subir5.txt" 2>&1; roda juria-cliente node t-juria-cliente.mjs
   REGUA_CICLO_MS=2500 ./subir.sh pendente > "$O/subir6.txt" 2>&1; roda asaas-pendente node teste.mjs pendente

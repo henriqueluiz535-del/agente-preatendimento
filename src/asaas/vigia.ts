@@ -12,10 +12,18 @@
 // cobranças dos últimos 90 dias pra repor o que ficou pra trás. Se não
 // conseguir, a tela passa a mostrar "Baixa automática desligada" com o motivo.
 //
+// MODOS (variável VIGIA_WEBHOOK no .env):
+//  • observar (padrão): só confere e guarda o que viu pra mostrar na tela. Não altera nada
+//    no Asaas nem no banco. É o modo da primeira publicação, porque o formato da resposta
+//    do Asaas ainda não foi conferido numa conta real;
+//  • consertar: recria o aviso parado e repõe os pagamentos, como descrito acima;
+//  • off: desligado.
+//
 // Regras de cuidado:
 //  • só é "saudável" o aviso cujo id E cujo token este CRM tem guardados;
-//  • aviso nosso apontando pra OUTRO endereço não é apagado (pode ser outra
-//    instalação usando o mesmo banco): só avisa na tela;
+//  • aviso nosso apontando pra OUTRO endereço não é apagado nem trocado (pode ser
+//    outra instalação usando o mesmo banco): só fica registrado;
+//  • um 401 sozinho não vira "chave sem valer": só o segundo seguido;
 //  • Asaas fora do ar não vira "parado": tenta de novo mais tarde, com folga;
 //  • toda gravação confere que a conexão ainda é a mesma de quando o vigia leu.
 // ---------------------------------------------------------------------------
@@ -61,7 +69,14 @@ export interface ResumoSinc {
 }
 
 /** Busca no Asaas as cobranças dos últimos 90 dias e aplica cada uma (o botão "Sincronizar agora"). */
-export async function sincronizarCobrancas(tenantId: string, cfg: AsaasCfg, conta: Conta, cont: ResumoSinc = { criada: 0, atualizada: 0, removida: 0, ignorada: 0, incompleta: false }): Promise<ResumoSinc> {
+export async function sincronizarCobrancas(
+  tenantId: string,
+  cfg: AsaasCfg,
+  conta: Conta,
+  cont: ResumoSinc = { criada: 0, atualizada: 0, removida: 0, ignorada: 0, incompleta: false },
+  /** REPARO = só atualiza o que já existe no CRM (não importa cobrança nova). continuar() falso = para no meio. */
+  opcoes: { evento?: 'SYNC' | 'REPARO'; continuar?: () => boolean } = {},
+): Promise<ResumoSinc> {
   const desde = new Date(Date.parse(hojeBRT()) - 90 * 86400_000).toISOString().slice(0, 10);
   for (let offset = 0; ; offset += 100) {
     if (offset >= 1000) {
@@ -69,7 +84,10 @@ export async function sincronizarCobrancas(tenantId: string, cfg: AsaasCfg, cont
       break;
     }
     const pagina = await listarCobrancas(conta, offset, desde);
-    for (const p of pagina?.data ?? []) cont[await aplicarCobranca(tenantId, cfg, 'SYNC', p)]++;
+    for (const p of pagina?.data ?? []) {
+      if (opcoes.continuar && !opcoes.continuar()) return cont; // desconectaram ou trocaram a conta no meio
+      cont[await aplicarCobranca(tenantId, cfg, opcoes.evento ?? 'SYNC', p)]++;
+    }
     if (!pagina?.hasMore) break;
   }
   return cont;
@@ -78,11 +96,20 @@ export async function sincronizarCobrancas(tenantId: string, cfg: AsaasCfg, cont
 /** Escritórios com uma sincronização rodando agora (botão da tela ou vigia): uma por vez. */
 export const sincronizando = new Set<string>();
 
-/** Sincroniza sem segurar quem chamou. Se já tem uma rodando pro escritório, não faz nada. */
+/** Muda toda vez que o escritório conecta ou desconecta: sincronização antiga em andamento percebe e para. */
+const geracao = new Map<string, number>();
+export const geracaoAsaas = (tenantId: string): number => geracao.get(tenantId) ?? 0;
+
+/**
+ * Repõe, sem segurar quem chamou, as baixas que se perderam (aviso parado, chave sem valer,
+ * conta desconectada). Só ATUALIZA parcelas que já existem no CRM — não importa cobrança nova.
+ * Se já tem uma sincronização rodando pro escritório, não faz nada.
+ */
 export function sincronizarEmSegundoPlano(tenantId: string, cfg: AsaasCfg, conta: Conta, motivo: string): void {
   if (sincronizando.has(tenantId)) return;
   sincronizando.add(tenantId);
-  void sincronizarCobrancas(tenantId, cfg, conta)
+  const g = geracao.get(tenantId) ?? 0;
+  void sincronizarCobrancas(tenantId, cfg, conta, undefined, { evento: 'REPARO', continuar: () => (geracao.get(tenantId) ?? 0) === g })
     .then((r) => logger.info({ tenant: tenantId, motivo, novas: r.criada, atualizadas: r.atualizada, incompleta: r.incompleta }, 'Asaas: cobranças sincronizadas em segundo plano'))
     .catch((err) => logger.warn({ tenant: tenantId, motivo, err: err instanceof AsaasErro ? err.descricao : (err as Error)?.message }, 'Asaas: sincronização em segundo plano falhou'))
     .finally(() => sincronizando.delete(tenantId));
@@ -92,8 +119,26 @@ export function sincronizarEmSegundoPlano(tenantId: string, cfg: AsaasCfg, conta
 const saude = new Map<string, boolean>();
 /** quando cada escritório pode ser conferido de novo */
 const proxima = new Map<string, number>();
-/** Asaas sem responder: depois de 2 falhas seguidas, ninguém é conferido por um tempo */
-const disjuntor = { seguidas: 0, ate: 0 };
+/** Asaas sem responder: depois de 2 falhas seguidas, ninguém daquele ambiente é conferido por um tempo */
+const disjuntor: Record<string, { seguidas: number; ate: number }> = {};
+const disj = (ambiente: string | null | undefined): { seguidas: number; ate: number } => (disjuntor[ambiente || '?'] ??= { seguidas: 0, ate: 0 });
+
+/** O que o vigia viu na última conferência (sem segredo nenhum) — a tela mostra pra quem administra. */
+export interface DiagnosticoWebhook {
+  em: string;
+  modo: 'observar' | 'consertar';
+  ok: boolean;
+  motivo: 'ok' | 'outro endereço' | 'sumiu' | 'sem token' | 'interrompido' | 'desligado' | 'chave recusada' | 'formato inesperado';
+  faria: 'nada' | 'recriar' | 'reconectar';
+  /** resumo técnico curto, pra conferir o formato da resposta do Asaas numa conta de verdade */
+  codigo: string;
+}
+const diagnosticos = new Map<string, DiagnosticoWebhook>();
+export const diagnosticoWebhook = (tenantId: string): DiagnosticoWebhook | null => diagnosticos.get(tenantId) ?? null;
+const modoVigia = (): 'off' | 'observar' | 'consertar' => {
+  const m = String(process.env.VIGIA_WEBHOOK ?? '').trim().toLowerCase();
+  return m === 'off' ? 'off' : m === 'consertar' ? 'consertar' : 'observar';
+};
 
 /** true = conferido e funcionando · false = parado · null = ainda não conferido desde o último reinício */
 export const webhookSaudavel = (tenantId: string): boolean | null => saude.get(tenantId) ?? null;
@@ -101,6 +146,9 @@ export const webhookSaudavel = (tenantId: string): boolean | null => saude.get(t
 export function esquecerSaudeWebhook(tenantId: string): void {
   saude.delete(tenantId);
   proxima.delete(tenantId);
+  diagnosticos.delete(tenantId);
+  recusas.delete(tenantId);
+  geracao.set(tenantId, (geracao.get(tenantId) ?? 0) + 1);
 }
 /** Algo estranho aconteceu (ex.: o Asaas recusou a chave ao processar um evento): confere no próximo ciclo. */
 export const pedirConferenciaWebhook = (tenantId: string): void => void proxima.delete(tenantId);
@@ -137,17 +185,40 @@ async function emailDoEscritorio(cfg: AsaasCfg): Promise<string> {
   return (data ?? []).map((x: any) => String(x.email ?? '')).find((e) => e && !e.endsWith('@henriquecer.crm')) ?? email;
 }
 
-export type ResultadoVigia = 'ok' | 'recriado' | 'cedo' | 'fora' | 'falhou';
+/** Dois endereços são o mesmo, tirando diferença de escrita (maiúsculas no domínio, barra no fim)? */
+function mesmoEndereco(a: string, b: string): boolean {
+  if (a === b) return true;
+  try {
+    const x = new URL(a);
+    const y = new URL(b);
+    const cam = (u: URL): string => decodeURIComponent(u.pathname).replace(/\/+$/, '');
+    return x.protocol === y.protocol && x.host.toLowerCase() === y.host.toLowerCase() && cam(x) === cam(y);
+  } catch {
+    return false;
+  }
+}
+
+export type ResultadoVigia = 'ok' | 'recriado' | 'observado' | 'cedo' | 'fora' | 'falhou';
+
+/** 401 seguidos na conferência, por escritório: um só pode ser passageiro, não vira "chave sem valer" */
+const recusas = new Map<string, number>();
+const tem = (o: any, campo: string): string => (o && typeof o === 'object' && campo in o ? '1' : '0');
+const sn = (v: unknown): string => (v === true ? '1' : v === false ? '0' : '-');
+
+function anotar(tenantId: string, modo: 'observar' | 'consertar', d: Omit<DiagnosticoWebhook, 'em' | 'modo'>): void {
+  diagnosticos.set(tenantId, { em: new Date().toISOString(), modo, ...d });
+}
 
 /**
- * Confere o aviso de pagamento de UM escritório e conserta se estiver parado.
- * Nunca lança: qualquer erro vira 'falhou' e fica pra uma próxima vez.
+ * Confere o aviso de pagamento de UM escritório. No modo "consertar", recria o que estiver parado;
+ * no modo "observar" (padrão), só guarda o que viu. Nunca lança: qualquer erro vira 'falhou'.
  */
 export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigia> {
   const tenantId = cfgDoCiclo.tenant_id;
-  if (process.env.VIGIA_WEBHOOK === 'off') return 'fora';
+  const modo = modoVigia();
+  if (modo === 'off') return 'fora';
   const agora = Date.now();
-  if ((proxima.get(tenantId) ?? 0) > agora || disjuntor.ate > agora) return 'cedo';
+  if ((proxima.get(tenantId) ?? 0) > agora || disj(cfgDoCiclo.ambiente).ate > agora) return 'cedo';
   proxima.set(tenantId, agora + RETENTATIVA_MS); // qualquer saída sem resultado definitivo tenta de novo depois desta folga
   let novoId: string | null = null;
   let conta: Conta | null = null;
@@ -159,52 +230,91 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     cfg = (await lerCfg(tenantId)).cfg;
     conta = contaDe(cfg);
     if (!cfg || !conta || !url || !(await moduloLigado(tenantId))) return 'fora';
+    const dj = disj(cfg.ambiente);
+    // estava parado antes desta conferência? (se voltar a funcionar, repõe as baixas perdidas)
+    const estavaParado = saude.get(tenantId) === false || avisoDoVigia(cfg.ultimo_erro);
 
     let lista: any[] | null;
     try {
       lista = await listarWebhooksEstrito(conta);
-      disjuntor.seguidas = 0;
+      dj.seguidas = 0;
     } catch (err) {
-      if (err instanceof AsaasErro && err.status === 401) {
-        await marcarParado(cfg, AVISO_CHAVE_INVALIDA);
-        proxima.set(tenantId, agora + INTERVALO_MS);
-        logger.warn({ tenant: tenantId }, 'Vigia do Asaas: a chave do escritório deixou de valer');
+      const status = err instanceof AsaasErro ? err.status : -1;
+      if (status > 0) dj.seguidas = 0; // o Asaas respondeu: não está fora do ar
+      if (status === 401) {
+        // Um 401 sozinho pode ser passageiro: só vira "chave sem valer" no segundo seguido, e a
+        // conferência continua na folga curta — quando a chave voltar a valer, a tela se corrige logo.
+        const n = (recusas.get(tenantId) ?? 0) + 1;
+        recusas.set(tenantId, n);
+        anotar(tenantId, modo, { ok: false, motivo: 'chave recusada', faria: 'reconectar', codigo: 'K' + n });
+        logger.warn({ tenant: tenantId, seguidas: n, modo }, 'Vigia do Asaas: o Asaas recusou a chave do escritório');
+        if (modo === 'consertar' && n >= 2) await marcarParado(cfg, AVISO_CHAVE_INVALIDA);
         return 'falhou';
       }
-      // Asaas sem responder: depois de 2 seguidas, dá um tempo pra todo mundo (não segura o ciclo dos lembretes)
-      if (err instanceof AsaasErro && err.status === 0 && ++disjuntor.seguidas >= 2) {
-        disjuntor.ate = agora + RETENTATIVA_MS;
-        disjuntor.seguidas = 0;
+      // Asaas sem responder: depois de 2 seguidas, dá um tempo pra quem usa esse ambiente (não segura o ciclo dos lembretes)
+      if (status === 0 && ++dj.seguidas >= 2) {
+        dj.ate = agora + RETENTATIVA_MS;
+        dj.seguidas = 0;
       }
       return 'falhou';
     }
+    recusas.delete(tenantId);
     if (!lista) {
+      anotar(tenantId, modo, { ok: false, motivo: 'formato inesperado', faria: 'nada', codigo: 'F' });
       logger.warn({ tenant: tenantId }, 'Vigia do Asaas: a lista de avisos veio num formato inesperado — não mexi em nada');
       return 'falhou';
     }
 
     const meu = cfg.webhook_id ? lista.find((w) => String(w?.id) === cfg!.webhook_id) : undefined;
-    if (meu && meu.url && meu.url !== url) {
-      // Nosso aviso aponta pra outro endereço (o domínio mudou, ou outra instalação usa este banco).
-      // Não apago nem troco: quem resolve é reconectar, de propósito.
-      await marcarParado(cfg, AVISO_WEBHOOK_PAROU);
-      proxima.set(tenantId, agora + INTERVALO_MS);
-      logger.warn({ tenant: tenantId }, 'Vigia do Asaas: o aviso deste escritório aponta pra outro endereço — não mexi');
-      return 'falhou';
+    // O aviso guardado aqui aparece lá com OUTRO endereço? Pode ser o Asaas escrevendo o endereço de
+    // outro jeito, o domínio ter mudado, ou outra instalação usando este banco. Em nenhum desses casos
+    // o vigia deve apagar ou trocar o aviso: só registra, e segue olhando se ele está ligado.
+    const outroEndereco = !!(meu && meu.url && !mesmoEndereco(String(meu.url), url));
+    const saudavel = !!(meu && cfg.webhook_token && ((meu.enabled !== false && meu.interrupted !== true) || outroEndereco));
+    const motivo: DiagnosticoWebhook['motivo'] = saudavel
+      ? outroEndereco
+        ? 'outro endereço'
+        : 'ok'
+      : !meu
+        ? 'sumiu'
+        : !cfg.webhook_token
+          ? 'sem token'
+          : meu.interrupted === true
+            ? 'interrompido'
+            : 'desligado';
+    // N itens · A achei o meu · U mesmo endereço · L ligado · I interrompido · T token guardado ·
+    // C quais campos existem no primeiro item (id, url, enabled, interrupted)
+    const p0 = lista[0];
+    const codigo =
+      `N${lista.length} A${meu ? 1 : 0} U${meu ? (outroEndereco ? 0 : meu.url ? 1 : '-') : '-'} L${sn(meu?.enabled)} I${sn(meu?.interrupted)} T${cfg.webhook_token ? 1 : 0}` +
+      ` C${tem(p0, 'id')}${tem(p0, 'url')}${tem(p0, 'enabled')}${tem(p0, 'interrupted')}`;
+    anotar(tenantId, modo, { ok: saudavel, motivo, faria: saudavel ? 'nada' : 'recriar', codigo });
+    if (!saudavel || outroEndereco || modo === 'observar') {
+      logger[saudavel && !outroEndereco ? 'info' : 'warn'](
+        { tenant: tenantId, modo, motivo, codigo, campos: p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 30) : [] },
+        'Vigia do Asaas: conferência do aviso de pagamento',
+      );
     }
-    if (meu && cfg.webhook_token && meu.enabled !== false && meu.interrupted !== true) {
+
+    if (modo === 'observar') {
+      // primeira fase: só olha. Não apaga, não recria, não grava nada, não muda o que a tela diz.
+      proxima.set(tenantId, agora + INTERVALO_MS);
+      return saudavel ? 'ok' : 'observado';
+    }
+
+    if (saudavel) {
       saude.set(tenantId, true);
       proxima.set(tenantId, agora + INTERVALO_MS);
       // sobras com o nosso endereço e token que ninguém tem (criação que caiu no meio): só geram erro, apago
       for (const w of lista) {
-        if (w?.url === url && w?.id && String(w.id) !== cfg.webhook_id) await excluirWebhook(conta, String(w.id)).catch(() => undefined);
+        if (!outroEndereco && w?.url === url && w?.id && String(w.id) !== cfg.webhook_id) await excluirWebhook(conta, String(w.id)).catch(() => undefined);
       }
       if (avisoDoVigia(cfg.ultimo_erro)) {
         // só apaga se o aviso na tela ainda for esse (não passa por cima de outro assunto)
         await db.from('crm_asaas_config').update({ ultimo_erro: null }).eq('tenant_id', tenantId).eq('ultimo_erro', cfg.ultimo_erro as string);
-        // a chave tinha deixado de valer: os eventos desse período se perderam — repõe
-        if (cfg.ultimo_erro === AVISO_CHAVE_INVALIDA) sincronizarEmSegundoPlano(tenantId, cfg, conta, 'chave voltou a valer');
       }
+      // esteve parado (chave sem valer, aviso que não pôde ser recriado): os eventos desse período se perderam — repõe
+      if (estavaParado) sincronizarEmSegundoPlano(tenantId, cfg, conta, 'voltou a funcionar');
       return 'ok';
     }
 
@@ -228,22 +338,22 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     novoId = null; // já está guardado: daqui pra frente não é mais sobra
     saude.set(tenantId, true);
     proxima.set(tenantId, agora + INTERVALO_MS);
-    logger.warn(
-      { tenant: tenantId, motivo: !meu ? 'sumiu' : meu.interrupted === true ? 'interrompido' : meu.enabled === false ? 'desligado' : 'token não confere' },
-      'Vigia do Asaas: aviso de pagamento estava parado e foi recriado',
-    );
+    logger.warn({ tenant: tenantId, motivo }, 'Vigia do Asaas: aviso de pagamento estava parado e foi recriado');
     // repõe o que ficou pra trás enquanto o aviso esteve parado (sem segurar o ciclo)
     sincronizarEmSegundoPlano(tenantId, { ...cfg, webhook_id: String(patch.webhook_id), webhook_token: novo.tokenCifrado }, conta, 'aviso recriado');
     return 'recriado';
   } catch (err) {
     // criei um aviso no Asaas e não consegui guardar: apago, senão fica um aviso com token que ninguém tem
     if (novoId && conta) await excluirWebhook(conta, novoId).catch(() => undefined);
-    const chaveMorta = err instanceof AsaasErro && err.status === 401;
+    const status = err instanceof AsaasErro ? err.status : -1;
+    const chaveMorta = status === 401;
     if (cfg?.chave_cifrada && (recriando || chaveMorta)) {
       // parei no meio de recriar: o escritório pode estar sem aviso nenhum — a tela não pode dizer "ligada"
       saude.set(tenantId, false);
-      const semResposta = err instanceof AsaasErro && err.status === 0; // Asaas fora do ar: tento de novo logo, sem assustar na tela
+      const semResposta = status === 0; // Asaas fora do ar: tento de novo logo, sem assustar na tela
       if (!semResposta) await marcarParado(cfg, chaveMorta ? AVISO_CHAVE_INVALIDA : AVISO_WEBHOOK_PAROU).catch(() => undefined);
+      // o Asaas recusou o pedido em si (dado inválido, sem permissão): insistir a cada 20 minutos não muda nada
+      if (status >= 400 && status < 500 && status !== 401 && status !== 429) proxima.set(tenantId, agora + INTERVALO_MS);
     }
     logger.warn({ tenant: tenantId, err: err instanceof AsaasErro ? err.descricao : (err as Error)?.message }, 'Vigia do Asaas: não consegui conferir ou recriar o aviso de pagamento');
     return 'falhou';

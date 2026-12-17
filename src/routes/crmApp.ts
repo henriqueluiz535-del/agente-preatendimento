@@ -358,6 +358,7 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .asst.av>i{background:var(--dourado)}
 .asst b{display:block;font-size:13.5px;font-weight:600}
 .asst span{display:block;font-size:12px;color:var(--muted);line-height:1.45;margin-top:1px}
+.asvig{margin:2px 0 8px 18px;font-size:11.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
 .aslinha{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--linha)}
 .aslinha b{display:block;font-size:13px;font-weight:600}
 .aslinha small{display:block;font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px}
@@ -4852,6 +4853,16 @@ function asEtapaRot(id){var e=((ASA&&ASA.regua&&ASA.regua.etapas)||[]).find(func
 function asLinha(tit,sub,id,on,pode,campo){
   return '<div class="aslinha"><span><b>'+tit+'</b><small>'+sub+'</small></span><label class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+(pode?'':' disabled')+' onchange="salvarPrefAsaas(\\''+campo+'\\',this.checked,this)"/><i></i></label></div>';
 }
+// O que a conferência automática da baixa viu por último. Na fase de teste (modo observar) ela só olha:
+// se o resultado não for o esperado, mostra um código pra HENRIQUECER conferir, sem alarmar o escritório.
+function asVigiaHtml(){
+  var v=ASA&&ASA.vigia;if(!v||!v.em)return '';
+  var q=asDataHora(v.em),t;
+  if(v.ok&&v.motivo==='ok')t='Conferência automática: o aviso de pagamentos está ativo no Asaas'+(q?' · conferido em '+q:'')+'.';
+  else if(v.modo==='observar')t='Conferência automática em fase de teste: resultado a confirmar pela HENRIQUECER (cód. '+esc(String(v.codigo||'').slice(0,60))+' · '+esc(String(v.motivo||''))+'). Nada foi alterado na sua conta.';
+  else return '';
+  return '<p class="mini asvig" id="as_vigia">'+t+'</p>';
+}
 function asSt(ok,tit,sub){return '<div class="asst '+(ok?'ok':'av')+'"><i></i><div><b>'+tit+'</b><span>'+sub+'</span></div></div>'}
 function renderAsaas(){
   var el=document.getElementById('finConteudo');if(!el)return;
@@ -4877,6 +4888,7 @@ function desenhaAsaas(){
   if(ASA.conectado){
     h+=asSt(true,'Conectada'+(ASA.contaNome?' · '+esc(ASA.contaNome):''),(ASA.ambiente==='sandbox'?'Ambiente de teste (sandbox): nenhuma cobrança é de verdade':'Conta de produção')+' · chave terminada em '+esc(ASA.chaveFinal||''));
     h+=asSt(!!ASA.webhookOk,ASA.webhookOk?'Baixa automática ligada':'Baixa automática desligada',ASA.webhookOk?'Quando o cliente paga, a parcela fica paga aqui sozinha.'+(ASA.ultimoWebhookEm?' Último aviso do Asaas: '+asDataHora(ASA.ultimoWebhookEm)+'.':''):'O Asaas não está avisando os pagamentos. Desconecte e conecte de novo.');
+    h+=asVigiaHtml();
     h+=asLinha('Desligar os avisos pagos do Asaas','O Asaas cobra pelos e-mails, SMS e mensagens que ele mesmo envia. Ligue isto se os lembretes vão sair pelo WhatsApp do escritório.','as_notif',ASA.desligarNotif,adm,'desligar_notif');
     h+='<div class="asbts">'+(ASA.podeEditar?'<button class="btn ghost sm" id="as_sinc" title="Busca no Asaas as cobranças dos últimos 90 dias" onclick="sincronizarAsaas()">Sincronizar agora</button>':'')+
       (adm?'<button class="btn ghost sm" style="color:var(--erro)" onclick="desconectarAsaas()">Desconectar</button>':'')+'</div>';

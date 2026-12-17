@@ -481,7 +481,8 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   const venc = DATA_RE.test(String(p.dueDate ?? '')) ? String(p.dueDate) : null;
 
   if (!parc) {
-    if (!venc || !(valor > 0)) return 'ignorada';
+    // REPARO (reposição automática depois de o aviso ficar parado): só atualiza o que já está no CRM
+    if (evento === 'REPARO' || !venc || !(valor > 0)) return 'ignorada';
     const dono = p.customer ? await leadDoClienteAsaas(tenantId, contaDe(cfg), String(p.customer)) : { leadId: null, nome: null };
     const linha = {
       tenant_id: tenantId,
@@ -512,7 +513,7 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   } else if (!pago && parc.status === 'pago' && PAGO_ASAAS.includes(String(parc.asaas_status))) {
     // estava pago PELO Asaas e o Asaas agora diz que não está (estorno, baixa desfeita,
     // contestação). Baixa dada à mão no CRM, que o Asaas nunca registrou, não é desfeita.
-    if (evento === 'SYNC') {
+    if (evento === 'SYNC' || evento === 'REPARO') {
       // A sincronização trabalha com uma lista que pode ter alguns segundos de idade: se o aviso de
       // pagamento chegou nesse intervalo, a lista ainda diz "pendente". Antes de desfazer uma baixa,
       // confere a cobrança agora; na dúvida, não desfaz.
@@ -520,7 +521,8 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
       let segueNaoPago = false;
       try {
         const real = contaAgora ? await obterCobranca(contaAgora, String(p.id)) : null;
-        segueNaoPago = !!real && !PAGO_ASAAS.includes(String(real.status));
+        // só desfaz com resposta inteira e da MESMA cobrança dizendo, agora, que não está paga
+        segueNaoPago = !!real && real.id === p.id && typeof real.status === 'string' && real.status.length > 0 && !PAGO_ASAAS.includes(real.status);
       } catch {
         segueNaoPago = false;
       }

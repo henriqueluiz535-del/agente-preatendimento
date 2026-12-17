@@ -159,6 +159,26 @@ const PAG = process.env.PAG || 'crm-43.html';
   st.msgs.splice(1); await pg.evaluate(() => abrirChat('l1')); await pg.waitForTimeout(700); ok(await pg.locator('#wcanal').isHidden(), 'conversa sem nada de cobrança: a barra de número nem aparece');
   ok(st.erros.length === 0, 'conversa: sem erro de JS', st.erros); await ctx.close();
 
+  // 7b) conferência automática da baixa (o vigia, em fase de observação)
+  ({ pg, st, ctx } = await abrir({ conectado: true, avisos: true }));
+  await aba(pg, 'Cobrança Asaas'); ok(await pg.locator('#as_vigia').count() === 0, 'conferência ainda não rodou: nenhuma linha a mais na tela');
+  const reabre = async () => { await aba(pg, 'Honorários'); await aba(pg, 'Cobrança Asaas'); };
+  st.asa.vigia = { em: new Date().toISOString(), modo: 'observar', ok: true, motivo: 'ok', faria: 'nada', codigo: 'N1 A1 U1 L1 I0 T1 C1111' }; await reabre();
+  txt = await pg.locator('#as_vigia').innerText();
+  ok(/aviso de pagamentos está ativo no Asaas · conferido em \d\d\/\d\d às \d\d:\d\d/.test(txt) && !/cód\./.test(txt), 'conferência deu certo: linha discreta dizendo que o aviso está ativo e quando foi conferido', txt);
+  st.asa.vigia = { em: new Date().toISOString(), modo: 'observar', ok: false, motivo: 'sumiu', faria: 'recriar', codigo: 'N0 A0 U- L- I- T1 C0000<img src=x onerror=window.__xss=1>' }; await reabre();
+  txt = await pg.locator('#as_vigia').innerText();
+  ok(/fase de teste/.test(txt) && /N0 A0 U- L- I- T1 C0000/.test(txt) && /sumiu/.test(txt) && /Nada foi alterado/.test(txt), 'resultado inesperado na fase de teste: mostra o código pra HENRIQUECER conferir, sem mandar o advogado fazer nada', txt);
+  ok(await pg.locator('#as_vigia img').count() === 0 && !(await pg.evaluate(() => window.__xss)), 'o código vem do servidor mas entra na tela como texto (sem HTML)');
+  ok(/Baixa automática ligada/.test(await pg.locator('#finConteudo').innerText()), 'e a tela NÃO passa a dizer "desligada" só pela conferência em teste');
+  await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(300); ok(await semRolagem(pg), 'celular (390): a linha da conferência não estoura a tela'); await pg.screenshot({ path: S + '/asaas/t5b-vigia-celular.png', fullPage: true });
+  await pg.setViewportSize({ width: 1366, height: 768 });
+  st.asa.vigia = { em: new Date().toISOString(), modo: 'consertar', ok: false, motivo: 'sumiu', faria: 'recriar', codigo: 'N0' }; await reabre();
+  ok(await pg.locator('#as_vigia').count() === 0, 'modo consertar com problema: quem fala é o aviso normal da tela, sem linha duplicada');
+  st.asa.vigia = { em: 'data-quebrada', modo: 'observar', ok: true, motivo: 'ok', faria: 'nada', codigo: '' }; await reabre();
+  ok(/está ativo no Asaas\.$/.test((await pg.locator('#as_vigia').innerText()).trim()), 'data ilegível: a linha aparece sem a data, sem "Invalid Date"');
+  ok(st.erros.length === 0, 'conferência: sem erro de JS', st.erros); await ctx.close();
+
   // 8) celular e tema claro
   ({ pg, st, ctx } = await abrir({ conectado: true, avisos: true, w: 390, h: 800 }));
   await pg.evaluate(() => { FIN.aba = 'asaas'; renderFinanceiro(); }); await pg.waitForTimeout(900);

@@ -1,5 +1,6 @@
 // Vigia da baixa automática: o aviso de pagamento do Asaas para de funcionar e o CRM percebe e conserta sozinho.
-// Subir antes com:  VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado
+// Aqui o vigia roda no modo CONSERTAR (o padrão é só observar — ver t-vigia-obs.mjs).
+// Subir antes com:  VIGIA_WEBHOOK=consertar VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado
 const B = 'http://127.0.0.1:3998', API = B + '/api/crm', PG = 'http://127.0.0.1:54331', AS = 'http://127.0.0.1:54500';
 const T = '9d5c0c0e-0000-4000-8000-000000000001', T2 = '9d5c0c0e-0000-4000-8000-000000000002';
 const CHAVE = '$aact_hmlg_000TESTEtesteTESTEteste000aB3x', CHAVE2 = '$aact_hmlg_111OUTROescritorio111zzQ9';
@@ -30,17 +31,21 @@ r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === true && (await cfg
 await espera(5000);
 ok((await whs()).length === 1 && (await whs())[0].id === wh1.id && (await cfg()).webhook_id === wh1.id, 'aviso saudável: o vigia confere e não mexe em nada');
 ok((await asaas()).chamadas.filter(c => c.m === 'GET' && c.p === '/webhooks').length >= 2, 'o vigia está de fato perguntando ao Asaas pelo aviso');
+r = await call('fran', 'GET', '/asaas'); ok(r.j.vigia && r.j.vigia.modo === 'consertar' && r.j.vigia.ok === true && r.j.vigia.codigo === 'N1 A1 U1 L1 I0 T1 C1111', 'a tela recebe o resultado da conferência (modo consertar, tudo certo)', r.j.vigia);
 
 // 3) o Asaas interrompe a fila enquanto um cliente paga: o vigia recria e repõe o pagamento perdido
 const P = (await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(10), valor: 640, descricao: 'Paga com o aviso parado' })).j.parcelas[0].id;
 r = await call('fran', 'POST', '/asaas/cobrancas', { parcela: P, cpf: '52998224725' }); ok(r.st === 200, 'cobrança gerada', r);
 const pg = (await asaas()).contas[CHAVE].pagamentos.find(x => x.externalReference === P);
+const nParc3 = (await db()).crm_parcelas.length;
+await ctl('/_criarPagamento', { chave: CHAVE, pagamento: { customer: pg.customer, value: 999, dueDate: dia(20), billingType: 'PIX', description: 'Criada direto no painel do Asaas' } });
 await ctl('/_webhook', { chave: CHAVE, patch: { interrupted: true } });
 await ctl('/_mudar', { chave: CHAVE, id: pg.id, patch: { status: 'RECEIVED', paymentDate: dia(0) } }); // pagou, e o aviso não chegou
 const novo = await ate(async () => { const w = (await whs())[0]; return w && w.id !== wh1.id ? w : null; });
 ok(!!novo && novo.interrupted === false && novo.enabled === true && (await whs()).length === 1, 'aviso interrompido pelo Asaas: o vigia apaga o velho e cria um novo', await whs());
 ok((await cfg()).webhook_id === (novo || {}).id, 'o CRM passa a usar o aviso novo', (await cfg()).webhook_id);
 ok(await ate(async () => (await parcela(P)).status === 'pago'), 'e o pagamento que ficou pra trás é reposto sozinho (parcela paga sem ninguém clicar em Sincronizar)', await parcela(P));
+await espera(1500); ok((await db()).crm_parcelas.length === nParc3 && !(await db()).crm_parcelas.some(x => Number(x.valor) === 999), 'a reposição automática só atualiza o que já está no CRM: cobrança criada direto no Asaas não é importada sozinha');
 ok(await hook(T, wh1.authToken, { event: 'PAYMENT_RECEIVED', payment: { id: pg.id } }) === 401, 'o token do aviso antigo deixa de valer');
 ok(await hook(T, novo.authToken, { event: 'PAYMENT_UPDATED', payment: { id: pg.id } }) === 200, 'e o do aviso novo vale');
 r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === true && !r.j.ultimoErro, 'a tela continua dizendo baixa automática ligada, sem aviso de erro', r.j);
@@ -77,18 +82,26 @@ const novo6c = await ate(async () => { const w = await whs(); const c = await cf
 ok(!!novo6c, 'aviso com o nosso endereço, mas que não é o guardado aqui: não é dado como saudável — o vigia troca por um que ele conhece', [await whs(), (await cfg()).webhook_id]);
 ok(await hook(T, (novo6c || {}).authToken || 'x'.repeat(40), { event: 'PAYMENT_UPDATED', payment: { id: pg.id } }) === 200, 'e o token do aviso novo é o que o CRM tem guardado');
 
-// 6d) o aviso aponta pra OUTRO endereço (domínio trocado, ou outra instalação no mesmo banco): o vigia não apaga
-const posts6d = (await asaas()).chamadas.filter(c => c.m !== 'GET' && /^\/webhooks/.test(c.p)).length; const url6d = (await whs())[0].url;
-await ctl('/_webhook', { chave: CHAVE, patch: { url: 'https://outro-endereco.exemplo/webhook/asaas/' + T } });
-ok(await ate(async () => (await call('fran', 'GET', '/asaas')).j.webhookOk === false), 'aviso apontando pra outro endereço: a tela mostra baixa automática desligada');
-ok((await whs()).length === 1 && (await whs())[0].id === novo6c.id && (await asaas()).chamadas.filter(c => c.m !== 'GET' && /^\/webhooks/.test(c.p)).length === posts6d, 'mas o vigia não apaga nem troca esse aviso (quem resolve é reconectar)', await whs());
-await ctl('/_webhook', { chave: CHAVE, patch: { url: url6d } });
-ok(await ate(async () => { const x = (await call('fran', 'GET', '/asaas')).j; return x.webhookOk === true && !x.ultimoErro; }), 'endereço certo de volta: a tela volta a "ligada" e o aviso some');
+// 6d) o aviso aparece no Asaas com OUTRO endereço (o Asaas escreveu diferente, o domínio mudou, ou outra instalação
+// usa este banco): o vigia não apaga, não troca e não marca como parado — erra pro lado seguro
+const naoGet = async () => (await asaas()).chamadas.filter(c => c.m !== 'GET' && /^\/webhooks/.test(c.p)).length;
+const posts6d = await naoGet(); const url6d = (await whs())[0].url;
+await ctl('/_webhook', { chave: CHAVE, patch: { url: 'https://outro-endereco.exemplo/webhook/asaas/' + T } }); await espera(5500);
+r = await call('fran', 'GET', '/asaas');
+ok((await whs()).length === 1 && (await whs())[0].id === novo6c.id && await naoGet() === posts6d && r.j.webhookOk === true && !r.j.ultimoErro, 'aviso que aparece no Asaas com outro endereço: o vigia não apaga, não troca e não assusta na tela', [await whs(), r.j.ultimoErro]);
+await ctl('/_webhook', { chave: CHAVE, patch: { url: url6d.replace('127.0.0.1', '127.0.0.1') + '/' } }); await espera(5500);
+r = await call('fran', 'GET', '/asaas');
+ok((await whs())[0].id === novo6c.id && await naoGet() === posts6d && r.j.webhookOk === true && !r.j.ultimoErro, 'mesmo endereço escrito de outro jeito (barra no fim): tratado como o mesmo, nada muda');
+await ctl('/_webhook', { chave: CHAVE, patch: { url: url6d } }); await espera(2500);
 
 // 7) chave revogada no Asaas, com um cliente pagando no meio
 const P7 = (await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(12), valor: 310, descricao: 'Paga com a chave revogada' })).j.parcelas[0].id;
 await call('fran', 'POST', '/asaas/cobrancas', { parcela: P7 }); const pg7 = (await asaas()).contas[CHAVE].pagamentos.find(x => x.externalReference === P7);
 const whVivo = (await whs())[0];
+const gets7 = async () => (await asaas()).chamadas.filter(c => c.m === 'GET' && c.p === '/webhooks').length;
+await ctl('/_revogar', { chave: CHAVE }); const g7 = await gets7();
+await ate(async () => (await gets7()) > g7, 6000); await ctl('/_revogar', { chave: CHAVE, volta: true }); await espera(4500);
+r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === true && !r.j.ultimoErro, 'o Asaas recusou a chave UMA vez e voltou: a tela não acusa chave inválida', r.j);
 await ctl('/_revogar', { chave: CHAVE });
 ok(await ate(async () => /chave do Asaas deixou de valer/.test((await call('fran', 'GET', '/asaas')).j.ultimoErro || '')), 'chave apagada no Asaas: a tela pede pra reconectar com uma chave nova');
 r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === false, 'e a baixa automática aparece como desligada', r.j);

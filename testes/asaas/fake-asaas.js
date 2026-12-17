@@ -13,6 +13,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   if (p === '/_revogar') { const x = JSON.parse(b); x.volta ? revogadas.delete(x.chave) : revogadas.add(x.chave); return j({}); }
   if (p === '/_recusarWebhook') { recusaWh = JSON.parse(b).on === true; return j({}); }
   if (p === '/_listaWebhooks') { modoLista = JSON.parse(b).modo || 'normal'; return j({}); } // 'erro500' | 'estranha' | 'normal'
+  if (p === '/_criarPagamento') { const x = JSON.parse(b); const id = 'pay_' + (++n); contas[x.chave].pagamentos.push({ id, status: 'PENDING', invoiceUrl: 'https://sandbox.asaas.com/i/' + id, deleted: false, ...x.pagamento }); return j({ id }); } // cobrança criada direto no painel do Asaas
   if (p === '/_mudar') { const x = JSON.parse(b); Object.assign(contas[x.chave].pagamentos.find(y => y.id === x.id), x.patch); return j({}); }
   const k = req.headers['access_token']; const C = revogadas.has(k) ? null : contas[k];
   chamadas.push({ m: req.method, p, ua: req.headers['user-agent'] || '', temChave: !!k });

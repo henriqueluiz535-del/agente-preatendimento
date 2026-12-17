@@ -85,6 +85,8 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
   // trocar/desligar a OAB apaga todas as publicações do escritório: só o admin
   if (r === '/intimacoes/config' && escrita) return 'admin';
   if (r.startsWith('/intimacoes')) return 'intimacoes';
+  // Marcas no INPI são publicações também: quem cuida das intimações cuida delas
+  if (r.startsWith('/inpi')) return 'intimacoes';
   if (r.startsWith('/casos')) return 'casos';
   if (r.startsWith('/eventos')) return 'agenda';
   // quem recebeu a demanda mexe no andamento dela mesmo só "vendo" Demandas (a rota confere se é envolvido)

@@ -2076,7 +2076,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   // não incomoda quem não precisa. `pronto: false` = chega em breve (só vitrine).
   const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
     { id: 'aviso_cliente', padrao: false, pronto: false },
-    { id: 'inpi', padrao: false, pronto: false },
+    // Marcas no INPI: em construção. Só aparece como disponível com INPI_MODULO=on (os testes ligam);
+    // em produção fica "em breve" até a tela e a revisão ficarem prontas.
+    { id: 'inpi', padrao: false, pronto: process.env.INPI_MODULO === 'on' },
     { id: 'asaas', padrao: false, pronto: true },
   ];
   /**

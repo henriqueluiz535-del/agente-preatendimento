@@ -988,8 +988,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.11';
+var VERSAO='2.7.12';
 var NOVIDADES=[
+ {v:'2.7.12',data:'18/12/2026',titulo:'Marcas no INPI',itens:[
+  'Novo módulo Marcas no INPI: o administrador liga em Módulos e o item Marcas (INPI) aparece no menu',
+  'Cadastre o número do processo de cada marca. O CRM lê a revista do INPI toda semana e mostra cada despacho, com aviso no celular',
+  'Cada despacho pede um destino: vira demanda ou ganha um ciente. A tela mostra a referência da lei, mas o prazo da demanda fica em branco pra você conferir e preencher',
+  'Opcional: cadastre o nome do procurador como ele sai na revista e receba também os processos que ninguém cadastrou'
+ ]},
  {v:'2.7.11',data:'18/12/2026',titulo:'Conversas no celular',itens:[
   'No celular, tocar numa conversa agora abre ela na tela inteira, com botão de voltar pra lista. Antes ela abria embaixo da lista e era preciso rolar',
   'Os botões de responder e de opções não ficam mais por cima do texto da mensagem no celular',
@@ -6179,7 +6185,7 @@ function vigiarHistorico(){
 var MODS={};var MOD_CAT=[];var MOD_PEND=false;
 var MOD_INFO={
   aviso_cliente:['msg','Aviso de andamento ao cliente','Quando o processo anda, o cliente recebe a novidade no WhatsApp em linguagem simples. Você aprova antes de enviar.'],
-  inpi:['tag','Marcas no INPI','Vigia a revista semanal do INPI e avisa cada despacho dos processos de marca do escritório.'],
+  inpi:['tag','Marcas no INPI','Lê a revista semanal do INPI e avisa cada despacho dos processos de marca do escritório. Depois de ligar, abra Marcas (INPI) no menu e cadastre os processos.'],
   asaas:['din','Cobrança Asaas','Boleto e Pix gerados no Financeiro, baixa automática quando o cliente paga e lembretes pelo WhatsApp do escritório — sem pagar aviso ao Asaas.']
 };
 var MOD_SVG={

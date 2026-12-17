@@ -19,17 +19,19 @@ const zips = async () => (await inpi()).pedidos.filter(p => p.endsWith('.zip')).
 const amostra = fs.readFileSync(new URL('./revista-amostra.xml', import.meta.url), 'utf8');
 const BL = Object.fromEntries([...amostra.matchAll(/<processo numero="(\d+)"[\s\S]*?<\/processo>/g)].map(m => [m[1], m[0]]));
 const troca = (num, codigo, nome) => BL[num].replace(/<despacho codigo="[^"]*" nome="[^"]*"/, '<despacho codigo="' + codigo + '" nome="' + nome + '"');
+// datas relativas a hoje: a 2919 saiu há 2 dias; cada revista, 7 dias depois da anterior
+const dataRev = (n) => new Date(Date.now() - 3 * 3600e3 + ((n - 2919) * 7 - 2) * 864e5).toISOString().slice(0, 10);
 let r;
 
 // 8 revistas na página do INPI (como a de verdade). A 2913 e a 2912 ficam FORA da janela de 6.
-await ctl('/_publicar', { numero: 2912, data: '2026-10-27', blocos: [troca('946011230', 'IPAS005', 'Exigência formal')] });
-await ctl('/_publicar', { numero: 2913, data: '2026-11-03', blocos: [] });
-await ctl('/_publicar', { numero: 2914, data: '2026-11-10', blocos: [] });
-await ctl('/_publicar', { numero: 2915, data: '2026-11-17', blocos: [BL['826609830']] });
-await ctl('/_publicar', { numero: 2916, data: '2026-11-24', blocos: [] });
-await ctl('/_publicar', { numero: 2917, data: '2026-12-01', blocos: [troca('946011230', 'IPAS005', 'Exigência formal')] });
-await ctl('/_publicar', { numero: 2918, data: '2026-12-08', blocos: [] });
-await ctl('/_publicar', { numero: 2919, data: '2026-12-15', blocos: Object.values(BL) });
+await ctl('/_publicar', { numero: 2912, data: dataRev(2912), blocos: [troca('946011230', 'IPAS005', 'Exigência formal')] });
+await ctl('/_publicar', { numero: 2913, data: dataRev(2913), blocos: [] });
+await ctl('/_publicar', { numero: 2914, data: dataRev(2914), blocos: [] });
+await ctl('/_publicar', { numero: 2915, data: dataRev(2915), blocos: [BL['826609830']] });
+await ctl('/_publicar', { numero: 2916, data: dataRev(2916), blocos: [] });
+await ctl('/_publicar', { numero: 2917, data: dataRev(2917), blocos: [troca('946011230', 'IPAS005', 'Exigência formal')] });
+await ctl('/_publicar', { numero: 2918, data: dataRev(2918), blocos: [] });
+await ctl('/_publicar', { numero: 2919, data: dataRev(2919), blocos: Object.values(BL) });
 
 if (MODO === 'pendente') {
   r = await call('fran', 'PATCH', '/modulos', { id: 'inpi', ligado: true }); ok(r.st === 200 && r.j.modulos.inpi === true, 'antes do SQL: o módulo liga normalmente', r);
@@ -64,7 +66,7 @@ ok(await ate(async () => (await marcas())[0].verificado_ate === 2919), 'a rotina
 let P = await pubs();
 ok(P.length === 2 && P.every(p => p.processo === '946011230') && P.map(p => p.revista).sort().join() === '2917,2919', 'achou os despachos das revistas 2917 e 2919 (a 2912, fora da janela de 6, não entra)', P.map(p => [p.revista, p.codigo]));
 const p19 = P.find(p => p.revista === 2919);
-ok(p19.codigo === 'IPAS009' && /oposição/.test(p19.despacho) && p19.marca === 'ECOMUNICAÇÃO MÍDIA EXTERIOR E MARKETING' && p19.titular === 'CECOL COMÉRCIO E REPRESENTAÇÕES LTDA' && p19.classes === '35' && p19.apresentacao === 'Mista' && p19.data === '2026-12-15' && p19.via === 'processo' && p19.tratada === false, 'despacho gravado com marca, titular, classe, data da revista e acentos certos', p19);
+ok(p19.codigo === 'IPAS009' && /oposição/.test(p19.despacho) && p19.marca === 'ECOMUNICAÇÃO MÍDIA EXTERIOR E MARKETING' && p19.titular === 'CECOL COMÉRCIO E REPRESENTAÇÕES LTDA' && p19.classes === '35' && p19.apresentacao === 'Mista' && p19.data === dataRev(2919) && p19.via === 'processo' && p19.tratada === false, 'despacho gravado com marca, titular, classe, data da revista e acentos certos', p19);
 ok((await zips()) === 6, 'baixou exatamente 6 revistas', await zips());
 ok((await avisos()) === push0, 'cadastro novo não dispara aviso no celular (a pessoa está na tela)', (await db()).pushes);
 r = await call('fran', 'GET', '/inpi'); ok(r.j.verificando === false && r.j.conferidoAte === 2919 && r.j.naoTratadas === 2 && r.j.total === 2 && r.j.publicacoes[0].revista === 2919 && /60 dias para oposição/.test(r.j.publicacoes[0].referencia) && /5 dias/.test(r.j.publicacoes[1].referencia), 'a tela recebe os despachos (mais novo primeiro) com a referência de prazo de cada um', r.j);
@@ -94,12 +96,15 @@ r = await call('fran', 'GET', '/inpi?status=todas&q=arks'); ok(r.j.publicacoes.l
 r = await call('fran', 'GET', "/inpi?status=todas&q=" + encodeURIComponent("%,tenant_id.neq.x)")); ok(r.st === 200 && r.j.publicacoes.every(p => true) && r.j.total <= (await pubs()).length, 'busca com caracteres de filtro: tratada como texto, sem erro');
 r = await call('fran', 'GET', '/inpi?status=todas&limite=2&offset=2'); const tot = (await pubs()).length; ok(r.j.publicacoes.length === 2 && r.j.total === tot, 'paginação (2 por vez, do 3º em diante) com o total certo', [r.j.publicacoes.length, r.j.total, tot]);
 
+// 6b) a referência de prazo só aparece quando o código E o nome do despacho batem
+r = await call('fran', 'GET', '/inpi?status=todas&q=946011230'); ok(r.j.publicacoes.find(p => p.revista === 2917).codigo === 'IPAS005' && /5 dias/.test(r.j.publicacoes.find(p => p.revista === 2917).referencia), 'código e nome batem: referência aparece');
+
 // 7) revista nova: quem já estava cadastrado recebe o despacho E o aviso no celular, uma vez só
 const push1 = await avisos(); const n7 = (await pubs()).length;
-await ctl('/_publicar', { numero: 2920, data: '2026-12-22', blocos: [troca('946011230', 'IPAS029', 'Deferimento do pedido'), BL['826609830'], BL['939716879']] });
+await ctl('/_publicar', { numero: 2920, data: dataRev(2920), blocos: [troca('946011230', 'IPAS029', 'Deferimento do pedido'), BL['826609830'], BL['939716879']] });
 ok(await ate(async () => (await marcas()).every(m => m.verificado_ate === 2920)), 'revista 2920 publicada: a rotina percebe e confere');
 P = await pubs(); const nova = P.find(p => p.revista === 2920 && p.processo === '946011230');
-ok(P.length === n7 + 2 && nova && nova.codigo === 'IPAS029' && nova.data === '2026-12-22' && P.some(p => p.revista === 2920 && p.processo === '826609830' && p.via === 'procurador'), 'despachos da revista nova gravados: o do processo acompanhado e o do procurador — e só eles', P.filter(p => p.revista === 2920).map(p => p.processo));
+ok(P.length === n7 + 2 && nova && nova.codigo === 'IPAS029' && nova.data === dataRev(2920) && P.some(p => p.revista === 2920 && p.processo === '826609830' && p.via === 'procurador'), 'despachos da revista nova gravados: o do processo acompanhado e o do procurador — e só eles', P.filter(p => p.revista === 2920).map(p => p.processo));
 ok(await ate(async () => (await avisos()) === push1 + 1, 4000), 'e UM aviso no celular é disparado pro escritório (um por revista, não um por despacho)', (await db()).pushes);
 ok((await avisos(T2)) === 0, 'o outro escritório, que não acompanha nada, não recebe aviso');
 const z7 = await zips(); await espera(5000);
@@ -128,40 +133,54 @@ r = await call('intruso', 'GET', '/inpi'); ok(r.st === 200 && r.j.marcas.length 
 r = await call('intruso', 'POST', '/inpi/publicacoes/lote', { ids, acao: 'tratar' }); ok(r.st === 200 && r.j.alteradas === 0 && (await pubs()).filter(p => p.tratada).length === 1, 'outro escritório não consegue tratar despacho alheio', r);
 r = await call('intruso', 'DELETE', '/inpi/marcas/' + (await marcas())[0].id); ok(r.st === 404 && (await marcas()).length === 3, 'nem remover cadastro alheio (404)');
 r = await call('intruso', 'PATCH', '/inpi/marcas/' + (await marcas()).find(m => m.tipo === 'processo').id, { rotulo: 'invadi' }); ok(r.st === 404 && !(await marcas()).some(m => m.rotulo === 'invadi'), 'nem renomear');
-const antes10 = (await pubs()).length;
+const antes10 = (await pubs()).length; const z10 = await zips();
 r = await call('intruso', 'POST', '/inpi/marcas', { valor: '946011230' }); ok(r.st === 200, 'o outro escritório cadastra o MESMO processo');
 ok(await ate(async () => (await marcas(T2)).every(m => m.verificado_ate === 2920)), 'conferido pro outro escritório');
+ok((await zips()) === z10, 'as revistas já baixadas são reaproveitadas: cadastro novo não faz o servidor baixar tudo de novo do INPI', [z10, await zips()]);
 const P2 = await pubs(T2); ok(P2.length === 3 && P2.every(p => p.tenant_id === T2 && p.tratada === false) && (await pubs()).length === antes10, 'ele recebe os 3 despachos dele (2917, 2919, 2920), sem mexer nos do primeiro', P2.map(p => p.revista));
 
-// 11) o INPI falha: nada é dado como conferido, e depois recupera
+// 11) o INPI falha bem na hora de uma revista nova: ninguém é dado como conferido, e depois recupera
+let N = 2920;
 for (const [modo, nome] of [['cortar', 'corta a transferência no meio'], ['lixo', 'devolve uma página no lugar do zip'], ['outra', 'devolve a revista errada'], ['corrompido', 'devolve o zip corrompido'], ['fora', 'está fora do ar']]) {
+  N++; const nAntes = (await pubs()).length;
   await ctl('/_modo', { modo });
-  const num = '9390' + String(10000 + Math.floor(Math.random() * 89999));
-  r = await call('fran', 'POST', '/inpi/marcas', { valor: num, rotulo: 'teste ' + modo }); const idm = r.j.marca.id;
-  await espera(3500);
-  ok((await marcas()).find(m => m.id === idm).verificado_ate == null && (await call('fran', 'GET', '/inpi')).j.verificando === true, 'INPI ' + nome + ': o cadastro NÃO é dado como conferido', (await marcas()).find(m => m.id === idm));
+  await ctl('/_publicar', { numero: N, data: dataRev(N), blocos: [troca('939951614', 'IPAS136', 'Exigência de mérito')] });
+  await espera(4000);
+  ok(![...(await marcas()), ...(await marcas(T2))].some(m => m.verificado_ate === N) && (await pubs()).length === nAntes, 'INPI ' + nome + ' na revista ' + N + ': ninguém é dado como conferido e nada é gravado', (await marcas()).map(m => m.verificado_ate));
   await ctl('/_modo', { modo: 'normal' });
-  ok(await ate(async () => (await marcas()).find(m => m.id === idm).verificado_ate === 2920), 'INPI voltou: a rotina termina a conferência sozinha');
-  await call('fran', 'DELETE', '/inpi/marcas/' + idm);
+  ok(await ate(async () => [...(await marcas()), ...(await marcas(T2))].every(m => m.verificado_ate === N)), 'INPI voltou: a rotina termina a conferência sozinha');
+  ok((await pubs()).some(p => p.revista === N && p.processo === '939951614' && p.codigo === 'IPAS136'), 'e o despacho daquela revista entra');
 }
 ok((await fetch(B + '/health')).status === 200, 'servidor de pé depois de todas as falhas');
+// revista guardada em disco estragada: percebe, apaga e baixa de novo
+const pasta = new URL('./revistas-guardadas/', import.meta.url); const guardadas = fs.readdirSync(pasta).filter(f => /^RM\d+\.zip$/.test(f)).sort();
+ok(guardadas.length >= 1 && guardadas.length <= 6 && guardadas.includes('RM' + N + '.zip') && !guardadas.includes('RM2914.zip'), 'em disco ficam só as revistas da janela (as antigas saem)', guardadas);
+for (const f of guardadas) fs.writeFileSync(new URL(f, pasta), Buffer.concat([fs.readFileSync(new URL(f, pasta)).subarray(0, 4), Buffer.from('estragado'.repeat(40))]));
+r = await call('fran', 'POST', '/inpi/marcas', { valor: '939716879', rotulo: 'I love scrubs' }); const idEst = r.j.marca.id;
+ok(await ate(async () => ((await marcas()).find(m => m.id === idEst) || {}).verificado_ate === N, 20000), 'revista guardada estragada: a rotina percebe, baixa de novo e conclui', (await marcas()).find(m => m.id === idEst));
+await call('fran', 'DELETE', '/inpi/marcas/' + idEst);
 
 // 12) remover o cadastro: os despachos já recebidos ficam, os próximos não chegam
 const mProc = (await marcas()).find(m => m.valor === '946011230'); const n12 = (await pubs()).length;
 r = await call('fran', 'PATCH', '/inpi/marcas/' + mProc.id, { rotulo: 'Cecol — renovação' }); ok(r.st === 200 && (await marcas()).find(m => m.id === mProc.id).rotulo === 'Cecol — renovação', 'troca o apelido do processo');
 r = await call('fran', 'DELETE', '/inpi/marcas/' + mProc.id); ok(r.st === 200 && !(await marcas()).some(m => m.id === mProc.id) && (await pubs()).length === n12, 'remove o cadastro; o histórico de despachos fica');
-await ctl('/_publicar', { numero: 2921, data: '2026-12-29', blocos: [troca('946011230', 'IPAS158', 'Concessão de registro')] });
-ok(await ate(async () => (await marcas()).every(m => m.verificado_ate === 2921)), 'revista 2921 conferida');
-ok(!(await pubs()).some(p => p.revista === 2921) && (await pubs(T2)).some(p => p.revista === 2921), 'quem removeu não recebe mais; o outro escritório, que acompanha o processo, recebe');
+await ctl('/_publicar', { numero: 2926, data: dataRev(2926), blocos: [troca('946011230', 'IPAS158', 'Concessão de registro')] });
+ok(await ate(async () => (await marcas()).every(m => m.verificado_ate === 2926)), 'revista 2926 conferida');
+ok(!(await pubs()).some(p => p.revista === 2926) && (await pubs(T2)).some(p => p.revista === 2926), 'quem removeu não recebe mais; o outro escritório, que acompanha o processo, recebe');
+
+// 12b) dois cadastros ao mesmo tempo no limite: só um entra
+for (let i = 0; i < 2; i++) await call('fran', 'POST', '/inpi/marcas', { tipo: 'procurador', valor: 'Escritorio Ficticio Numero ' + 'ABCDEFG'[i] });
+const juntos = await Promise.all(['Alfa Marcas Ltda', 'Beta Marcas Ltda', 'Gama Marcas Ltda'].map(v => call('fran', 'POST', '/inpi/marcas', { tipo: 'procurador', valor: v })));
+ok((await marcas()).filter(m => m.tipo === 'procurador').length <= 5 && juntos.every(x => x.st === 200 || x.st === 400), 'três cadastros ao mesmo tempo com 1 vaga: o limite de 5 não é furado', [juntos.map(x => x.st), (await marcas()).filter(m => m.tipo === 'procurador').length]);
 
 // 13) limite de procuradores e módulo desligado no meio
-for (let i = 0; i < 3; i++) await call('fran', 'POST', '/inpi/marcas', { tipo: 'procurador', valor: 'Escritorio Ficticio Numero ' + 'ABCDEFG'[i] });
+for (let i = 3; i < 6; i++) await call('fran', 'POST', '/inpi/marcas', { tipo: 'procurador', valor: 'Escritorio Ficticio Numero ' + 'ABCDEFG'[i] });
 r = await call('fran', 'POST', '/inpi/marcas', { tipo: 'procurador', valor: 'Mais Um Procurador' }); ok(r.st === 400 && /limite de 5/.test(r.j.error), 'sexto nome de procurador: recusa com o limite', r);
-await ate(async () => (await marcas()).every(m => m.verificado_ate === 2921));
+await ate(async () => (await marcas()).every(m => m.verificado_ate === 2926));
 r = await call('fran', 'PATCH', '/modulos', { id: 'inpi', ligado: false }); ok(r.st === 200, 'administrador desliga o módulo');
-await ctl('/_publicar', { numero: 2922, data: '2027-01-05', blocos: [BL['939951614']] });
-ok(await ate(async () => (await marcas(T2)).every(m => m.verificado_ate === 2922)), 'revista 2922: o outro escritório (módulo ligado) é conferido');
-ok((await marcas()).every(m => m.verificado_ate === 2921) && !(await pubs()).some(p => p.revista === 2922), 'escritório com o módulo desligado fica de fora (nada gravado)');
+await ctl('/_publicar', { numero: 2927, data: dataRev(2927), blocos: [BL['939951614']] });
+ok(await ate(async () => (await marcas(T2)).every(m => m.verificado_ate === 2927)), 'revista 2927: o outro escritório (módulo ligado) é conferido');
+ok((await marcas()).every(m => m.verificado_ate === 2926) && !(await pubs()).some(p => p.revista === 2927), 'escritório com o módulo desligado fica de fora (nada gravado)');
 r = await call('fran', 'GET', '/inpi'); ok(r.j.ligado === false, 'e a tela dele volta a "desligado"');
 
 const log = fs.readFileSync(new URL('./inpi-app.log', import.meta.url), 'utf8');

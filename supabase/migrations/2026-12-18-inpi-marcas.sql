@@ -39,8 +39,8 @@ create table if not exists crm_inpi_publicacoes (
   unique (tenant_id, processo, revista, seq)
 );
 
-create index if not exists idx_inpi_pub_tenant
-  on crm_inpi_publicacoes (tenant_id, revista desc, created_at desc);
+create index if not exists idx_inpi_pub_lista
+  on crm_inpi_publicacoes (tenant_id, revista desc, processo, seq);
 create index if not exists idx_inpi_pub_pendentes
   on crm_inpi_publicacoes (tenant_id) where tratada = false;
 

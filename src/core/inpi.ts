@@ -13,6 +13,9 @@
 //  • cadastro novo não dispara aviso no celular (a pessoa está na tela vendo);
 //  • tudo que grava leva o tenant_id do cadastro que pediu.
 // ---------------------------------------------------------------------------
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { enviarPushTenant } from './push.js';
@@ -31,24 +34,53 @@ interface Marca {
   tipo: 'processo' | 'procurador';
   valor: string;
   verificado_ate: number | null;
-  /** cadastro que nunca tinha sido conferido quando esta rodada começou (não dispara aviso no celular) */
-  novo?: boolean;
+  created_at?: string | null;
 }
+
+/**
+ * Cadastros que ainda estão sendo procurados nas revistas ANTERIORES ao cadastro. Enquanto estiverem
+ * aqui, nada do que for achado vira aviso no celular (a pessoa está na tela vendo, e é coisa antiga).
+ */
+const emBusca = new Set<string>();
+/** Dia (Brasília) em que o cadastro foi feito, AAAA-MM-DD. */
+const diaDoCadastro = (m: Marca): string | null => {
+  const t = Date.parse(String(m.created_at ?? ''));
+  return Number.isNaN(t) ? null : new Date(t - 3 * 3600_000).toISOString().slice(0, 10);
+};
+/** Este despacho, desta revista, merece aviso no celular pra este cadastro? Só revista que saiu depois do cadastro. */
+const mereceAviso = (m: Marca, dataRevista: string | null): boolean => {
+  if (emBusca.has(m.id)) return false;
+  const dia = diaDoCadastro(m);
+  return !dataRevista || !dia || dataRevista >= dia;
+};
+
+/**
+ * O módulo está liberado neste servidor? INPI_MODULO=off desliga tudo (some de Módulos, as rotas
+ * param de gravar e a rotina não consulta o INPI), mesmo pra quem já tinha ligado.
+ */
+export const inpiNoAr = (): boolean => (process.env.INPI_MODULO ?? 'on') !== 'off';
 
 const semTabela = (e: { code?: string; message?: string } | null): boolean =>
   !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === '42703' || /does not exist|could not find the table|schema cache/i.test(e.message ?? ''));
 
 /** O módulo Marcas no INPI está ligado neste escritório? */
 export async function inpiLigado(tenantId: string): Promise<boolean> {
+  if (!inpiNoAr()) return false;
   const { data, error } = await db.from('tenants').select('modulos, ativo').eq('id', tenantId).maybeSingle();
   if (error || !data) return false;
   return (data as any).ativo !== false && (data as any).modulos?.inpi === true;
 }
 
 async function escritoriosComModulo(): Promise<Set<string>> {
-  const { data, error } = await db.from('tenants').select('id, modulos, ativo').limit(2000);
-  if (error) return new Set();
-  return new Set((data ?? []).filter((t: any) => t.ativo !== false && t.modulos?.inpi === true).map((t: any) => String(t.id)));
+  const out = new Set<string>();
+  if (!inpiNoAr()) return out;
+  for (let de = 0; de < 20_000; de += 1000) {
+    const { data, error } = await db.from('tenants').select('id, modulos, ativo').order('id').range(de, de + 999);
+    if (error) return new Set();
+    for (const t of (data ?? []) as any[]) if (t.ativo !== false && t.modulos?.inpi === true) out.add(String(t.id));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
 }
 
 async function todasAsMarcas(tenants: Set<string>): Promise<Marca[] | null> {
@@ -59,7 +91,7 @@ async function todasAsMarcas(tenants: Set<string>): Promise<Marca[] | null> {
     for (let de = 0; de < 60_000; de += 1000) {
       const { data, error } = await db
         .from('crm_inpi_marcas')
-        .select('id, tenant_id, tipo, valor, verificado_ate')
+        .select('id, tenant_id, tipo, valor, verificado_ate, created_at')
         .in('tenant_id', lote)
         .order('id')
         .range(de, de + 999);
@@ -67,7 +99,7 @@ async function todasAsMarcas(tenants: Set<string>): Promise<Marca[] | null> {
         if (!semTabela(error)) logger.warn({ err: error.message }, 'INPI: não consegui ler os cadastros de marcas');
         return null;
       }
-      out.push(...((data ?? []) as Marca[]).map((m) => ({ ...m, novo: m.verificado_ate == null })));
+      out.push(...((data ?? []) as Marca[]));
       if ((data ?? []).length < 1000) break;
     }
   }
@@ -87,6 +119,34 @@ async function revistasRecentes(): Promise<RevistaIndice[]> {
   return lista;
 }
 
+// ---------- Revistas já baixadas (guardadas em disco enquanto estão na janela) ----------
+// Cada cadastro novo é procurado nas últimas 6 revistas. Sem guardar, cadastrar 50 processos
+// um por um faria o servidor baixar as mesmas 6 revistas dezenas de vezes do INPI.
+const PASTA = String(process.env.INPI_PASTA ?? '').trim() || join(tmpdir(), 'crm-inpi-revistas');
+const arquivoDa = (numero: number): string => join(PASTA, `RM${numero}.zip`);
+async function zipDaRevista(numero: number, janela: number[]): Promise<Buffer> {
+  try {
+    const z = await readFile(arquivoDa(numero));
+    if (z.length > 100 && z.readUInt32LE(0) === 0x04034b50) return z;
+  } catch {
+    // ainda não baixada
+  }
+  const z = await baixarRevista(numero);
+  try {
+    await mkdir(PASTA, { recursive: true });
+    await writeFile(arquivoDa(numero) + '.tmp', z);
+    await rename(arquivoDa(numero) + '.tmp', arquivoDa(numero));
+    // o que saiu da janela não serve mais
+    for (const f of await readdir(PASTA)) {
+      const m = f.match(/^RM(\d+)\.zip$/);
+      if (!m || !janela.includes(Number(m[1]))) await unlink(join(PASTA, f)).catch(() => undefined);
+    }
+  } catch (err) {
+    logger.warn({ err: (err as Error)?.message }, 'INPI: não consegui guardar a revista em disco (sigo sem guardar)');
+  }
+  return z;
+}
+
 let rodando = false;
 let pedida = false;
 /** depois de uma falha do INPI, espera antes de tentar de novo */
@@ -97,11 +157,23 @@ const falhaDoEscritorio = new Map<string, number>();
 let ultima: { numero: number; data: string | null; em: string } | null = null;
 export const ultimaRevistaInpi = (): { numero: number; data: string | null; em: string } | null => ultima;
 
-/** Alguém cadastrou um processo: confere logo, sem esperar o próximo ciclo. */
+/** quantas vezes seguidas cada revista falhou (pra não travar as mais novas pra sempre) */
+const falhasDaRevista = new Map<number, number>();
+const DESISTE_DEPOIS = Number(process.env.INPI_DESISTE) || 48; // ~24 h tentando, de 30 em 30 minutos
+
+/**
+ * Alguém cadastrou um processo: confere logo, sem esperar o próximo ciclo. Vários cadastros em
+ * seguida viram UMA conferência, alguns segundos depois do último (não uma por cadastro).
+ * Não zera a espera depois de uma falha do INPI: se ele está fora, insistir não ajuda.
+ */
+let pedidoT: ReturnType<typeof setTimeout> | null = null;
 export function pedirRodadaInpi(): void {
-  pedida = true;
-  folgaAte = 0;
-  setTimeout(() => void rodarInpi().catch(() => undefined), Number(process.env.INPI_PEDIDO_MS) || 1500).unref?.();
+  if (pedidoT) clearTimeout(pedidoT);
+  pedidoT = setTimeout(() => {
+    pedidoT = null;
+    void rodarInpi();
+  }, Number(process.env.INPI_PEDIDO_MS) || 8000);
+  pedidoT.unref?.();
 }
 
 export async function rodarInpi(): Promise<void> {
@@ -128,6 +200,7 @@ async function umaRodada(): Promise<void> {
   if (!tenants.size) return;
   for (const [t, ate] of falhaDoEscritorio) if (ate < Date.now()) falhaDoEscritorio.delete(t);
   const todas = await todasAsMarcas(tenants);
+  for (const m of todas ?? []) if (m.verificado_ate == null) emBusca.add(m.id);
   const agora = Date.now();
   const marcas = (todas ?? []).filter((m) => (falhaDoEscritorio.get(m.tenant_id) ?? 0) < agora);
   if (!marcas.length) return;
@@ -141,18 +214,31 @@ async function umaRodada(): Promise<void> {
     return;
   }
   const alvo = lista.slice(0, JANELA_INPI).sort((a, b) => a.numero - b.numero);
+  // cadastro parado há mais revistas do que a janela cobre (módulo desligado por meses, servidor parado): fica registrado
+  const perdidos = marcas.filter((m) => m.verificado_ate != null && alvo.length > 0 && m.verificado_ate < alvo[0]!.numero - 1);
+  if (perdidos.length) {
+    logger.warn({ cadastros: perdidos.length, escritorios: new Set(perdidos.map((m) => m.tenant_id)).size, desde: Math.min(...perdidos.map((m) => m.verificado_ate as number)), janelaComeca: alvo[0]!.numero }, 'INPI: há cadastros com revistas antigas que não serão conferidas (fora da janela)');
+  }
   for (const rev of alvo) {
     // quem teve falha de gravação nesta rodada não avança pra revista seguinte (senão pularia esta)
     const precisam = marcas.filter((m) => (m.verificado_ate == null || m.verificado_ate < rev.numero) && !falhaDoEscritorio.has(m.tenant_id));
     if (!precisam.length) continue;
-    const ok = await conferirRevista(rev, precisam);
-    if (!ok) return; // não pula revista: a próxima rodada recomeça desta
+    const ok = await conferirRevista(rev, precisam, alvo.map((r) => r.numero));
+    if (!ok) {
+      const n = (falhasDaRevista.get(rev.numero) ?? 0) + 1;
+      falhasDaRevista.set(rev.numero, n);
+      if (n < DESISTE_DEPOIS) return; // não pula revista: a próxima rodada recomeça desta
+      // um dia inteiro sem conseguir ler ESTA revista: segue pras mais novas, pra não segurar tudo por causa de uma
+      logger.error({ revista: rev.numero, tentativas: n }, 'INPI: desisti desta revista depois de um dia tentando — os despachos dela NÃO foram conferidos');
+      continue;
+    }
+    falhasDaRevista.delete(rev.numero);
     await new Promise((r) => setTimeout(r, Number(process.env.INPI_ENTRE_MS) || 2000)); // educação com o servidor do INPI
   }
 }
 
 /** Baixa UMA revista e grava o que interessa aos cadastros de `precisam`. false = falhou, nada foi marcado. */
-async function conferirRevista(rev: RevistaIndice, precisam: Marca[]): Promise<boolean> {
+async function conferirRevista(rev: RevistaIndice, precisam: Marca[], janela: number[]): Promise<boolean> {
   const porProcesso = new Map<string, Marca[]>();
   const porProcurador = new Map<string, Marca[]>();
   for (const m of precisam) {
@@ -163,16 +249,22 @@ async function conferirRevista(rev: RevistaIndice, precisam: Marca[]): Promise<b
   }
   const alvos: Alvos = { processos: new Set(porProcesso.keys()), procuradores: new Set(porProcurador.keys()) };
   const achados: ProcessoLido[] = [];
+  const jaVisto = new Map<string, number>(); // processo que aparece mais de uma vez na mesma revista: a numeração dos despachos continua
   let cab;
   try {
-    const zip = await baixarRevista(rev.numero);
+    const zip = await zipDaRevista(rev.numero, janela);
     cab = await percorrerRevista(zip, (bloco) => {
       const r = lerProcesso(bloco, alvos);
-      if (r) achados.push(r);
+      if (!r || achados.length >= 60_000) return;
+      const base = jaVisto.get(r.processo) ?? 0;
+      if (base) for (const d of r.despachos) d.seq += base;
+      jaVisto.set(r.processo, base + r.despachos.length);
+      achados.push(r);
     });
     if (cab.numero !== rev.numero) throw new Error(`pedi a revista ${rev.numero} e veio a ${cab.numero}`);
     if (cab.processos < 100) throw new Error('revista com poucos processos demais — formato mudou?');
   } catch (err) {
+    await unlink(arquivoDa(rev.numero)).catch(() => undefined); // se o problema era o arquivo guardado, baixa de novo na próxima
     folgaAte = Date.now() + (Number(process.env.INPI_FOLGA_MS) || 30 * 60_000);
     logger.warn({ revista: rev.numero, err: (err as Error)?.message }, 'INPI: não consegui ler a revista de marcas (tento de novo em 30 minutos)');
     return false;
@@ -182,25 +274,32 @@ async function conferirRevista(rev: RevistaIndice, precisam: Marca[]): Promise<b
   // monta as linhas de cada escritório
   const linhas = new Map<string, Record<string, unknown>[]>();
   const avisar = new Map<string, { n: number; exemplo: string }>();
+  // primeiro os processos que o escritório cadastrou pelo número: se o teto por revista cortar alguma coisa
+  // (procurador de escritório muito grande), o que fica de fora é o que entrou só pelo nome
+  achados.sort((a, b) => Number(b.porProcesso) - Number(a.porProcesso));
+  const cortados = new Set<string>();
   for (const a of achados) {
     const interessados = new Map<string, { via: 'processo' | 'procurador'; antigo: boolean }>();
     for (const n of a.porProcurador) {
       for (const m of porProcurador.get(n) ?? []) {
         const x = interessados.get(m.tenant_id);
-        interessados.set(m.tenant_id, { via: 'procurador', antigo: (x?.antigo ?? false) || !m.novo });
+        interessados.set(m.tenant_id, { via: 'procurador', antigo: (x?.antigo ?? false) || mereceAviso(m, data) });
       }
     }
     if (a.porProcesso) {
       for (const m of porProcesso.get(a.processo) ?? []) {
         const x = interessados.get(m.tenant_id);
-        interessados.set(m.tenant_id, { via: 'processo', antigo: (x?.antigo ?? false) || !m.novo });
+        interessados.set(m.tenant_id, { via: 'processo', antigo: (x?.antigo ?? false) || mereceAviso(m, data) });
       }
     }
     for (const [tenantId, info] of interessados) {
       let l = linhas.get(tenantId);
       if (!l) linhas.set(tenantId, (l = []));
       for (const d of a.despachos) {
-        if (l.length >= MAX_POR_REVISTA) break;
+        if (l.length >= MAX_POR_REVISTA) {
+          cortados.add(tenantId);
+          break;
+        }
         l.push({
           tenant_id: tenantId,
           processo: a.processo,
@@ -264,10 +363,22 @@ async function conferirRevista(rev: RevistaIndice, precisam: Marca[]): Promise<b
         .eq('tenant_id', tenantId)
         .in('id', ids.slice(i, i + 150))
         .or(`verificado_ate.is.null,verificado_ate.lt.${rev.numero}`);
-      if (error) logger.warn({ tenant: tenantId, err: error.message }, 'INPI: não consegui marcar os cadastros como conferidos');
+      if (error) {
+        // sem marcar, a revista seria conferida de novo a cada ciclo: trata como falha do escritório e dá um tempo
+        falhou.add(tenantId);
+        falhaDoEscritorio.set(tenantId, Date.now() + 6 * 3600_000);
+        logger.warn({ tenant: tenantId, err: error.message }, 'INPI: não consegui marcar os cadastros como conferidos');
+        break;
+      }
     }
   }
-  for (const m of precisam) if (!falhou.has(m.tenant_id)) m.verificado_ate = rev.numero;
+  for (const m of precisam) {
+    if (falhou.has(m.tenant_id)) continue;
+    m.verificado_ate = rev.numero;
+    // chegou na revista mais nova: a busca nas anteriores acabou, daqui pra frente é novidade de verdade
+    if (rev.numero >= Math.max(...janela)) emBusca.delete(m.id);
+  }
+  if (cortados.size) logger.warn({ revista: rev.numero, escritorios: [...cortados], teto: MAX_POR_REVISTA }, 'INPI: escritório passou do teto de despachos por revista — parte dos achados pelo nome do procurador ficou de fora');
 
   for (const [tenantId, av] of avisar) {
     void enviarPushTenant(

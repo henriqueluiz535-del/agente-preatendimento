@@ -7,6 +7,7 @@ import {
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
+import { inpiNoAr } from '../core/inpi.js';
 import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoArea, ehSuporteHenriquecer } from '../crm/permissoes.js';
 import { login, usuarioPorToken, criarUsuarioCrm, escritorioJaTemUsuario, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
@@ -2076,9 +2077,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
   // não incomoda quem não precisa. `pronto: false` = chega em breve (só vitrine).
   const MODULOS: { id: string; padrao: boolean; pronto: boolean }[] = [
     { id: 'aviso_cliente', padrao: false, pronto: false },
-    // Marcas no INPI: em construção. Só aparece como disponível com INPI_MODULO=on (os testes ligam);
-    // em produção fica "em breve" até a tela e a revisão ficarem prontas.
-    { id: 'inpi', padrao: false, pronto: process.env.INPI_MODULO === 'on' },
+    // Marcas no INPI: INPI_MODULO=off no .env tira o módulo do ar (volta a "em breve" e para tudo)
+    { id: 'inpi', padrao: false, pronto: inpiNoAr() },
     { id: 'asaas', padrao: false, pronto: true },
   ];
   /**

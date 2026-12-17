@@ -1,6 +1,6 @@
 import re
 srv={}
-for f in ['src/routes/crmApi.ts','src/routes/crmFinanceiro.ts','src/routes/crmEquipe.ts','src/routes/crmAsaas.ts','src/routes/crmConversas.ts']:
+for f in ['src/routes/crmApi.ts','src/routes/crmFinanceiro.ts','src/routes/crmEquipe.ts','src/routes/crmAsaas.ts','src/routes/crmInpi.ts','src/routes/crmConversas.ts']:
     for m in re.finditer(r"app\.(get|post|patch|delete|put)\('(/api/crm/[^']*)'",open(f,encoding='utf8').read()):
         srv[(m.group(1).upper(),m.group(2))]=f.split('/')[-1]
 ui=open('src/routes/crmApp.ts',encoding='utf8').read()
@@ -60,3 +60,8 @@ for q in sorted(set(quebra)): print('  ',*q)
 print('== Servidor tem, tela não chama (função sem botão?):')
 for (met,r),f in sorted(srv.items()):
     if (met,r) not in usadas: print('  ',met,r,'('+f+')')
+# botão que chama rota que não existe = falha da bateria (antes só aparecia no texto)
+import sys
+if quebra:
+    print('FALHOU: a tela chama rota que o servidor não tem')
+    sys.exit(1)

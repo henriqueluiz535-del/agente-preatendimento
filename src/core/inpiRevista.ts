@@ -34,7 +34,7 @@ function base(): string {
 
 const ZIP_MAX = 80 * 1024 * 1024; // o zip real tem ~9 MB
 const XML_MAX = 600 * 1024 * 1024; // o XML real tem ~50 MB
-const BLOCO_MAX = 4 * 1024 * 1024; // um <processo> sozinho nunca chega perto disso
+const BLOCO_MAX = 1024 * 1024; // o maior <processo> da revista real tem 240 KB
 
 export interface RevistaIndice {
   numero: number;
@@ -44,7 +44,7 @@ export interface RevistaIndice {
 
 async function baixar(caminho: string, limite: number, esperaMs: number): Promise<Buffer> {
   const res = await fetch(base() + caminho, {
-    headers: { 'User-Agent': 'henriquecer-crm' },
+    headers: { 'User-Agent': 'henriquecer-crm', 'Accept-Encoding': 'identity' },
     signal: AbortSignal.timeout(esperaMs),
     redirect: 'error',
   });
@@ -59,7 +59,7 @@ async function baixar(caminho: string, limite: number, esperaMs: number): Promis
     partes.push(Buffer.from(p));
   }
   // o servidor do INPI às vezes corta a transferência no meio: arquivo pela metade não serve
-  if (declarado && total !== declarado) throw new Error('o INPI cortou a transferência no meio');
+  if (declarado && total !== declarado && !res.headers.get('content-encoding')) throw new Error('o INPI cortou a transferência no meio');
   return Buffer.concat(partes, total);
 }
 
@@ -158,6 +158,7 @@ export async function percorrerRevista(zip: Buffer, aoProcesso: (bloco: string) 
     if (bytes > XML_MAX) throw new Error('XML do INPI maior que o esperado');
     resto += dec.decode(pedaco, { stream: !fim });
     if (!viuCab) {
+      if (bytes > 256 * 1024) throw new Error('XML do INPI sem o cabeçalho da revista');
       const m = resto.match(/<revista\b[^>]*>/);
       if (m) {
         viuCab = true;
@@ -217,6 +218,13 @@ export function normalizarNome(s: unknown): string {
     .trim()
     .slice(0, 160);
 }
+
+/** Corta sem deixar meio caractere no fim (o banco recusa texto com metade de um emoji). */
+const corta = (s: string, max: number): string => {
+  const c = s.slice(0, max);
+  const f = (c as unknown as { toWellFormed?: () => string }).toWellFormed;
+  return f ? f.call(c) : c;
+};
 
 const attr = (tag: string, nome: string): string => {
   const m = tag.match(new RegExp('\\s' + nome + '="([^"]*)"'));
@@ -286,9 +294,9 @@ export function lerProcesso(bloco: string, alvos: Alvos): ProcessoLido | null {
     }
     despachos.push({
       seq: seq++,
-      codigo: attr(m[1] ?? '', 'codigo').slice(0, 20),
-      nome: attr(m[1] ?? '', 'nome').slice(0, 300),
-      texto: partes.filter(Boolean).join('\n').slice(0, 6000),
+      codigo: corta(attr(m[1] ?? '', 'codigo'), 20),
+      nome: corta(attr(m[1] ?? '', 'nome'), 300),
+      texto: corta(partes.filter(Boolean).join('\n'), 6000),
     });
     if (seq >= 20) break;
   }
@@ -306,10 +314,10 @@ export function lerProcesso(bloco: string, alvos: Alvos): ProcessoLido | null {
     porProcesso,
     porProcurador,
     despachos,
-    marca: textoXml(nomeMarca?.[1]).slice(0, 200),
-    apresentacao: marcaTag ? attr(marcaTag[1] ?? '', 'apresentacao').slice(0, 40) : '',
-    titular: (titulares.slice(0, 3).join('; ') + (titulares.length > 3 ? ` e mais ${titulares.length - 3}` : '')).slice(0, 300),
-    procurador: textoXml(procurador?.[1]).slice(0, 200),
-    classes: classes.slice(0, 45).join(', ').slice(0, 200),
+    marca: corta(textoXml(nomeMarca?.[1]), 200),
+    apresentacao: marcaTag ? corta(attr(marcaTag[1] ?? '', 'apresentacao'), 40) : '',
+    titular: corta(titulares.slice(0, 3).join('; ') + (titulares.length > 3 ? ` e mais ${titulares.length - 3}` : ''), 300),
+    procurador: corta(textoXml(procurador?.[1]), 200),
+    classes: corta(classes.slice(0, 45).join(', '), 200),
   };
 }

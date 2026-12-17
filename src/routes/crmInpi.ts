@@ -15,6 +15,10 @@ import { logger } from '../logger.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
 import { podeNaRota } from '../crm/permissoes.js';
 import { JANELA_INPI, MAX_PROCESSOS, MAX_PROCURADORES, inpiLigado, pedirRodadaInpi, ultimaRevistaInpi } from '../core/inpi.js';
+
+/** Cadastros por escritório na última hora (freio contra laço de cadastrar e remover). */
+const cadastrosNaHora = new Map<string, number[]>();
+const MAX_CADASTROS_HORA = Number(process.env.INPI_CADASTROS_HORA) || 400;
 import { normalizarNome } from '../core/inpiRevista.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,23 +36,28 @@ const limpa = (v: unknown, max: number): string =>
  * É só referência pra quem vai abrir a demanda: a data NUNCA é preenchida sozinha,
  * a contagem e a conferência são do advogado.
  */
-const REFERENCIA: Record<string, string> = {
-  IPAS005: 'Exigência formal: a LPI dá 5 dias para cumprir, sob pena de o pedido ser considerado inexistente (art. 157).',
-  IPAS009: 'Pedido publicado: abre o prazo de 60 dias para oposição de terceiros (art. 158). Para o titular, em regra, não há providência agora.',
-  IPAS423: 'Notificação de oposição: o depositante tem 60 dias para se manifestar (art. 158, § 1º).',
-  IPAS136: 'Exigência de mérito: 60 dias para responder; sem resposta, o pedido é arquivado definitivamente (art. 159).',
-  IPAS267: 'Exigência em petição: confira no texto do despacho o que foi pedido e o prazo para cumprir.',
-  IPAS772: 'Exigência em designação (Protocolo de Madri): confira no texto do despacho o que foi pedido e o prazo para cumprir.',
-  IPAS029: 'Pedido deferido: 60 dias para pagar a concessão e o primeiro decênio; depois disso, mais 30 dias com adicional. Sem pagamento, o pedido é arquivado (art. 162).',
-  IPAS024: 'Pedido indeferido: cabe recurso em 60 dias (art. 212).',
-  IPAS360: 'Notificação de recurso: os interessados têm 60 dias para apresentar contrarrazões (art. 213).',
-  IPAS400: 'Processo de nulidade instaurado: o titular tem 60 dias para se manifestar (art. 170).',
-  IPAS437: 'Processo de nulidade instaurado de ofício: o titular tem 60 dias para se manifestar (art. 170).',
-  IPAS338: 'Pedido de caducidade: o titular tem 60 dias para se manifestar, e cabe a ele provar o uso da marca (art. 143, § 2º).',
-  IPAS158: 'Registro concedido: vale por 10 anos a partir da concessão. A prorrogação é pedida no último ano de vigência (art. 133).',
-  IPAS139: 'Pedido arquivado definitivamente por falta de resposta à exigência.',
-  IPAS161: 'Registro extinto pelo fim da vigência sem prorrogação.',
+const REFERENCIA: Record<string, [RegExp, string]> = {
+  IPAS005: [/exig[êe]ncia formal/i, 'Exigência formal: a LPI dá 5 dias para cumprir, sob pena de o pedido ser considerado inexistente (art. 157).'],
+  IPAS009: [/publica[çc][ãa]o de pedido/i, 'Pedido publicado: abre o prazo de 60 dias para oposição de terceiros (art. 158). Para o titular, em regra, não há providência agora.'],
+  IPAS423: [/notifica[çc][ãa]o de oposi[çc][ãa]o/i, 'Notificação de oposição: o depositante tem 60 dias para se manifestar (art. 158, § 1º).'],
+  IPAS136: [/exig[êe]ncia de m[ée]rito/i, 'Exigência de mérito: 60 dias para responder; sem resposta, o pedido é arquivado definitivamente (art. 159).'],
+  IPAS267: [/exig[êe]ncia/i, 'Exigência em petição: confira no texto do despacho o que foi pedido e o prazo para cumprir.'],
+  IPAS772: [/exig[êe]ncia/i, 'Exigência em designação (Protocolo de Madri): confira no texto do despacho o que foi pedido e o prazo para cumprir.'],
+  IPAS029: [/^deferimento do pedido/i, 'Pedido deferido: 60 dias para pagar a concessão e o primeiro decênio; depois disso, mais 30 dias com adicional. Sem pagamento, o pedido é arquivado (art. 162).'],
+  IPAS024: [/^indeferimento do pedido/i, 'Pedido indeferido: cabe recurso em 60 dias (art. 212).'],
+  IPAS360: [/notifica[çc][ãa]o de recurso/i, 'Notificação de recurso: os interessados têm 60 dias para apresentar contrarrazões (art. 213).'],
+  IPAS400: [/nulidade/i, 'Processo de nulidade instaurado: o titular tem 60 dias para se manifestar (art. 170).'],
+  IPAS437: [/nulidade/i, 'Processo de nulidade instaurado de ofício: o titular tem 60 dias para se manifestar (art. 170).'],
+  IPAS338: [/caducidade/i, 'Pedido de caducidade: o titular tem 60 dias para se manifestar, e cabe a ele provar o uso da marca (art. 143, § 2º).'],
+  IPAS158: [/^concess[ãa]o de registro/i, 'Registro concedido: vale por 10 anos a partir da concessão. A prorrogação é pedida no último ano de vigência ou, com adicional, nos 6 meses seguintes (art. 133).'],
+  IPAS139: [/arquivamento definitivo/i, 'Pedido arquivado definitivamente por falta de resposta à exigência.'],
+  IPAS161: [/extin[çc][ãa]o de registro/i, 'Registro extinto pelo fim da vigência sem prorrogação.'],
 };
+/** A referência só aparece quando o código E o nome do despacho batem com o que foi conferido na revista. */
+function referenciaDe(codigo: unknown, despacho: unknown): string | null {
+  const r = REFERENCIA[String(codigo ?? '')];
+  return r && r[0].test(String(despacho ?? '')) ? r[1] : null;
+}
 
 async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuario | null> {
   const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
@@ -132,7 +141,7 @@ export async function crmInpiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({
       ligado: true,
       marcas,
-      publicacoes: (rp.data ?? []).map((p: any) => ({ ...p, referencia: REFERENCIA[String(p.codigo ?? '')] ?? null })),
+      publicacoes: (rp.data ?? []).map((p: any) => ({ ...p, referencia: referenciaDe(p.codigo, p.despacho) })),
       total: rp.count ?? (rp.data ?? []).length,
       naoTratadas: rc.count ?? 0,
       // cadastro novo ainda sendo procurado nas revistas anteriores
@@ -163,13 +172,24 @@ export async function crmInpiRoutes(app: FastifyInstance): Promise<void> {
       if (valor.length < 5 || !/[A-Z]{3}/.test(valor)) return reply.code(400).send({ error: 'escreva o nome do procurador como ele aparece nas publicações do INPI' });
       rotulo = como;
     }
-    const { data: ja, error: e0 } = await db.from('crm_inpi_marcas').select('id, tipo, valor').eq('tenant_id', u.tenant_id).limit(MAX_PROCESSOS + MAX_PROCURADORES + 10);
-    if (e0) return reply.code(semTabela(e0) ? 400 : 500).send({ error: semTabela(e0) ? 'o módulo ainda está sendo preparado pra este escritório — avise a HENRIQUECER' : 'não consegui salvar agora' });
-    if ((ja ?? []).some((m: any) => m.tipo === tipo && m.valor === valor)) return reply.code(409).send({ error: tipo === 'processo' ? 'esse processo já está na lista' : 'esse procurador já está na lista' });
-    const doTipo = (ja ?? []).filter((m: any) => m.tipo === tipo).length;
-    if (doTipo >= (tipo === 'processo' ? MAX_PROCESSOS : MAX_PROCURADORES)) {
-      return reply.code(400).send({ error: tipo === 'processo' ? `limite de ${MAX_PROCESSOS} processos acompanhados — fale com a HENRIQUECER se precisar de mais` : `limite de ${MAX_PROCURADORES} nomes de procurador` });
-    }
+    const teto = tipo === 'processo' ? MAX_PROCESSOS : MAX_PROCURADORES;
+    const msgTeto = tipo === 'processo' ? `limite de ${MAX_PROCESSOS} processos acompanhados — fale com a HENRIQUECER se precisar de mais` : `limite de ${MAX_PROCURADORES} nomes de procurador`;
+    const contar = () => db.from('crm_inpi_marcas').select('id', { count: 'exact', head: true }).eq('tenant_id', u.tenant_id).eq('tipo', tipo);
+    const falhaBanco = (e: { code?: string; message?: string }) =>
+      reply.code(semTabela(e) ? 400 : 500).send({ error: semTabela(e) ? 'o módulo ainda está sendo preparado pra este escritório — avise a HENRIQUECER' : 'não consegui salvar agora' });
+    // (a contagem sozinha não acusa tabela que ainda não existe; a consulta abaixo acusa)
+    const { data: ja, error: eJa } = await db.from('crm_inpi_marcas').select('id').eq('tenant_id', u.tenant_id).eq('tipo', tipo).eq('valor', valor).limit(1);
+    if (eJa) return falhaBanco(eJa);
+    const c0 = await contar();
+    if (c0.error) return falhaBanco(c0.error);
+    if ((c0.count ?? 0) >= teto) return reply.code(400).send({ error: msgTeto });
+    if ((ja ?? []).length) return reply.code(409).send({ error: tipo === 'processo' ? 'esse processo já está na lista' : 'esse procurador já está na lista' });
+    const agora = Date.now();
+    const recentes = (cadastrosNaHora.get(u.tenant_id) ?? []).filter((t) => agora - t < 3600_000);
+    if (recentes.length >= MAX_CADASTROS_HORA) return reply.code(429).send({ error: 'muitos cadastros em pouco tempo — continue daqui a alguns minutos' });
+    recentes.push(agora);
+    cadastrosNaHora.set(u.tenant_id, recentes);
+    if (cadastrosNaHora.size > 5000) cadastrosNaHora.clear();
     const { data, error } = await db
       .from('crm_inpi_marcas')
       .insert({ tenant_id: u.tenant_id, tipo, valor, rotulo, criado_por: u.email })
@@ -179,6 +199,12 @@ export async function crmInpiRoutes(app: FastifyInstance): Promise<void> {
       if (/duplicate|unique/i.test(error.message ?? '')) return reply.code(409).send({ error: 'já está na lista' });
       logger.warn({ tenant: u.tenant_id, err: error.message }, 'INPI: falha ao cadastrar');
       return reply.code(500).send({ error: 'não consegui salvar agora' });
+    }
+    // dois cadastros ao mesmo tempo podem passar juntos pela conferência do limite: confere de novo depois de gravar
+    const c1 = await contar();
+    if (!c1.error && (c1.count ?? 0) > teto && data?.id) {
+      await db.from('crm_inpi_marcas').delete().eq('id', data.id).eq('tenant_id', u.tenant_id);
+      return reply.code(400).send({ error: msgTeto });
     }
     logger.info({ tenant: u.tenant_id, tipo, por: u.email }, 'INPI: cadastro novo');
     pedirRodadaInpi(); // procura logo nas últimas revistas, sem esperar o ciclo

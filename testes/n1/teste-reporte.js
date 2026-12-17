@@ -1,0 +1,57 @@
+const BAT = process.env.BAT_DIR || require('path').resolve(__dirname, '..');
+const { chromium } = require('playwright');
+const S = BAT + '';
+(async () => {
+  const b = await chromium.launch(); const pg = await (await b.newContext({ viewport: { width: 1320, height: 860 } })).newPage();
+  const erros = []; pg.on('pageerror', e => erros.push(e.message));
+  const posts = [];
+  await pg.route('**/api/**', r => { const u = new URL(r.request().url()).pathname; const m = r.request().method(); let o = { ok: true };
+    if (m !== 'GET') posts.push([u, r.request().postData()]);
+    if (u === '/api/crm/eu') o = { admin: true, papel: 'admin', financeiro: 'edita', acessos: { comercial: 'edita', conversas: 'edita', casos: 'edita', intimacoes: 'edita', agenda: 'edita', demandas: 'edita', financeiro: 'edita' } };
+    if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
+    if (u === '/api/crm/leads') o = { leads: [] };
+    if (u === '/api/crm/suporte' && m === 'GET') o = { mensagens: [{ autor: 'escritorio', autor_nome: 'Dr. Francisco', texto: '🐞 Problema reportado (tela: Financeiro)\nO botão não salva[arquivo:t1/suporte/1-abc-print.jpg][audio:t1/suporte/1-abc-audio.webm]', created_at: new Date().toISOString() }] };
+    if (u === '/api/crm/sugestoes') o = { sugestoes: [] };
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.10'); localStorage.setItem('crm_nov_visto', '2.7.10'); localStorage.setItem('crm_token', 't'); });
+  await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
+  const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
+  await pg.evaluate(() => irPara('financeiro')); await pg.waitForTimeout(500);
+  ok(await pg.locator('#bugBt').isVisible(), 'botão de reportar no topo');
+  await pg.click('#bugBt'); await pg.waitForSelector('#rpCorte', { timeout: 5000 });
+  ok(await pg.locator('#rpCorte .rpcbar', { hasText: 'Arraste' }).count() === 1 && await pg.locator('.drawer').count() === 0, 'tela escurece com o recorte antes de abrir o painel');
+  await pg.screenshot({ path: S + '/n1/r0-recorte.png' });
+  // arrasta uma área de 400x200
+  await pg.mouse.move(300, 200); await pg.mouse.down(); await pg.mouse.move(500, 300, { steps: 6 }); await pg.mouse.move(700, 400, { steps: 6 });
+  await pg.screenshot({ path: S + '/n1/r0b-arrastando.png' });
+  await pg.mouse.up(); await pg.waitForSelector('.drawer', { timeout: 15000 }); await pg.waitForTimeout(400);
+  const dim = await pg.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.width, i.height]); i.src = RP.print }));
+  ok(Math.abs(dim[0] / dim[1] - 2) < 0.06 && dim[0] < 800, 'print sai recortado na área marcada (' + dim.join('x') + ')');
+  await pg.evaluate(() => fecharReporte()); await pg.waitForTimeout(300);
+  // Esc = tela inteira
+  await pg.click('#bugBt'); await pg.waitForSelector('#rpCorte'); await pg.keyboard.press('Escape'); await pg.waitForSelector('.drawer', { timeout: 15000 }); await pg.waitForTimeout(300);
+  const dim2 = await pg.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.width, i.height]); i.src = RP.print }));
+  ok(dim2[0] >= 1300, 'Esc usa a tela inteira (' + dim2.join('x') + ')');
+  await pg.evaluate(() => fecharReporte()); await pg.waitForTimeout(300);
+  ok(await pg.locator('#rpcSem').count() === 0 && await pg.locator('#rpCorte button').count() === 0, 'sem botão "Sem print" (conferido fora do recorte)');
+  await pg.evaluate(() => fecharReporte()); await pg.waitForTimeout(300);
+  await pg.click('#bugBt'); await pg.waitForSelector('#rpCorte'); await pg.click('#rpcTudo'); await pg.waitForSelector('.drawer', { timeout: 15000 }); await pg.waitForTimeout(400);
+  ok(await pg.locator('.rpprint').count() === 1, 'print da tela capturado automaticamente');
+  ok(await pg.locator('.drhead', { hasText: 'Financeiro' }).count() === 1, 'sabe em qual tela estava');
+  await pg.click('#rp_bt'); await pg.waitForTimeout(200);
+  ok((await pg.locator('#rp_err').textContent()).includes('descrição'), 'exige descrição ou áudio');
+  await pg.fill('#rp_tx', 'Quando clico em Salvar na despesa nada acontece');
+  const [fc] = await Promise.all([pg.waitForEvent('filechooser'), pg.locator('.drbody button', { hasText: 'Anexar arquivos' }).click()]);
+  await fc.setFiles(S + '/n1/foto.png'); await pg.waitForTimeout(400);
+  ok(await pg.locator('#rp_anx .rpitem').count() === 1, 'anexo listado');
+  await pg.screenshot({ path: S + '/n1/r1-reporte.png' });
+  await pg.click('#rp_bt'); await pg.waitForTimeout(600);
+  const p = posts.find(x => x[0] === '/api/crm/suporte/reporte'); const body = p && JSON.parse(p[1]);
+  ok(body && body.texto.startsWith('Quando') && body.tela === 'Financeiro' && body.print && body.print.length > 1000 && body.anexos.length === 1 && body.anexos[0].mime === 'image/png', 'POST com texto, tela, print e anexo');
+  ok(await pg.locator('.drawer').count() === 0, 'fecha depois de enviar');
+  // suporte mostra print e áudio
+  await pg.evaluate(() => irPara('suporte')); await pg.waitForTimeout(800);
+  ok(await pg.locator('#vw-suporte button', { hasText: 'Baixar anexo' }).count() >= 1 && await pg.locator('#vw-suporte button', { hasText: 'Ouvir áudio' }).count() >= 1, 'Suporte mostra print e áudio do reporte');
+  ok(!erros.length, 'sem erro de JS: ' + erros.join(' | '));
+  await b.close();
+})().catch(e => { console.error('FALHA', e.message); process.exit(1) });

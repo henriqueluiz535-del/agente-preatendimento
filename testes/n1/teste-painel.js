@@ -1,0 +1,27 @@
+const BAT = process.env.BAT_DIR || require('path').resolve(__dirname, '..');
+const { chromium } = require('playwright');
+const S = BAT + '';
+(async () => {
+  const b = await chromium.launch(); const pg = await (await b.newContext({ viewport: { width: 1320, height: 900 } })).newPage();
+  const erros = []; pg.on('pageerror', e => erros.push(e.message));
+  const dash = (k) => ({ periodo_dias: 7, kpis: k, serie: [{ dia: '2026-12-14', total: 3 }], reunioes_semana: [], honorarios: { inicial_recebido: 0, inicial_total: 0, finais_estimados: 0, contratos: 0 }, origens: {} });
+  await pg.route('**/api/**', r => { const url = new URL(r.request().url()); const u = url.pathname; let o = { ok: true };
+    if (u === '/api/crm/dashboard') o = url.searchParams.get('de') ? dash({ leads_novos: 40, em_triagem: 2, reunioes_agendadas: 1, reunioes_realizadas: 10, fechadas: 2, tempo_medio_min: 5 }) : dash({ leads_novos: 50, em_triagem: 3, reunioes_agendadas: 4, reunioes_realizadas: 8, fechadas: 4, tempo_medio_min: 4 });
+    if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
+    if (u === '/api/crm/leads') o = { leads: [] };
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.10'); localStorage.setItem('crm_nov_visto', '2.7.10'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); });
+  await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1500);
+  const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
+  const t = await pg.evaluate(() => [...document.querySelectorAll('.kpis7 .kpi')].map(e => e.textContent).join(' | ')); console.log(t);
+  ok(/▲ 25% vs anterior/.test(t), 'leads novos ▲25%');
+  ok(/▼ 20% vs anterior/.test(t), 'realizados ▼20%');
+  ok(/▲ 100% vs anterior/.test(t), 'vendas ▲100%');
+  ok(/▲ 3 p\.p\./.test(t), 'conversão em pontos percentuais');
+  await pg.screenshot({ path: S + '/n1/p-painel.png' });
+  await pg.evaluate(() => modalPerfil()); await pg.waitForTimeout(200);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+  ok(await pg.evaluate(() => !document.getElementById('modal').innerHTML), 'Esc fecha a janela');
+  ok(!erros.length, 'sem erro de JS: ' + erros.join(' | '));
+  await b.close();
+})().catch(e => { console.error('FALHA', e.message); process.exit(1) });

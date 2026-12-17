@@ -1,0 +1,38 @@
+const BAT = process.env.BAT_DIR || require('path').resolve(__dirname, '..');
+const { chromium } = require('playwright');
+const S = BAT + '';
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1320, height: 860 } }); const pg = await ctx.newPage();
+  const erros = []; pg.on('pageerror', e => erros.push(e.message));
+  await pg.route('**/api/**', r => { const u = new URL(r.request().url()).pathname; let o = { ok: true };
+    if (u === '/api/crm/intimacoes') o = { config: { oab: '1', uf: 'AL' }, intimacoes: [], naoLidas: 0, naoTratadas: 4, temTratamento: true };
+    if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
+    if (u === '/api/crm/leads') o = { leads: [] }; if (u === '/api/crm/casos') o = { casos: [] };
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.10'); localStorage.setItem('crm_nov_visto', '2.7.10'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); localStorage.setItem('crm_esc', 'Mendes Advocacia'); });
+  await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
+  const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
+  ok(await pg.locator('.mgrp').count() === 4 && await pg.locator('.mgrp').first().isVisible(), 'grupos Comercial/Escritório/Gestão/Ajuda');
+  ok(await pg.locator('.pfhint').isVisible(), 'perfil mostra "Meu perfil e notificações"');
+  await pg.screenshot({ path: S + '/n1/m1-menu.png' });
+  await pg.click('.mrecolhe'); await pg.waitForTimeout(300);
+  ok(Math.round(await pg.locator('aside').evaluate(e => e.getBoundingClientRect().width)) === 64, 'barra recolhida com 64px');
+  ok(await pg.locator('aside .mi[data-v="casos"] .mtx').isHidden() && (await pg.getAttribute('aside .mi[data-v="casos"]', 'title')) === 'Casos', 'rótulo some e vira dica (title)');
+  await pg.screenshot({ path: S + '/n1/m2-recolhido.png' });
+  await pg.reload(); await pg.waitForTimeout(900);
+  ok(await pg.evaluate(() => document.body.classList.contains('sbmini')), 'lembra a barra recolhida');
+  await pg.click('.mrecolhe'); await pg.waitForTimeout(200);
+  // celular
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(300);
+  const vis = await pg.evaluate(() => [...document.querySelectorAll('aside button')].filter(b => b.offsetParent && getComputedStyle(b).display !== 'none').map(b => b.title || b.className));
+  ok(vis.length === 7, 'celular: 5 principais + Mais + perfil (' + vis.join(',') + ')');
+  ok(await pg.evaluate(() => document.documentElement.scrollWidth) <= 392 && await pg.evaluate(() => { const a = document.querySelector('aside'); return a.scrollWidth <= a.clientWidth + 1 }), 'barra de baixo sem rolar');
+  await pg.screenshot({ path: S + '/n1/m3-celular.png' });
+  await pg.click('aside .mmais'); await pg.waitForTimeout(300);
+  ok(await pg.locator('.maisgrid button').count() === 7, 'Mais abre 7 atalhos');
+  await pg.screenshot({ path: S + '/n1/m4-mais.png' });
+  await pg.locator('.maisgrid button', { hasText: 'Financeiro' }).click(); await pg.waitForTimeout(500);
+  ok(await pg.locator('#vw-financeiro').isVisible() && await pg.evaluate(() => document.querySelector('aside .mmais').classList.contains('on')), 'navega e acende o Mais');
+  ok(!erros.length, 'sem erro de JS: ' + erros.join(' | '));
+  await b.close();
+})().catch(e => { console.error('FALHA', e.message); process.exit(1) });

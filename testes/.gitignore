@@ -1,0 +1,17 @@
+# tudo o que a bateria gera ao rodar
+crm-43.html
+app-chk.js
+bateria.txt
+bateria-out/
+fh/
+*.log
+*.out
+*.pid
+*.txt
+noar-*.png
+n1/*.png
+!n1/foto.png
+asaas/*.png
+audit2/*.png
+crm/
+evo.log

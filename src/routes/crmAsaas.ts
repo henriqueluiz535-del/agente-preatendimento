@@ -68,8 +68,9 @@ async function fechado(u: CrmUsuario, reply: FastifyReply): Promise<boolean> {
   return true;
 }
 
+// o Asaas chama de fora: tem que ser o endereço público (https), nunca o interno do Docker
 const urlWebhookAsaas = (tenantId: string): string | null =>
-  config.publicUrl ? `${config.publicUrl}/webhook/asaas/${tenantId}` : null;
+  config.urlExterna ? `${config.urlExterna}/webhook/asaas/${tenantId}` : null;
 
 // trava simples por escritório pra ações pesadas (sincronizar, conectar)
 const ultimaVez = new Map<string, number>();

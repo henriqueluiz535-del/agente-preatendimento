@@ -72,6 +72,18 @@ export const config = {
   },
 
   publicUrl: sanitize(process.env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+  // Endereço que o MUNDO enxerga (https), pra serviços de fora chamarem a gente (ex.: Asaas).
+  // No Docker, PUBLIC_URL é o endereço INTERNO (http://juria:8080), que só a Evolution usa por
+  // estar na mesma rede — não serve pra quem está na internet. Ordem: URL_EXTERNA (se definida),
+  // depois o DOMINIO do Caddy, depois PUBLIC_URL quando ela já for https.
+  urlExterna: ((): string => {
+    const explicita = sanitize(process.env.URL_EXTERNA ?? '').replace(/\/$/, '');
+    if (/^https?:\/\//i.test(explicita)) return explicita;
+    const dominio = sanitize(process.env.DOMINIO ?? '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (dominio && dominio !== 'localhost' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(dominio)) return `https://${dominio}`;
+    const pub = sanitize(process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
+    return /^https:\/\//i.test(pub) ? pub : '';
+  })(),
   // true = webhook sem o token ?k= é descartado (ligar depois de reconfigurar
   // os webhooks de todas as instâncias com a rota admin webhook-ticks).
   webhookExigirToken: (process.env.WEBHOOK_EXIGIR_TOKEN ?? '').trim().toLowerCase() === 'true',

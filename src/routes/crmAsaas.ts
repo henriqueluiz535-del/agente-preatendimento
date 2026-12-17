@@ -35,6 +35,7 @@ import {
   sincronizarCobrancas,
   sincronizarEmSegundoPlano,
   urlWebhookAsaas,
+  vigiaConserta,
   vigiarWebhook,
   webhookSaudavel,
 } from '../asaas/vigia.js';
@@ -155,7 +156,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
     const conta = contaDe(cfg);
     const avisosConectado = await estadoAvisos(cfg?.instancia_avisos);
     // ainda não conferi este escritório desde o último reinício (ou reconexão): confere já, sem segurar a tela
-    if (conta && cfg && !diagnosticoWebhook(u.tenant_id)) void vigiarWebhook(cfg);
+    if (conta && cfg && !diagnosticoWebhook(u.tenant_id)) void vigiarWebhook(cfg).catch(() => undefined);
     return reply.send({
       ligado: true,
       podeConfigurar,
@@ -571,7 +572,7 @@ export async function crmAsaasRoutes(app: FastifyInstance): Promise<void> {
       falhasEvento.delete(chaveEv);
       await db
         .from('crm_asaas_config')
-        .update({ ultimo_erro: chaveRecusada ? AVISO_CHAVE_INVALIDA : 'Um aviso do Asaas não pôde ser aplicado. Clique em "Sincronizar agora" para conferir as cobranças.' })
+        .update({ ultimo_erro: chaveRecusada && vigiaConserta() ? AVISO_CHAVE_INVALIDA : 'Um aviso do Asaas não pôde ser aplicado. Clique em "Sincronizar agora" para conferir as cobranças.' })
         .eq('tenant_id', tenant);
       return reply.send({ ok: true });
     }

@@ -33,7 +33,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
     if (req.method === 'DELETE') { if (pg.status === 'RECEIVED') return err('invalid_action', 'Não é possível remover cobrança recebida.'); pg.deleted = true; return j({ deleted: true, id: pg.id }); }
     if (req.method === 'PUT') { if (body.value !== undefined && !(body.value >= 5)) return err('invalid_value', 'O valor da cobrança não pode ser menor que R$ 5,00.'); Object.assign(pg, body); return j(pg); }
     return j(pg); }
-  if (p === '/webhooks' && req.method === 'GET') { if (modoLista === 'erro500') return err('internal', 'erro interno', 500); if (modoLista === 'estranha') return j({ mensagem: 'manutenção' }); return j({ data: C.webhooks }); }
+  if (p === '/webhooks' && req.method === 'GET') { if (modoLista === 'erro500') return err('internal', 'erro interno', 500); if (modoLista === 'erro403') return err('forbidden', 'Sem permissão para este recurso', 403); if (modoLista === 'estranha') return j({ mensagem: 'manutenção' }); return j({ data: C.webhooks }); }
   if (p === '/webhooks' && req.method === 'POST') { if (recusaWh) return err('invalid_action', 'Limite de webhooks atingido.'); if (!body.authToken || body.authToken.length < 32) return err('invalid_authToken', 'Token fraco'); const w = { id: 'wh_' + (++n), ...body }; C.webhooks.push(w); return j(w); }
   if ((m = p.match(/^\/webhooks\/([^/]+)$/)) && req.method === 'DELETE') { C.webhooks = C.webhooks.filter(w => w.id !== m[1]); return j({ deleted: true }); }
   err('not_found', 'rota', 404);

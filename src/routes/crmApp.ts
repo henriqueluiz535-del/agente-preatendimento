@@ -977,7 +977,7 @@ var NOVIDADES=[
  {v:'2.7.11',data:'18/12/2026',titulo:'Conversas no celular',itens:[
   'No celular, tocar numa conversa agora abre ela na tela inteira, com botão de voltar pra lista. Antes ela abria embaixo da lista e era preciso rolar',
   'Os botões de responder e de opções não ficam mais por cima do texto da mensagem no celular',
-  'Cobrança Asaas: o sistema confere sozinho, várias vezes ao dia, se o Asaas continua avisando os pagamentos. Se o aviso parar, ele religa e busca o que ficou pra trás'
+  'Cobrança Asaas: o sistema passou a conferir sozinho, várias vezes ao dia, se o Asaas continua avisando os pagamentos. O resultado aparece na tela Cobrança Asaas, para o administrador'
  ]},
  {v:'2.7.10',data:'17/12/2026',titulo:'Cobrança por Pix e boleto (Asaas)',itens:[
   'Novo módulo Cobrança Asaas: ligue em Módulos e, no Financeiro, cole a chave da conta do Asaas do escritório. Ela fica guardada com criptografia',

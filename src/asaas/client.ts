@@ -33,8 +33,9 @@ export class AsaasErro extends Error {
   }
 }
 
-async function chamar<T = any>(conta: Conta, metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T = any>(conta: Conta, metodo: string, caminho: string, corpo?: unknown, limiteMs = 20_000): Promise<T> {
   let res: Response;
+  let txt: string;
   try {
     res = await fetch(base(conta.ambiente) + caminho, {
       method: metodo,
@@ -44,14 +45,14 @@ async function chamar<T = any>(conta: Conta, metodo: string, caminho: string, co
         'User-Agent': 'henriquecer-crm',
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(limiteMs),
       redirect: 'error',
     });
+    txt = await res.text(); // dentro do mesmo limite: resposta que começa e trava no meio também conta como "sem resposta"
   } catch (err) {
     logger.warn({ err: (err as Error).name, causa: String((err as any)?.cause?.code ?? '').slice(0, 40), caminho: caminho.split('?')[0] }, 'Asaas: sem resposta');
     throw new AsaasErro(0, 'sem_resposta', 'o Asaas não respondeu — tente de novo em instantes');
   }
-  const txt = await res.text();
   let json: any = null;
   try {
     json = txt ? JSON.parse(txt) : {};
@@ -172,9 +173,12 @@ export const EVENTOS_COBRANCA = [
 ];
 export const listarWebhooks = async (c: Conta): Promise<any[]> => (await chamar<any>(c, 'GET', '/webhooks?limit=100'))?.data ?? [];
 /** Igual, mas devolve null se a resposta não vier como lista — pra quem vai DECIDIR em cima dela (o vigia) não confundir "resposta estranha" com "não tem aviso". */
-export const listarWebhooksEstrito = async (c: Conta): Promise<any[] | null> => {
-  const r = await chamar<any>(c, 'GET', '/webhooks?limit=100');
-  return Array.isArray(r?.data) ? r.data : null;
+export const listarWebhooksEstrito = async (c: Conta): Promise<{ lista: any[] | null; forma: string }> => {
+  const r = await chamar<any>(c, 'GET', '/webhooks?limit=100', undefined, 8_000); // roda dentro do ciclo dos lembretes: limite curto
+  if (Array.isArray(r?.data)) return { lista: r.data, forma: 'lista' };
+  // só os NOMES dos campos (nunca os valores), pra dar pra entender a resposta estranha pelo log
+  const forma = r && typeof r === 'object' ? Object.keys(r).slice(0, 12).join(',') + ' data:' + typeof (r as any).data : typeof r;
+  return { lista: null, forma: forma.slice(0, 160) };
 };
 export const criarWebhook = (c: Conta, corpo: Record<string, unknown>) => chamar<any>(c, 'POST', '/webhooks', corpo);
 export const excluirWebhook = (c: Conta, id: string) => chamar<any>(c, 'DELETE', `/webhooks/${encodeURIComponent(id)}`);

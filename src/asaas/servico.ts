@@ -457,7 +457,7 @@ export async function aplicarCobranca(tenantId: string, cfg: AsaasCfg, evento: s
   // Excluída: só quando o próprio Asaas diz (deleted=true, ou a cobrança sumiu de lá —
   // a rota do webhook monta esse caso). O nome do evento, sozinho, não apaga nada.
   if (p.deleted === true) {
-    if (!parc) return 'ignorada';
+    if (!parc || evento === 'REPARO') return 'ignorada'; // a reposição automática não remove nada
     if (parc.origem === 'asaas' && parc.status !== 'pago') {
       const del = await db.from('crm_parcelas').delete().eq('id', parc.id).eq('tenant_id', tenantId);
       if (del.error) throw new Error('asaas_remover: ' + del.error.message);

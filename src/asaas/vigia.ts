@@ -19,6 +19,15 @@
 //  • consertar: recria o aviso parado e repõe os pagamentos, como descrito acima;
 //  • off: desligado.
 //
+// ANTES DE LIGAR O MODO CONSERTAR em produção (pontos da terceira revisão, ainda em aberto):
+//  1. conferir numa conta real o formato de GET /webhooks (código na tela, modo observar);
+//  2. aviso interrompido: preferir reativar (enabled/interrupted) a apagar e recriar — apagar
+//     pode descartar os eventos que o Asaas tem na fila daquele aviso;
+//  3. conserto rodando ao mesmo tempo que uma conexão/desconexão: pode apagar o aviso recém-criado
+//     ou deixar um sobrando — conferir a geração antes de apagar e depois de criar;
+//  4. um 401 no meio do conserto marca "chave sem valer" na primeira vez (a regra dos dois seguidos
+//     só vale pra listagem); a régua, ao limpar o erro dela, apaga também o aviso do vigia.
+//
 // Regras de cuidado:
 //  • só é "saudável" o aviso cujo id E cujo token este CRM tem guardados;
 //  • aviso nosso apontando pra OUTRO endereço não é apagado nem trocado (pode ser
@@ -128,13 +137,15 @@ export interface DiagnosticoWebhook {
   em: string;
   modo: 'observar' | 'consertar';
   ok: boolean;
-  motivo: 'ok' | 'outro endereço' | 'sumiu' | 'sem token' | 'interrompido' | 'desligado' | 'chave recusada' | 'formato inesperado';
+  motivo: 'ok' | 'campos diferentes' | 'outro endereço' | 'sumiu' | 'sem token' | 'interrompido' | 'desligado' | 'chave recusada' | 'formato inesperado' | 'erro do Asaas' | 'sem resposta';
   faria: 'nada' | 'recriar' | 'reconectar';
   /** resumo técnico curto, pra conferir o formato da resposta do Asaas numa conta de verdade */
   codigo: string;
 }
 const diagnosticos = new Map<string, DiagnosticoWebhook>();
 export const diagnosticoWebhook = (tenantId: string): DiagnosticoWebhook | null => diagnosticos.get(tenantId) ?? null;
+/** O conserto automático está ligado neste servidor? (o padrão é só observar) */
+export const vigiaConserta = (): boolean => modoVigia() === 'consertar';
 const modoVigia = (): 'off' | 'observar' | 'consertar' => {
   const m = String(process.env.VIGIA_WEBHOOK ?? '').trim().toLowerCase();
   return m === 'off' ? 'off' : m === 'consertar' ? 'consertar' : 'observar';
@@ -235,12 +246,21 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     const estavaParado = saude.get(tenantId) === false || avisoDoVigia(cfg.ultimo_erro);
 
     let lista: any[] | null;
+    let forma = '';
     try {
-      lista = await listarWebhooksEstrito(conta);
+      ({ lista, forma } = await listarWebhooksEstrito(conta));
       dj.seguidas = 0;
     } catch (err) {
       const status = err instanceof AsaasErro ? err.status : -1;
       if (status > 0) dj.seguidas = 0; // o Asaas respondeu: não está fora do ar
+      if (status !== 401) {
+        // recusa de verdade (403, 404…) sempre fica registrada; queda passageira só se ainda não havia nada pra mostrar
+        const passageiro = status <= 0 || status === 429 || status >= 500;
+        if (!passageiro || !diagnosticos.has(tenantId)) {
+          anotar(tenantId, modo, { ok: false, motivo: status > 0 ? 'erro do Asaas' : 'sem resposta', faria: 'nada', codigo: 'H' + (status > 0 ? status : 0) });
+        }
+        logger.warn({ tenant: tenantId, modo, status }, 'Vigia do Asaas: não consegui listar os avisos de pagamento');
+      }
       if (status === 401) {
         // Um 401 sozinho pode ser passageiro: só vira "chave sem valer" no segundo seguido, e a
         // conferência continua na folga curta — quando a chave voltar a valer, a tela se corrige logo.
@@ -252,7 +272,7 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
         return 'falhou';
       }
       // Asaas sem responder: depois de 2 seguidas, dá um tempo pra quem usa esse ambiente (não segura o ciclo dos lembretes)
-      if (status === 0 && ++dj.seguidas >= 2) {
+      if (status <= 0 && ++dj.seguidas >= 2) {
         dj.ate = agora + RETENTATIVA_MS;
         dj.seguidas = 0;
       }
@@ -260,8 +280,8 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     }
     recusas.delete(tenantId);
     if (!lista) {
-      anotar(tenantId, modo, { ok: false, motivo: 'formato inesperado', faria: 'nada', codigo: 'F' });
-      logger.warn({ tenant: tenantId }, 'Vigia do Asaas: a lista de avisos veio num formato inesperado — não mexi em nada');
+      anotar(tenantId, modo, { ok: false, motivo: 'formato inesperado', faria: 'nada', codigo: ('F ' + forma).slice(0, 60) });
+      logger.warn({ tenant: tenantId, modo, forma }, 'Vigia do Asaas: a lista de avisos veio num formato inesperado — não mexi em nada');
       return 'falhou';
     }
 
@@ -271,10 +291,15 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     // o vigia deve apagar ou trocar o aviso: só registra, e segue olhando se ele está ligado.
     const outroEndereco = !!(meu && meu.url && !mesmoEndereco(String(meu.url), url));
     const saudavel = !!(meu && cfg.webhook_token && ((meu.enabled !== false && meu.interrupted !== true) || outroEndereco));
+    // "ok" de verdade só com o Asaas DIZENDO ligado e não interrompido. Se esses campos não vierem
+    // (nome diferente do que eu espero), não afirmo nada na tela: fica "a confirmar", com o código.
+    const confirmado = !!meu && meu.enabled === true && meu.interrupted === false;
     const motivo: DiagnosticoWebhook['motivo'] = saudavel
       ? outroEndereco
         ? 'outro endereço'
-        : 'ok'
+        : confirmado
+          ? 'ok'
+          : 'campos diferentes'
       : !meu
         ? 'sumiu'
         : !cfg.webhook_token
@@ -347,7 +372,7 @@ export async function vigiarWebhook(cfgDoCiclo: AsaasCfg): Promise<ResultadoVigi
     if (novoId && conta) await excluirWebhook(conta, novoId).catch(() => undefined);
     const status = err instanceof AsaasErro ? err.status : -1;
     const chaveMorta = status === 401;
-    if (cfg?.chave_cifrada && (recriando || chaveMorta)) {
+    if (modo === 'consertar' && cfg?.chave_cifrada && (recriando || chaveMorta)) {
       // parei no meio de recriar: o escritório pode estar sem aviso nenhum — a tela não pode dizer "ligada"
       saude.set(tenantId, false);
       const semResposta = status === 0; // Asaas fora do ar: tento de novo logo, sem assustar na tela

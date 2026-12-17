@@ -47,6 +47,23 @@ r = await call('fran', 'GET', '/asaas'); ok(r.j.webhookOk === true && !r.j.ultim
 ok((await parcela(P)).status === 'pendente', 'nem dá baixa sozinho (no modo observar ninguém repõe pagamento automaticamente)');
 r = await call('fran', 'POST', '/asaas/sincronizar'); ok(r.st === 200 && (await parcela(P)).status === 'pago', 'o botão Sincronizar agora continua repondo o pagamento', r);
 
+// 3b) respostas que eu não espero do Asaas de verdade: nada de "tudo certo" sem certeza
+await ctl('/_webhook', { chave: CHAVE, patch: { interrupted: false, enabled: null } });
+const v3b = await ate(async () => { const v = await vig(); return v && v.motivo === 'campos diferentes' ? v : null; });
+ok(!!v3b && v3b.codigo === 'N1 A1 U1 L- I0 T1 C1111' && v3b.faria === 'nada', 'o Asaas não diz se o aviso está ligado: a conferência NÃO afirma que está ativo — fica "a confirmar", com o código', v3b);
+await ctl('/_webhook', { chave: CHAVE, patch: { enabled: true } });
+await ctl('/_listaWebhooks', { modo: 'estranha' });
+const v3c = await ate(async () => { const v = await vig(); return v && v.motivo === 'formato inesperado' ? v : null; });
+ok(!!v3c && /^F mensagem data:undefined$/.test(v3c.codigo), 'resposta fora do padrão: registra os nomes dos campos que vieram (sem valores)', v3c);
+await ctl('/_listaWebhooks', { modo: 'erro403' });
+const v3d = await ate(async () => { const v = await vig(); return v && v.motivo === 'erro do Asaas' ? v : null; });
+ok(!!v3d && v3d.codigo === 'H403', 'o Asaas recusa a listagem (403): fica registrado com o número do erro', v3d);
+await ctl('/_listaWebhooks', { modo: 'erro500' }); await espera(4500);
+ok(((await vig()) || {}).codigo === 'H403', 'queda passageira (500) não apaga o que já estava registrado');
+await ctl('/_listaWebhooks', { modo: 'normal' });
+ok(await ate(async () => ((await vig()) || {}).motivo === 'ok'), 'voltou ao normal: a conferência volta a dizer que está tudo certo');
+ok(await mexidas() === m0 && !(await cfg()).ultimo_erro, 'e nada disso alterou a conta do Asaas nem a configuração');
+
 // 4) aviso apagado no painel do Asaas: registra "sumiu", não recria
 await ctl('/_webhook', { chave: CHAVE, apagar: true });
 const v4 = await ate(async () => { const v = await vig(); return v && v.motivo === 'sumiu' ? v : null; });

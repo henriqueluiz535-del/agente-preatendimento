@@ -386,9 +386,14 @@ export async function rodarRegua(): Promise<void> {
   try {
     const { data, error } = await db.from('crm_asaas_config').select('*').limit(2000);
     if (error) return; // migração pendente: nada a fazer
+    let gastoVigia = 0; // o vigia não pode atrasar os lembretes: passou de 40 s no ciclo, o resto fica pro próximo
     for (const cfg of (data ?? []) as AsaasCfg[]) {
       // a cada 6 horas, confere se o Asaas continua avisando os pagamentos deste escritório
-      if (cfg.chave_cifrada) await vigiarWebhook(cfg).catch(() => undefined); // o vigia não lança; o catch é só garantia pro resto do ciclo
+      if (cfg.chave_cifrada && gastoVigia < 40_000) {
+        const t0 = Date.now();
+        await vigiarWebhook(cfg).catch(() => undefined); // o vigia não lança; o catch é só garantia pro resto do ciclo
+        gastoVigia += Date.now() - t0;
+      }
       if (!(cfg.regua as any)?.ativa) continue;
       try {
         await rodarDoEscritorio(cfg);

@@ -10,7 +10,7 @@ const S = BAT + '';
     if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
     if (u === '/api/crm/leads') o = { leads: [] };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.11'); localStorage.setItem('crm_nov_visto', '2.7.11'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1500);
   const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
   const t = await pg.evaluate(() => [...document.querySelectorAll('.kpis7 .kpi')].map(e => e.textContent).join(' | ')); console.log(t);

@@ -56,7 +56,7 @@ const S = BAT + '';
     if (u === '/api/crm/demandas' && m === 'POST') return J(r, { ok: true, id: 'd9' });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.11'); localStorage.setItem('crm_nov_visto', '2.7.11'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); });
   await pg.goto('http://localhost:8099/crm-43.html');
   await pg.waitForTimeout(1200);
   const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1 };

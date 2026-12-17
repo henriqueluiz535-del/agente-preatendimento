@@ -147,8 +147,10 @@ for (const [modo, nome] of [['cortar', 'corta a transferência no meio'], ['lixo
   await ctl('/_publicar', { numero: N, data: dataRev(N), blocos: [troca('939951614', 'IPAS136', 'Exigência de mérito')] });
   await espera(4000);
   ok(![...(await marcas()), ...(await marcas(T2))].some(m => m.verificado_ate === N) && (await pubs()).length === nAntes, 'INPI ' + nome + ' na revista ' + N + ': ninguém é dado como conferido e nada é gravado', (await marcas()).map(m => m.verificado_ate));
+  if (modo !== 'fora') { r = await call('fran', 'GET', '/inpi'); ok(r.j.revistaComFalha === N && r.j.conferidoAte === N - 1, 'e a tela é avisada de que a revista ' + N + ' não está dando pra ler', [r.j.revistaComFalha, r.j.conferidoAte]); }
   await ctl('/_modo', { modo: 'normal' });
   ok(await ate(async () => [...(await marcas()), ...(await marcas(T2))].every(m => m.verificado_ate === N)), 'INPI voltou: a rotina termina a conferência sozinha');
+  r = await call('fran', 'GET', '/inpi'); ok(r.j.revistaComFalha == null, 'e o aviso some da tela');
   ok((await pubs()).some(p => p.revista === N && p.processo === '939951614' && p.codigo === 'IPAS136'), 'e o despacho daquela revista entra');
 }
 ok((await fetch(B + '/health')).status === 200, 'servidor de pé depois de todas as falhas');

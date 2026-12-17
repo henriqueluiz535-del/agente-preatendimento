@@ -14,7 +14,7 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
 import { podeNaRota } from '../crm/permissoes.js';
-import { JANELA_INPI, MAX_PROCESSOS, MAX_PROCURADORES, inpiLigado, pedirRodadaInpi, ultimaRevistaInpi } from '../core/inpi.js';
+import { JANELA_INPI, MAX_PROCESSOS, MAX_PROCURADORES, inpiLigado, pedirRodadaInpi, revistaComFalhaInpi, ultimaRevistaInpi } from '../core/inpi.js';
 
 /** Cadastros por escritório na última hora (freio contra laço de cadastrar e remover). */
 const cadastrosNaHora = new Map<string, number[]>();
@@ -55,7 +55,8 @@ const REFERENCIA: Record<string, [RegExp, string]> = {
 };
 /** A referência só aparece quando o código E o nome do despacho batem com o que foi conferido na revista. */
 function referenciaDe(codigo: unknown, despacho: unknown): string | null {
-  const r = REFERENCIA[String(codigo ?? '')];
+  const c = String(codigo ?? '');
+  const r = Object.hasOwn(REFERENCIA, c) ? REFERENCIA[c] : undefined;
   return r && r[0].test(String(despacho ?? '')) ? r[1] : null;
 }
 
@@ -148,6 +149,8 @@ export async function crmInpiRoutes(app: FastifyInstance): Promise<void> {
       verificando: marcas.some((m: any) => m.verificado_ate == null),
       conferidoAte: marcas.reduce((mx: number, m: any) => Math.max(mx, Number(m.verificado_ate) || 0), 0) || null,
       ultimaRevista: ultimaRevistaInpi(),
+      // revista que o servidor não está conseguindo ler (só interessa a quem ainda não foi conferido até ela)
+      revistaComFalha: ((f) => (f && marcas.some((m: any) => (Number(m.verificado_ate) || 0) < f.numero) ? f.numero : null))(revistaComFalhaInpi()),
       janela: JANELA_INPI,
       limites: { processos: MAX_PROCESSOS, procuradores: MAX_PROCURADORES },
     });
@@ -182,8 +185,8 @@ export async function crmInpiRoutes(app: FastifyInstance): Promise<void> {
     if (eJa) return falhaBanco(eJa);
     const c0 = await contar();
     if (c0.error) return falhaBanco(c0.error);
-    if ((c0.count ?? 0) >= teto) return reply.code(400).send({ error: msgTeto });
     if ((ja ?? []).length) return reply.code(409).send({ error: tipo === 'processo' ? 'esse processo já está na lista' : 'esse procurador já está na lista' });
+    if ((c0.count ?? 0) >= teto) return reply.code(400).send({ error: msgTeto });
     const agora = Date.now();
     const recentes = (cadastrosNaHora.get(u.tenant_id) ?? []).filter((t) => agora - t < 3600_000);
     if (recentes.length >= MAX_CADASTROS_HORA) return reply.code(429).send({ error: 'muitos cadastros em pouco tempo — continue daqui a alguns minutos' });

@@ -158,8 +158,8 @@ export async function percorrerRevista(zip: Buffer, aoProcesso: (bloco: string) 
     if (bytes > XML_MAX) throw new Error('XML do INPI maior que o esperado');
     resto += dec.decode(pedaco, { stream: !fim });
     if (!viuCab) {
-      if (bytes > 256 * 1024) throw new Error('XML do INPI sem o cabeçalho da revista');
-      const m = resto.match(/<revista\b[^>]*>/);
+      const m = resto.slice(0, 4096).match(/<revista\b[^>]*>/);
+      if (!m && resto.length > 4096) throw new Error('XML do INPI sem o cabeçalho da revista');
       if (m) {
         viuCab = true;
         const n = m[0].match(/\bnumero="(\d{3,5})"/);

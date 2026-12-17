@@ -9,7 +9,7 @@ const S = BAT + '';
     if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
     if (u === '/api/crm/leads') o = { leads: [] }; if (u === '/api/crm/casos') o = { casos: [] };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.11'); localStorage.setItem('crm_nov_visto', '2.7.11'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); localStorage.setItem('crm_esc', 'Mendes Advocacia'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Dr. Francisco'); localStorage.setItem('crm_esc', 'Mendes Advocacia'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
   const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 };
   ok(await pg.locator('.mgrp').count() === 4 && await pg.locator('.mgrp').first().isVisible(), 'grupos Comercial/Escritório/Gestão/Ajuda');

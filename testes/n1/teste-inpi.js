@@ -12,7 +12,7 @@ const PUBS = () => [
   { id: 'aaaaaaaa-0000-4000-8000-000000000004', processo: '939716879', revista: 2917, seq: 0, data: '2026-12-01', codigo: 'IPAS158', despacho: 'Concessão de registro', texto: null, marca: 'I LOVE SCRUBS', apresentacao: 'Mista', titular: 'FULANO', procurador: null, classes: '25', via: 'processo', lida: true, tratada: true, referencia: 'Registro concedido: vale por 10 anos a partir da concessão.' },
 ];
 async function abrir(b, o) {
-  o = Object.assign({ w: 1366, h: 768, cel: false, modulo: true, acesso: 'edita', admin: true, pend: false, vazio: false, claro: false }, o || {});
+  o = Object.assign({ w: 1366, h: 768, cel: false, modulo: true, acesso: 'edita', admin: true, pend: false, vazio: false, claro: false, falha: null }, o || {});
   const ctx = await b.newContext({ viewport: { width: o.w, height: o.h }, isMobile: !!o.cel, hasTouch: !!o.cel });
   const pg = await ctx.newPage(); const st = { erros: [], posts: [], gets: [], dialogos: [], prompt: 'Cecol — renovação', pubs: o.vazio ? [] : PUBS(), marcas: o.vazio ? [] : [{ id: 'bbbbbbbb-0000-4000-8000-000000000001', tipo: 'processo', valor: '946011230', rotulo: 'Marca Cecol — cliente de nome bem comprido pra testar a quebra de linha na lista de acompanhados', verificado_ate: 2919 }, { id: 'bbbbbbbb-0000-4000-8000-000000000002', tipo: 'procurador', valor: 'FAROL MARCAS E PATENTES EIRELI ME', rotulo: 'Farol Marcas e Patentes EIRELI - ME', verificado_ate: 2919 }], voltasVerif: 0 };
   pg.on('pageerror', e => st.erros.push(e.message));
@@ -33,7 +33,7 @@ async function abrir(b, o) {
       const status = q.get('status') || 'sem_destino'; const busca = (q.get('q') || '').toLowerCase();
       let l = st.pubs.filter(p => status === 'todas' || (status === 'tratadas' ? p.tratada : !p.tratada));
       if (busca) l = l.filter(p => (p.processo + ' ' + (p.marca || '') + ' ' + (p.titular || '') + ' ' + p.despacho).toLowerCase().includes(busca));
-      return J(r, { ligado: true, marcas: st.marcas, publicacoes: l, total: l.length, naoTratadas: st.pubs.filter(p => !p.tratada).length, verificando: st.marcas.some(x => x.verificado_ate == null), conferidoAte: st.marcas.reduce((a, x) => Math.max(a, x.verificado_ate || 0), 0) || null, ultimaRevista: null, janela: 6, limites: { processos: 300, procuradores: 5 } });
+      return J(r, { ligado: true, marcas: st.marcas, publicacoes: l, total: l.length, naoTratadas: st.pubs.filter(p => !p.tratada).length, verificando: st.marcas.some(x => x.verificado_ate == null), conferidoAte: st.marcas.reduce((a, x) => Math.max(a, x.verificado_ate || 0), 0) || null, ultimaRevista: null, revistaComFalha: o.falha, janela: 6, limites: { processos: 300, procuradores: 5 } });
     }
     if (u === '/api/crm/inpi/marcas' && m === 'POST') { const dig = String(body.valor).replace(/\D/g, '');
       if (body.tipo !== 'procurador' && st.marcas.some(x => x.valor === dig)) return J(r, { error: 'esse processo já está na lista' }, 409);
@@ -43,7 +43,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/inpi/publicacoes/lote') { let n = 0; st.pubs.forEach(p => { if (body.ids.includes(p.id)) { n++; if (body.acao === 'tratar') { p.tratada = true; p.lida = true; } if (body.acao === 'reabrir') p.tratada = false; if (body.acao === 'lida') p.lida = true; } }); return J(r, { ok: true, alteradas: n }); }
     return J(r, { ok: true });
   });
-  await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.11'); localStorage.setItem('crm_nov_visto', '2.7.11'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
+  await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   return { pg, st, ctx };
 }
@@ -169,8 +169,9 @@ const menu = (pg) => pg.locator('aside .mi[data-v="inpi"]');
   ok(st.erros.length === 0, 'celular: sem erro de JS', st.erros); await ctx.close();
 
   // ===== 7) tema claro =====
-  ({ pg, st, ctx } = await abrir(b, { claro: true, w: 1280, h: 720 }));
+  ({ pg, st, ctx } = await abrir(b, { claro: true, w: 1280, h: 720, falha: 2920 }));
   await menu(pg).click(); await pg.waitForTimeout(700);
+  ok(/Não estou conseguindo ler a revista nº 2920/.test(await pg.locator('#mkfalha').innerText()) && /noopener/.test(await pg.locator('#mkfalha a').getAttribute('rel')) && await pg.locator('#vw-inpi .iprow').count() === 3, 'revista que o servidor não consegue ler: aviso claro na tela, com o link do INPI, e a lista segue funcionando');
   await pg.screenshot({ path: S + '/fh/inpi-7-claro.png', fullPage: true });
   ok(await semRolagem(pg) && st.erros.length === 0, 'tema claro em 1280x720: sem rolagem lateral e sem erro', st.erros); await ctx.close();
   console.log(process.exitCode ? 'FALHOU' : 'TUDO OK'); await b.close();

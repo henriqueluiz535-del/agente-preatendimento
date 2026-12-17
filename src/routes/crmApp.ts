@@ -6282,7 +6282,7 @@ function carregarInpi(){
     if(MK.ligado&&!MK.pend){
       MK.marcas=d.marcas||[];
       MK.lista=MK.offset?MK.lista.concat(d.publicacoes||[]):(d.publicacoes||[]);
-      MK.total=d.total||0;MK.naoTratadas=d.naoTratadas||0;MK.verificando=!!d.verificando;MK.conferidoAte=d.conferidoAte||null;MK.janela=d.janela||6;MK.limites=d.limites||{};
+      MK.total=d.total||0;MK.naoTratadas=d.naoTratadas||0;MK.verificando=!!d.verificando;MK.conferidoAte=d.conferidoAte||null;MK.falha=d.revistaComFalha||null;MK.janela=d.janela||6;MK.limites=d.limites||{};
       if(!MK.marcas.length&&MK.status!=='acomp')MK.status='acomp';
     }
     desenhaInpi();pintarBadgeInpi();
@@ -6315,6 +6315,7 @@ function desenhaInpi(){
     el.innerHTML=h+mkAcompHtml();return;
   }
   h+='<div class="mkst" id="mkst">'+(MK.verificando?ic('clock',13)+' Procurando nas últimas '+MK.janela+' revistas… a lista atualiza sozinha.':(MK.conferidoAte?ic('check',13)+' Revista conferida até a nº '+esc(String(MK.conferidoAte))+'. A próxima sai na terça-feira.':''))+'</div>';
+  if(MK.falha)h+='<div class="asalerta" id="mkfalha">'+ic('clock',15)+'<span>Não estou conseguindo ler a revista nº '+esc(String(MK.falha))+' no site do INPI. Sigo tentando sozinho, e as revistas seguintes esperam por ela. Enquanto isso, confira essa revista direto no <a href="https://revistas.inpi.gov.br/rpi/" target="_blank" rel="noopener">site do INPI</a>.</span></div>';
   h+=mkAbasHtml();
   if(MK.status==='acomp'){el.innerHTML=h+mkAcompHtml();return}
   h+='<div class="ipfiltros"><input id="mkQ" placeholder="Buscar por nº do processo, nome da marca, titular ou despacho" value="'+esc(MK.q)+'" oninput="buscarInpi(this.value)"/>'+(MK.q?'<button class="btn ghost sm" onclick="MK.q=\\'\\';recarregarInpi()">Limpar busca</button>':'')+'</div>';

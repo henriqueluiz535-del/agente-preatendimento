@@ -290,6 +290,7 @@ body.claro .wvoltar{color:#54656f}
 .modal h3{margin:0 0 4px;font-size:16.5px;font-weight:600}
 .modal .fechar{float:right;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);line-height:1;width:32px;height:32px;border-radius:8px;margin:-6px -8px 0 0}
 .modal .fechar:hover{background:rgba(244,242,236,.07);color:var(--texto)}
+@media(max-width:700px){.modal>.fechar{position:sticky;top:-10px;z-index:3;background:var(--sup3)}}
 .duo{display:flex;gap:8px}.duo>*{flex:1}
 /* ícones / novidades / login extra / status agenda */
 aside button.mi svg{flex-shrink:0;opacity:.9}
@@ -791,6 +792,7 @@ body.claro .wam .wtick.azul{color:#34a5d8}
 .wagrbt.wfechbt{background:transparent;color:#aebac1;border:1px solid rgba(134,150,160,.35);padding:7px 11px;font-weight:600}
 .wagrbt.wfechbt:hover{background:rgba(134,150,160,.14);color:#e9edef}
 .wagrbt.wfechbt.on{background:rgba(0,168,132,.18);border-color:#00a884;color:#e9edef}
+body.claro .wagrbt.wfechbt.on{color:#075e54}
 .wachat{position:relative}
 .wficha{position:absolute;top:58px;right:10px;z-index:6;width:min(350px,calc(100% - 20px));max-height:calc(100% - 72px);overflow:auto;background:#1f2c34;border:1px solid rgba(134,150,160,.28);border-radius:12px;padding:12px 14px 14px;box-shadow:0 14px 34px rgba(0,0,0,.5);color:#e9edef;font-size:13px}
 .wficha .wfhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
@@ -1985,21 +1987,45 @@ function toast(msg,tipo){
 // Janelas: formulário só fecha no X (ou Esc). Clicar fora não fecha mais janela com campo pra preencher —
 // era fácil perder uma tarefa pela metade com um clique sem querer. Se a pessoa já mexeu em algum campo,
 // o X pergunta antes de jogar fora. Janela só de consulta ou de menu (sem campo) continua fechando ao clicar fora.
-var MODAL_SUJO=false;
+var MODAL_SUJO=false,MODAL_MEXEU=false;
+// algum campo está diferente de como a janela abriu? (comentário já enviado volta a ficar vazio e não conta)
+function modalMudou(){
+  var m=document.querySelector('#modal .modal');if(!m)return false;
+  var cs=m.querySelectorAll('input,textarea,select');
+  for(var i=0;i<cs.length;i++){var c=cs[i];
+    if(c.disabled||c.readOnly||c.type==='hidden')continue;
+    if(c.tagName==='SELECT'){var d=0;for(var j=0;j<c.options.length;j++)if(c.options[j].defaultSelected){d=j;break}if(c.selectedIndex!==d)return true}
+    else if(c.type==='checkbox'||c.type==='radio'){if(c.checked!==c.defaultChecked)return true}
+    else if(c.value!==c.defaultValue)return true;
+  }
+  return false;
+}
+// o que a janela mostra agora passa a ser o "original" (formulário que já abre preenchido pelo sistema)
+function modalBase(){
+  MODAL_SUJO=false;MODAL_MEXEU=false;
+  var m=document.querySelector('#modal .modal');if(!m)return;
+  m.querySelectorAll('input,textarea,select').forEach(function(c){
+    if(c.tagName==='SELECT'){for(var j=0;j<c.options.length;j++)c.options[j].defaultSelected=j===c.selectedIndex}
+    else if(c.type==='checkbox'||c.type==='radio')c.defaultChecked=c.checked;
+    else if(c.type!=='file')c.defaultValue=c.value;
+  });
+}
+// MODAL_MEXEU: mudança feita por botão (ex.: marcar pra quem vai a demanda), que não altera nenhum campo
+function modalSujo(){return modalTemCampo()&&(MODAL_MEXEU||(MODAL_SUJO&&modalMudou()))}
 function modalTemCampo(){
   var m=document.querySelector('#modal .modal');
   return !!(m&&m.querySelector('input:not([readonly]):not([type=hidden]):not([disabled]),textarea:not([readonly]):not([disabled]),select:not([disabled])'));
 }
-function fecharModal(){document.getElementById('modal').innerHTML='';MODAL_SUJO=false}
+function fecharModal(){document.getElementById('modal').innerHTML='';MODAL_SUJO=false;MODAL_MEXEU=false}
 // fechar pedido pela pessoa (X ou Esc)
 function fecharModalX(){
-  if(MODAL_SUJO&&modalTemCampo()&&!confirm('Fechar sem salvar? O que você preencheu aqui será perdido.'))return;
+  if(modalSujo()&&!confirm('Fechar sem salvar? O que você preencheu aqui será perdido.'))return;
   fecharModal();
 }
 function abrirModal(html){
   var box=document.getElementById('modal');
   box.innerHTML='<div class="overlay"><div class="modal">'+html+'</div></div>';
-  MODAL_SUJO=false;
+  MODAL_SUJO=false;MODAL_MEXEU=false;
   var ov=box.firstChild,comecouFora=false;
   ov.addEventListener('mousedown',function(ev){comecouFora=ev.target===ov});
   ov.addEventListener('click',function(ev){
@@ -2293,6 +2319,7 @@ document.addEventListener('dragover',function(ev){
   var ini=null,espera=null,sombra=null,cartao=null,idc=null,alvo=null,rolando=null,quadro=null,ultimo=null,semClique=0;
   function acabou(){
     clearTimeout(espera);espera=null;clearInterval(rolando);rolando=null;
+    document.removeEventListener('touchmove',moveu,{passive:false});
     if(sombra){sombra.remove();sombra=null}
     if(alvo){alvo.classList.remove('drag');alvo=null}
     if(cartao){cartao.style.opacity='';cartao=null}
@@ -2301,8 +2328,10 @@ document.addEventListener('dragover',function(ev){
   function colunaEm(x,y){var e=document.elementFromPoint(x,y);return e&&e.closest?e.closest('.col[ondrop]'):null}
   document.addEventListener('touchstart',function(ev){
     acabou();
-    var c=ev.target&&ev.target.closest?ev.target.closest('.leadc[draggable]'):null;if(!c||ev.touches.length!==1)return;
+    // só no Funil: nas Demandas, soltar numa coluna muda o prazo, e isso não pode acontecer por um gesto sem querer
+    var c=ev.target&&ev.target.closest?ev.target.closest('#vw-funil .leadc[draggable]'):null;if(!c||ev.touches.length!==1)return;
     var t=ev.touches[0];ini={x:t.clientX,y:t.clientY};
+    document.addEventListener('touchmove',moveu,{passive:false});
     espera=setTimeout(function(){
       espera=null;if(!ini)return;
       // descobre o id do cartão do mesmo jeito que o arraste com o mouse
@@ -2319,7 +2348,7 @@ document.addEventListener('dragover',function(ev){
       },30);
     },330);
   },{passive:true});
-  document.addEventListener('touchmove',function(ev){
+  function moveu(ev){
     if(!ini)return;var t=ev.touches[0];
     if(!sombra){ // ainda não "pegou": se o dedo andou, era rolagem — desiste
       if(Math.abs(t.clientX-ini.x)>9||Math.abs(t.clientY-ini.y)>9)acabou();
@@ -2329,9 +2358,11 @@ document.addEventListener('dragover',function(ev){
     sombra.style.left=Math.round(t.clientX-sombra.offsetWidth/2)+'px';sombra.style.top=Math.round(t.clientY-26)+'px';
     var c=colunaEm(t.clientX,t.clientY);
     if(c!==alvo){if(alvo)alvo.classList.remove('drag');alvo=c;if(alvo)alvo.classList.add('drag')}
-  },{passive:false});
+  }
   document.addEventListener('touchend',function(ev){
     if(!sombra){acabou();return}
+    // segurou mas não arrastou: é um toque demorado — deixa o toque abrir o cartão normalmente
+    if(!ultimo){acabou();return}
     var col=alvo,id=idc;semClique=Date.now();acabou();
     if(col&&id&&col.ondrop){try{col.ondrop({preventDefault:function(){},dataTransfer:{getData:function(){return id}}})}catch(e){}}
     if(ev.cancelable)ev.preventDefault();
@@ -3201,6 +3232,7 @@ function desenhaListaOutros(){
 }
 // ---------- conversas fechadas (aba "Fechadas") + editar/apagar mensagem ----------
 var FECH={disp:false,msgs:false,mapa:{}};
+function podeAgendaEd(){return !!EU&&(EU.admin||!EU.acessos||EU.acessos.agenda==null||EU.acessos.agenda==='edita')}
 function podeConv(){return !!EU&&(EU.admin||!EU.acessos||EU.acessos.conversas==null||EU.acessos.conversas==='edita')}
 function estaFechada(cid){return !!(cid&&FECH.mapa[cid])}
 function carregarFechadas(){
@@ -3370,14 +3402,14 @@ function marcaConvAberta(){
   if(window.matchMedia&&window.matchMedia('(max-width:800px)').matches)window.scrollTo(0,0);
 }
 function voltarListaConv(){
-  fecharFichaConv();
+  if(!fecharFichaConv(1))return;
   var pos=CONV_POS;
   renderConversas(); // fecha a conversa de verdade: mensagem nova volta a contar como não vista
   var poe=function(){var b=document.getElementById('wlitens');if(b&&!CHAT_ATUAL&&!OUTRO_ATUAL)b.scrollTop=pos};
   poe();setTimeout(poe,350); // a lista pode ser redesenhada quando as prévias chegam
 }
 function abrirChatOutro(cid){
-  fecharFichaConv();
+  if(!fecharFichaConv(1))return;
   OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
   var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
@@ -3538,12 +3570,18 @@ function pintarReplyBar(){
 }
 // ---------- ficha do lead dentro da conversa (etapa, resumo e observações sem sair de Conversas) ----------
 function podeEditarLead(){var A=(EU&&EU.acessos)||null;return !!EU&&(EU.admin||!A||A.comercial==='edita'||A.casos==='edita')}
-function fecharFichaConv(){var f=document.getElementById('wficha');if(f)f.remove();var b=document.getElementById('wfichaBt');if(b)b.classList.remove('on')}
+function fichaConvSuja(){var t=document.getElementById('wf_notas');return !!(t&&!t.readOnly&&t.value!==t.defaultValue)}
+// perguntar=1: fechamento pedido pela pessoa (X, trocar de conversa…) — confere se há observação digitada e não salva
+function fecharFichaConv(perguntar){
+  if(perguntar&&fichaConvSuja()&&!confirm('Fechar a ficha sem salvar as observações que você digitou?'))return false;
+  var f=document.getElementById('wficha');if(f)f.remove();var b=document.getElementById('wfichaBt');if(b)b.classList.remove('on');
+  return true;
+}
 function alternarFichaConv(id){
-  if(document.getElementById('wficha')){fecharFichaConv();return}
+  if(document.getElementById('wficha')){fecharFichaConv(1);return}
   var l=LEADS.find(function(x){return x.id===id});var chat=document.querySelector('.wachat');if(!l||!chat)return;
   var c=l.conversations||{},ed=podeEditarLead();
-  var h='<div class="wfhd"><b>Ficha do lead</b><button class="wfx" onclick="fecharFichaConv()" title="Fechar a ficha" aria-label="Fechar a ficha">×</button></div>'+
+  var h='<div class="wfhd"><b>Ficha do lead</b><button class="wfx" onclick="fecharFichaConv(1)" title="Fechar a ficha" aria-label="Fechar a ficha">×</button></div>'+
     '<div class="wfmeta">'+esc(l.area_juridica||'área não identificada')+' · origem: '+esc(l.origem||'anúncio')+((l.urgencia||'')==='alta'?' · <b style="color:#ff8b80">urgente</b>':'')+'</div>'+
     (l.resumo_caso?'<label>Resumo do caso</label><div class="wfres">'+esc(l.resumo_caso)+'</div>':'')+
     (l.motivo_perda?'<label>Motivo da perda</label><div class="wfres">'+esc(l.motivo_perda)+'</div>':'')+
@@ -3552,7 +3590,7 @@ function alternarFichaConv(id){
        :'<div class="wfres">'+esc(etLabel(l.etapa||'novo'))+'</div>')+
     '<label>Observações</label><textarea id="wf_notas" rows="5" maxlength="4000" placeholder="Contexto pra reunião, detalhes do caso, combinado com o cliente…"'+(ed?'':' readonly')+' oninput="var s=document.getElementById(\\'wf_st\\');if(s)s.textContent=\\'\\'">'+esc(l.notas||'')+'</textarea>'+
     (ed?'<div class="wfbts"><button class="wagrbt" id="wf_bt" onclick="salvarNotasFicha(\\''+id+'\\')">Salvar observações</button><span class="wfst" id="wf_st"></span></div>':'<div class="wfst">Seu acesso aqui é só de consulta.</div>')+
-    '<div class="wfbts wfmais"><button onclick="fecharFichaConv();abrirLead(\\''+id+'\\')">Ficha completa e comentários</button>'+
+    '<div class="wfbts wfmais"><button onclick="if(fecharFichaConv(1))abrirLead(\\''+id+'\\')">Ficha completa e comentários</button>'+
     (l.etapa==='fechado'?'<button onclick="abrirCasoDe(\\''+id+'\\')">Pasta do caso</button>':'')+'</div>';
   var d=document.createElement('div');d.className='wficha';d.id='wficha';d.innerHTML=h;chat.appendChild(d);
   var b=document.getElementById('wfichaBt');if(b)b.classList.add('on');
@@ -3561,7 +3599,7 @@ function salvarNotasFicha(id){
   var t=document.getElementById('wf_notas'),bt=document.getElementById('wf_bt'),st=document.getElementById('wf_st');if(!t)return;
   var v=t.value;if(bt)bt.disabled=true;
   api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({notas:v})})
-    .then(function(){var l=LEADS.find(function(x){return x.id===id});if(l)l.notas=v;if(bt)bt.disabled=false;if(st)st.textContent='Salvo ✓';toast('Observações salvas')})
+    .then(function(){var l=LEADS.find(function(x){return x.id===id});if(l)l.notas=v;t.defaultValue=v;if(bt)bt.disabled=false;if(st)st.textContent='Salvo ✓';toast('Observações salvas')})
     .catch(function(e){if(bt)bt.disabled=false;if(st)st.textContent='';toast(e.message,'erro')});
 }
 function moverEtapaFicha(id){
@@ -3569,14 +3607,16 @@ function moverEtapaFicha(id){
   var etapa=sel.value||'novo',antes=lead.etapa||'novo';
   if(etapa===antes)return;
   // venda fechada e venda perdida têm formulário próprio (valor, motivo): abre o de sempre
-  if(etapa==='fechado'){fecharFichaConv();modalFechamento(lead);return}
-  if(etapa==='perdido'){fecharFichaConv();modalPerda(lead);return}
+  if(etapa==='fechado'){sel.value=antes;if(fecharFichaConv(1))modalFechamento(lead);return}
+  if(etapa==='perdido'){sel.value=antes;if(fecharFichaConv(1))modalPerda(lead);return}
   api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({etapa:etapa})})
     .then(function(){lead.etapa=etapa;toast('Movido pra '+etLabel(etapa))})
     .catch(function(e){sel.value=antes;toast(e.message,'erro')});
 }
 function abrirChat(id){
-  fecharFichaConv();
+  // a mesma conversa redesenhada (ex.: WhatsApp reconectou) não fecha a ficha que a pessoa está preenchendo
+  var fichaFica=id===CHAT_ATUAL&&!!document.getElementById('wficha');
+  if(!fichaFica&&!fecharFichaConv(1))return;
   CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
@@ -3589,6 +3629,7 @@ function abrirChat(id){
     '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
       '<span class="wtx">Agendar reunião</span></button>'+btFecharHd(l.conversation_id,id);
+    if(fichaFica){var fb=document.getElementById('wfichaBt');if(fb)fb.classList.add('on')}
     pintarFotoLead(id,'wavaHd');}
   var rp=document.getElementById('wrpanel');if(rp)rp.classList.add('hidden');
   var ft=document.getElementById('wfoot');
@@ -5020,7 +5061,16 @@ function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JS
 function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
 // Em quantas vezes: de 1 a 24 sem pular nenhuma, e os prazos longos mais comuns
 var VEZES_PARC=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,30,36,48];
+// o que já foi gravado nesta janela (se o salvamento parar no meio, salvar de novo não repete a entrada)
+var PC={entFeita:false,ids:[]};
+// divisão automática: quanto fica a última parcela pra soma fechar com o total (0 = não precisa de ajuste)
+function pcUltima(rest,n,v){
+  if(!(n>1)||!(rest>0)||Math.round(v*100)!==Math.round(rest/n*100))return 0;
+  var u=Math.round((rest-v*(n-1))*100)/100;
+  return u>0&&Math.round(u*100)!==Math.round(v*100)?u:0;
+}
 function modalParcela(leadId){
+  PC={entFeita:false,ids:[]};
   var ops='<option value="">(sem vínculo com cliente)</option>';
   LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
     if(l.nome)ops+='<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
@@ -5050,13 +5100,15 @@ function pcMudou(recalc){
   var v=numF('pc_valor'),venc=(document.getElementById('pc_venc')||{}).value||'',res=document.getElementById('pc_res');
   var el=document.getElementById('pc_entpg_l');if(el)el.classList.toggle('hidden',!(ent>0));
   var t='';
+  var ult=tot>0?pcUltima(rest,n,v):0;
   if(tot>0&&ent>tot)t='A entrada é maior que o valor total.';
+  else if(ent>0&&tot>0&&rest===0)t='Só a entrada de <b>'+brl(ent)+'</b>, sem parcelas.';
   else if(v>0){
-    t=(ent>0?'Entrada de <b>'+brl(ent)+'</b> + ':'')+'<b>'+(n===1?'1 parcela de ':n+'x de ')+brl(v)+'</b>';
+    t=(ent>0?'Entrada de <b>'+brl(ent)+'</b> + ':'')+'<b>'+(n===1?'1 parcela de ':ult?(n-1)+'x de ':n+'x de ')+brl(v)+(ult?' e a última de '+brl(ult):'')+'</b>';
     if(/^\\d{4}-\\d{2}-\\d{2}$/.test(venc))t+=n===1?' · vence em '+fhData(venc):' · 1ª em '+fhData(venc)+' · última em '+fhData(fhVenc(venc,n-1));
-    var soma=Math.round((n*v+ent)*100)/100;
+    var soma=Math.round(((ult?(n-1)*v+ult:n*v)+ent)*100)/100;
     t+='<div class="mini" style="margin-top:4px">Total lançado: '+brl(soma)+(tot>0&&Math.abs(soma-tot)>0.009?' — o valor total informado é '+brl(tot)+' (diferença de '+brl(Math.abs(soma-tot))+', por causa do arredondamento ou de ajuste na parcela)':'')+'</div>';
-  }else if(ent>0&&tot>0&&rest===0)t='Só a entrada de <b>'+brl(ent)+'</b>, sem parcelas.';
+  }
   if(res){res.innerHTML=t;res.classList.toggle('hidden',!t)}
 }
 function salvarParcela(){
@@ -5068,24 +5120,32 @@ function salvarParcela(){
   if(tot>0&&ent>tot){er.textContent='A entrada é maior que o valor total.';return}
   var soEntrada=ent>0&&tot>0&&Math.round((tot-ent)*100)===0;
   if(!soEntrada&&!(v>0)){er.textContent='Informe o valor total ou o valor de cada parcela.';return}
-  if(!venc){er.textContent='Informe o vencimento.';return}
+  if(!/^(20\\d{2}|2100)-\\d{2}-\\d{2}$/.test(venc)){er.textContent=venc?'Confira o 1º vencimento: o ano precisa ter 4 números (ex.: 2027).':'Informe o vencimento.';return}
   var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&lead);var formaAs=asFormaVal('pc');
   if(comAsaas&&!formaAs){er.textContent='Ligue pelo menos uma forma de pagamento.';return}
   if(bt){bt.disabled=true;bt.textContent='Salvando…'}
-  var ids=[];
+  var ids=PC.ids;
   var passo=Promise.resolve();
-  // entrada: uma parcela à parte, vencendo hoje (já marcada como paga, se for o caso)
-  if(ent>0)passo=passo.then(function(){
+  // entrada: uma parcela à parte, vencendo hoje (já marcada como paga, se for o caso). Gravada uma vez só:
+  // se as parcelas falharem depois, salvar de novo não lança a entrada em dobro.
+  if(ent>0&&!PC.entFeita)passo=passo.then(function(){
     var be={lead_id:lead,descricao:(desc?desc+' — ':'')+'Entrada',valor:ent,vencimento:hojeISOf(),repetir:1};if(entPaga)be.status='pago';
-    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(be)}).then(function(d){if(!entPaga&&d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
+    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(be)}).then(function(d){
+      PC.entFeita=true;
+      ['pc_ent','pc_entpg','pc_lead'].forEach(function(i){var c=document.getElementById(i);if(c)c.disabled=true});
+      if(!entPaga&&d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
   });
   if(!soEntrada)passo=passo.then(function(){
-    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:lead,descricao:desc,valor:v,vencimento:venc,repetir:n})}).then(function(d){if(d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
+    var bp={lead_id:lead,descricao:desc,valor:v,vencimento:venc,repetir:n};
+    // divisão que não dá conta redonda: os centavos vão na última parcela, pra soma fechar com o combinado
+    var rest=Math.max(0,Math.round((tot-ent)*100)/100);
+    if(tot>0&&pcUltima(rest,n,v))bp.soma=rest;
+    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(bp)}).then(function(d){if(d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
   });
   passo.then(function(){fecharModal();toast(ent>0&&!soEntrada?'Entrada e parcelas lançadas':'Parcelas criadas');
     if(comAsaas&&ids.length){gerarCobrancaAsaas(ids,null,formaAs);return}
     if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
-   .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}er.textContent=e.message+(ids.length?' (uma parte já foi lançada — confira em Honorários antes de salvar de novo)':'')});
+   .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}er.textContent=e.message+(PC.entFeita?' — a entrada já foi lançada. Corrija o que falta e salve de novo: só as parcelas serão criadas.':'')});
 }
 
 // =============== ASAAS (cobrança, WhatsApp de avisos e régua) ===============
@@ -5481,12 +5541,16 @@ function gcalUrl(titulo,inicio,local,notas,leadNome){
     '&details='+encodeURIComponent((notas?notas+'\\n\\n':'')+'Agendado pelo CRM HENRIQUECER');
 }
 function abrirNoGoogle(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var e=evAchar(id);if(!e)return;
   var leadNome=(e.leads&&e.leads.nome)||'';
   window.open(gcalUrl(e.titulo,e.inicio,e.local,e.notas,leadNome),'_blank');
 }
 // =============== AUDIÊNCIAS: destaque no Painel, criar pela demanda, avisar o cliente ===============
-var AUD={lista:[],avisados:{}};
+var AUD={lista:[],avisados:{},ev:{}};
+// o compromisso pode estar na Agenda (mês na tela), no bloco de audiências do Painel (90 dias) ou ter acabado de ser criado
+function evAchar(id){return EVENTOS.find(function(x){return x.id===id})||AUD.lista.find(function(x){return x.id===id})||AUD.ev[id]||null}
+function evAplicar(id,mud){[EVENTOS.find(function(x){return x.id===id}),AUD.lista.find(function(x){return x.id===id}),AUD.ev[id]].forEach(function(o){if(o)Object.assign(o,mud)})}
+function evTirar(id){EVENTOS=EVENTOS.filter(function(x){return x.id!==id});AUD.lista=AUD.lista.filter(function(x){return x.id!==id});delete AUD.ev[id]}
 function leadTemWhats(id){var l=LEADS.find(function(x){return x.id===id});return !!(l&&l.conversation_id&&l.conversations&&l.conversations.contato)}
 function quandoFalta(dt){
   var h0=new Date();h0.setHours(0,0,0,0);var d0=new Date(dt);d0.setHours(0,0,0,0);
@@ -5518,16 +5582,16 @@ function carregarAudiencias(){
 }
 function abrirAudPainel(id){
   var e=AUD.lista.find(function(x){return x.id===id});if(!e)return;
-  if(!EVENTOS.some(function(x){return x.id===id}))EVENTOS=EVENTOS.concat([e]);
   // no Painel a lista de clientes pode não estar carregada ainda (é ela que diz se o cliente tem WhatsApp)
   if(LEADS.length)abrirEvento(id);else carregarLeads().then(function(){abrirEvento(id)}).catch(function(){abrirEvento(id)});
 }
-// Demanda → audiência: abre o agendamento já como audiência, com o cliente e a data da demanda
+// Demanda → audiência: abre o agendamento já como audiência, com o cliente. A data e a hora ficam em branco de propósito:
+// o prazo da demanda é um prazo interno, não a data da audiência — quem informa é o advogado.
 function audienciaDaDemanda(id){
   var d=DEMANDAS.find(function(x){return x.id===id});if(!d)return;
-  if(MODAL_SUJO&&!confirm('Há alterações não salvas nesta demanda. Continuar sem salvar?'))return;
+  if(modalSujo()&&!confirm('Há alterações não salvas nesta demanda. Continuar sem salvar?'))return;
   var nomeLead=(d.leads&&d.leads.nome)||'';
-  modalAgendar(d.lead_id||'',{tipo:'audiencia',titulo:'Audiência'+(nomeLead?' — '+nomeLead:''),data:d.prazo?String(d.prazo).slice(0,10):'',notas:'Criada a partir da demanda: '+String(d.titulo||'')});
+  modalAgendar(d.lead_id||'',{tipo:'audiencia',titulo:'Audiência'+(nomeLead?' — '+nomeLead:''),notas:'Criada a partir da demanda: '+String(d.titulo||'')});
 }
 // Avisar o cliente do compromisso pelo WhatsApp do escritório (o advogado revisa o texto antes)
 function textoAvisoEvento(e){
@@ -5543,7 +5607,7 @@ function textoAvisoEvento(e){
     'Qualquer dúvida, é só responder por aqui.'+(esc_?'\\n\\n'+esc_:'');
 }
 function avisarEvento(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e||!e.lead_id)return;
+  var e=evAchar(id);if(!e||!e.lead_id)return;
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' Avisar o cliente'+(e.tipo==='audiencia'?' da audiência':'')+'</h3>'+
    '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua. Confira a data, a hora e o local, e edite à vontade antes de enviar.</p>'+
    '<label>Mensagem</label><textarea id="ae_tx" rows="9">'+esc(textoAvisoEvento(e))+'</textarea>'+
@@ -5551,9 +5615,10 @@ function avisarEvento(id){
    '<div class="duo" style="margin-top:10px"><button class="btn" id="ae_bt" onclick="enviarAvisoEvento(\\''+e.id+'\\')">Enviar pro cliente</button><button class="btn ghost" onclick="fecharModal()">Agora não</button></div>');
 }
 function enviarAvisoEvento(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e||!e.lead_id)return;
+  var e=evAchar(id);
   var tx=((document.getElementById('ae_tx')||{}).value||'').trim();
   var er=document.getElementById('ae_err'),bt=document.getElementById('ae_bt');
+  if(!e||!e.lead_id){if(er)er.textContent='Não encontrei mais este compromisso. Feche esta janela e abra o compromisso de novo.';return}
   if(!tx){if(er)er.textContent='Escreva a mensagem.';return}
   if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Enviando…'}
   api('/api/crm/leads/'+e.lead_id+'/responder',{method:'POST',body:JSON.stringify({texto:tx})})
@@ -5562,7 +5627,7 @@ function enviarAvisoEvento(id){
       // fica registrado no próprio compromisso (se não der pra gravar, o aviso já foi enviado do mesmo jeito)
       var agora=new Date();var marca='Cliente avisado pelo WhatsApp em '+agora.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
       var notas=(e.notas?String(e.notas).trim()+'\\n':'')+marca;
-      api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({notas:notas})}).then(function(){e.notas=notas}).catch(function(){});
+      api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({notas:notas})}).then(function(){evAplicar(id,{notas:notas});e.notas=notas}).catch(function(){});
     })
     .catch(function(err){if(bt){bt.disabled=false;bt.textContent='Enviar pro cliente'}if(er)er.textContent=err.message});
 }
@@ -5586,6 +5651,7 @@ function modalAgendar(leadId,pre){
     if(pre.data&&/^\\d{4}-\\d{2}-\\d{2}$/.test(pre.data)&&g('a_data'))g('a_data').value=pre.data;
     if(pre.notas&&g('a_notas'))g('a_notas').value=pre.notas;
     if(pre.tipo==='audiencia'&&g('a_loc'))g('a_loc').value='';
+    modalBase();
   }
 }
 function salvarEvento(){
@@ -5613,14 +5679,14 @@ function salvarEvento(){
       carregarAudiencias();
       // audiência com cliente que tem WhatsApp: já oferece avisar (o advogado confere o texto e decide)
       if(novo&&novo.id&&body.tipo==='audiencia'&&body.lead_id&&leadTemWhats(body.lead_id)&&podeConv()){
-        if(!EVENTOS.some(function(x){return x.id===novo.id}))EVENTOS=EVENTOS.concat([novo]);
+        AUD.ev[novo.id]=novo;
         setTimeout(function(){avisarEvento(novo.id)},350);
       }})
     .catch(function(e){if(abaGoogle)try{abaGoogle.close()}catch(e2){}
       document.getElementById('a_erro').textContent='Erro: '+e.message});
 }
 function abrirEvento(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var e=evAchar(id);if(!e)return;
   var dt=new Date(e.inicio);var s=stEv(e);
   var rot={pendente:'Pendente',realizada:'Realizada',nao_compareceu:'Não compareceu'};
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+tipoEvLabel(e)+'</h3>'+
@@ -5638,7 +5704,7 @@ function abrirEvento(id){
   abrirModal(h);
 }
 function modalEditarEvento(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var e=evAchar(id);if(!e)return;
   var dt=new Date(e.inicio);
   var pad=function(n){return (n<10?'0':'')+n};
   var vd=dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());
@@ -5658,24 +5724,24 @@ function salvarEdicaoEvento(id){
   var tit=((document.getElementById('ee_tit')||{}).value||'').trim();
   var er=document.getElementById('ee_erro');
   if(!tit||!data||!hora){if(er)er.textContent='Preencha título, data e hora.';return}
-  api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({titulo:tit,inicio:new Date(data+'T'+hora).toISOString(),
-    local:(document.getElementById('ee_loc')||{}).value,notas:(document.getElementById('ee_notas')||{}).value})})
-    .then(function(){fecharModal();renderAgenda();toast('Compromisso atualizado')})
+  var mud={titulo:tit,inicio:new Date(data+'T'+hora).toISOString(),local:(document.getElementById('ee_loc')||{}).value,notas:(document.getElementById('ee_notas')||{}).value};
+  api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify(mud)})
+    .then(function(){evAplicar(id,mud);fecharModal();renderAgenda();carregarAudiencias();toast('Compromisso atualizado')})
     .catch(function(e){if(er)er.textContent='Erro: '+e.message});
 }
 function marcarEvento(id,s){
-  api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({status:s,concluido:s==='realizada'})}).then(function(){fecharModal();renderAgenda()}).catch(function(e){toast(e.message,'erro')});
+  api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({status:s,concluido:s==='realizada'})}).then(function(){evAplicar(id,{status:s,concluido:s==='realizada'});fecharModal();renderAgenda();carregarAudiencias()}).catch(function(e){toast(e.message,'erro')});
 }
 function adiarEvento(id){
-  var e=EVENTOS.find(function(x){return x.id===id});if(!e)return;
+  var e=evAchar(id);if(!e)return;
   var novo=new Date(new Date(e.inicio).getTime()+86400000);
   api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({inicio:novo.toISOString()})})
-    .then(function(){fecharModal();renderAgenda();toast('Adiado pra '+novo.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}))})
+    .then(function(){evAplicar(id,{inicio:novo.toISOString()});fecharModal();renderAgenda();carregarAudiencias();toast('Adiado pra '+novo.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}))})
     .catch(function(e2){toast(e2.message,'erro')});
 }
 function excluirEvento(id){
   if(!confirm('Excluir este compromisso?'))return;
-  api('/api/crm/eventos/'+id,{method:'DELETE'}).then(function(){fecharModal();renderAgenda()}).catch(function(e){toast(e.message,'erro')});
+  api('/api/crm/eventos/'+id,{method:'DELETE'}).then(function(){evTirar(id);fecharModal();renderAgenda();carregarAudiencias()}).catch(function(e){toast(e.message,'erro')});
 }
 
 // =============== DEMANDAS ===============
@@ -5723,7 +5789,7 @@ function pintarPraQuem(){
     return '<button type="button" class="pq'+(on?' on':'')+'"'+(trav?' title="Faz parte do grupo escolhido"':'')+' onclick="alternarPq(\\''+m.id+'\\')">'+(on?ic('check',12)+' ':'')+esc(String(m.nome||'').split(/\\s+/).slice(0,2).join(' '))+(m.id===euId()?' (eu)':'')+'</button>';
   }).join('');
 }
-function alternarPq(id){var i=ENV_TMP.indexOf(id);if(i>-1)ENV_TMP.splice(i,1);else ENV_TMP.push(id);pintarPraQuem()}
+function alternarPq(id){var i=ENV_TMP.indexOf(id);if(i>-1)ENV_TMP.splice(i,1);else ENV_TMP.push(id);MODAL_MEXEU=true;pintarPraQuem()}
 function camposPraQuem(body){
   if(PQ_RO)return body;
   if(!usaPraQuem()){var r=document.getElementById('d_resp');body.responsavel=r?r.value.trim():'';return body}
@@ -6925,7 +6991,7 @@ function abrirDemanda(id){
   '<div class="dmfoot"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
   (d.status==='a_fazer'?'<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'em_andamento\\')">Iniciar</button>':'')+
   botaoFeito+
-  '<button class="btn ghost sm" id="dmAud" title="Abre a Agenda já como audiência, com o cliente e a data desta demanda" onclick="audienciaDaDemanda(\\''+d.id+'\\')">'+ic('scale',13)+' Criar audiência</button>'+
+  (podeAgendaEd()?'<button class="btn ghost sm" id="dmAud" title="Abre o agendamento já como audiência, com o cliente desta demanda. A data e a hora você informa" onclick="audienciaDaDemanda(\\''+d.id+'\\')">'+ic('scale',13)+' Criar audiência</button>':'')+
   (podeApagar?'<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button>':'')+'</div>'+
   histHtml(d.id);
   abrirModal(h);

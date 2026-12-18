@@ -80,6 +80,16 @@ const col = (pg, et) => pg.locator('#vw-funil .col[data-et="' + et + '"]');
   await toque('touchEnd'); await pg.waitForTimeout(700);
   ok(st.posts.some(p => p[0] === 'PATCH' && p[2].etapa === 'qualificado') && await pg.locator('.modal').count() === 0, 'soltou: o lead muda de etapa e nenhum card abre por engano', st.posts);
   ok(!(await pg.evaluate(() => document.body.classList.contains('arrastando'))) && await pg.locator('body > .leadc').count() === 0, 'nada fica "preso" na tela depois de soltar');
+  // segurar um pouco mais e soltar sem arrastar: é um toque — o cartão abre
+  a = await centro(card(pg, 'Carla Lima')); const nP = st.posts.length;
+  await toque('touchStart', a.x, a.y); await pg.waitForTimeout(400); await toque('touchEnd'); await pg.waitForTimeout(600);
+  ok(await pg.locator('.modal').count() === 1 && st.posts.length === nP && !(await pg.evaluate(() => document.body.classList.contains('arrastando'))), 'celular: toque demorado sem arrastar abre o cartão (não "engole" o toque)');
+  await pg.locator('.modal .fechar').tap().catch(() => {}); await pg.waitForTimeout(300);
+  // cartão arrastável fora do Funil (ex.: Demandas, onde soltar muda prazo): o dedo NÃO arrasta
+  await pg.evaluate(() => { const d = document.createElement('div'); d.className = 'leadc'; d.id = 'foraFunil'; d.setAttribute('draggable', 'true'); d.ondragstart = e => e.dataTransfer.setData('text', 'x'); d.textContent = 'demanda'; d.style.cssText = 'position:fixed;left:20px;top:300px;width:200px;height:60px;z-index:9999'; document.body.appendChild(d); });
+  await toque('touchStart', 100, 330); await pg.waitForTimeout(450);
+  ok(!(await pg.evaluate(() => document.body.classList.contains('arrastando'))), 'celular: fora do Funil o toque não vira arraste (nas Demandas, soltar mudaria o prazo)');
+  await toque('touchEnd'); await pg.evaluate(() => document.getElementById('foraFunil').remove()); await pg.waitForTimeout(200);
   // levar até uma coluna fora da tela: o quadro rola sozinho na borda
   a = await centro(card(pg, 'Maria Aparecida'));
   await toque('touchStart', a.x, a.y); await pg.waitForTimeout(450); await toque('touchMove', 380, a.y + 20); await pg.waitForTimeout(1400);

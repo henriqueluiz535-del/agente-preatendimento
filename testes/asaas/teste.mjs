@@ -89,6 +89,17 @@ r = await call('fran', 'PATCH', '/parcelas/' + P1, { vencimento: '2027-02-30' })
 r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: '2027-13-45', valor: 100 }); ok(r.st === 400, 'vencimento impossível (mês 13) é recusado, sem erro 500', r);
 r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(300), valor: 1e999 }); ok(r.st === 400, 'valor absurdo é recusado', r);
 r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(300), valor: 200000000 }); ok(r.st === 400, 'valor acima do teto é recusado', r);
+// centavos na última parcela (soma): R$ 1.000 em 3x = 333,33 + 333,33 + 333,34
+r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(400), valor: 333.33, repetir: 3, soma: 1000, descricao: 'Centavos' });
+{ const vs = (r.j.parcelas || []).slice().sort((a, b) => a.vencimento < b.vencimento ? -1 : 1).map(p => p.valor);
+  ok(r.st === 200 && vs.length === 3 && vs[0] === 333.33 && vs[1] === 333.33 && vs[2] === 333.34 && Math.round(vs.reduce((a, b) => a + b, 0) * 100) === 100000, 'soma informada: os centavos vão na última parcela e o total fecha', r);
+  for (const p of r.j.parcelas || []) await call('fran', 'DELETE', '/parcelas/' + p.id); }
+r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(400), valor: 333.33, repetir: 3, soma: 5000 }); ok(r.st === 400, 'soma que não bate com as parcelas (diferença maior que centavos) é recusada', r);
+r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(400), valor: 333.33, repetir: 3, soma: -10 }); ok(r.st === 400, 'soma negativa é recusada', r);
+r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(400), valor: 333.33, repetir: 3, soma: 'abc' }); ok(r.st === 400, 'soma que não é número é recusada', r);
+r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(400), valor: 500, repetir: 1, soma: 9999 });
+ok(r.st === 200 && r.j.parcelas.length === 1 && r.j.parcelas[0].valor === 500, 'parcela única ignora a soma (o valor é o informado)', r);
+for (const p of r.j.parcelas || []) await call('fran', 'DELETE', '/parcelas/' + p.id);
 r = await call('fran', 'POST', '/parcelas', { lead_id: SAULO, vencimento: dia(300), valor: 10.126, repetir: 2.7, descricao: 'Teste de limites' }); ok(r.st === 200 && r.j.parcelas.length === 2 && r.j.parcelas[0].valor === 10.13 && /\(1\/2\)$/.test(r.j.parcelas[0].descricao), 'repetir quebrado vira número inteiro e o valor é arredondado pra centavos', r.j);
 for (const x of r.j.parcelas) await call('fran', 'DELETE', '/parcelas/' + x.id);
 const P2 = await novaParcela(SAULO, dia(-3), 800, 'Honorários atrasada');

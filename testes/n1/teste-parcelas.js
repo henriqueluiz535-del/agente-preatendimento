@@ -54,7 +54,11 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   // arredondamento, entrada maior que o total, só entrada, só valor da parcela
   ({ pg, st, ctx } = await abrir(b));
   await pg.fill('#pc_total', '1000'); await pg.selectOption('#pc_rep', '3'); await pg.waitForTimeout(150);
-  t = await res(pg); ok(await pg.locator('#pc_valor').inputValue() === '333.33' && /3x de R\$\s?333,33/.test(t) && /diferença de R\$\s?0,01/.test(t), 'R$ 1.000 em 3x: 3x de R$ 333,33 e avisa a diferença de 1 centavo', t);
+  t = await res(pg); ok(await pg.locator('#pc_valor').inputValue() === '333.33' && /2x de R\$\s?333,33 e a última de R\$\s?333,34/.test(t) && /Total lançado: R\$\s?1\.000,00/.test(t) && !/diferença/.test(t), 'R$ 1.000 em 3x: 2x de R$ 333,33 e a última de R$ 333,34 — a soma fecha em R$ 1.000,00', t);
+  await pg.click('#pc_bt'); await pg.waitForTimeout(600);
+  ok(st.posts.length === 1 && st.posts[0][2].valor === 333.33 && st.posts[0][2].repetir === 3 && st.posts[0][2].soma === 1000, 'ao salvar, o servidor recebe a soma (R$ 1.000) pra pôr os centavos na última parcela', st.posts[0]); await ctx.close();
+  ({ pg, st, ctx } = await abrir(b));
+  await pg.fill('#pc_total', '1000'); await pg.selectOption('#pc_rep', '3'); await pg.waitForTimeout(150);
   await pg.fill('#pc_valor', '333.34'); await pg.waitForTimeout(150);
   ok(/3x de R\$\s?333,34/.test(await res(pg)) && await pg.locator('#pc_total').inputValue() === '1000', 'dá pra ajustar o valor da parcela na mão; o total informado não muda');
   await pg.fill('#pc_ent', '1500'); await pg.waitForTimeout(150); await pg.click('#pc_bt'); await pg.waitForTimeout(300);
@@ -75,7 +79,24 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   // a segunda gravação falha: avisa que parte já foi lançada
   ({ pg, st, ctx } = await abrir(b, { falhaNa2: true }));
   await pg.fill('#pc_total', '3000'); await pg.fill('#pc_ent', '600'); await pg.selectOption('#pc_rep', '4'); await pg.click('#pc_bt'); await pg.waitForTimeout(800);
-  ok(/vencimento inválido/.test(await pg.locator('#pc_erro').innerText()) && /uma parte já foi lançada/.test(await pg.locator('#pc_erro').innerText()) && await pg.locator('#pc_bt').isEnabled(), 'se as parcelas falharem depois da entrada: avisa que uma parte já foi lançada, pra não duplicar', await pg.locator('#pc_erro').innerText()); await ctx.close();
+  await pg.locator('#pc_entpg').check().catch(() => {});
+  ok(/vencimento inválido/.test(await pg.locator('#pc_erro').innerText()) && /a entrada já foi lançada/.test(await pg.locator('#pc_erro').innerText()) && await pg.locator('#pc_bt').isEnabled() && await pg.locator('#pc_ent').isDisabled(), 'se as parcelas falharem depois da entrada: avisa que a entrada já foi lançada e trava o campo da entrada', await pg.locator('#pc_erro').innerText());
+  await pg.click('#pc_bt'); await pg.waitForTimeout(800);
+  const PR = st.posts.filter(p => p[1] === '/api/crm/parcelas');
+  ok(PR.length === 3 && PR.filter(p => /Entrada/.test(p[2].descricao || '')).length === 1 && PR[2][2].repetir === 4 && PR[2][2].valor === 600 && await pg.locator('#modal .modal').count() === 0, 'salvando de novo: só as parcelas são criadas — a entrada NÃO é lançada em dobro', PR.map(p => p[2])); await ctx.close();
+  // entrada já recebida + falha: mesmo cuidado (era o caso que duplicava sem aviso)
+  ({ pg, st, ctx } = await abrir(b, { falhaNa2: true }));
+  await pg.fill('#pc_total', '7000'); await pg.fill('#pc_ent', '2000'); await pg.locator('#pc_entpg').check(); await pg.selectOption('#pc_rep', '5'); await pg.click('#pc_bt'); await pg.waitForTimeout(800);
+  ok(/a entrada já foi lançada/.test(await pg.locator('#pc_erro').innerText()), 'entrada marcada como recebida + falha nas parcelas: o aviso aparece do mesmo jeito');
+  await pg.click('#pc_bt'); await pg.waitForTimeout(800);
+  ok(st.posts.filter(p => p[1] === '/api/crm/parcelas' && p[2].status === 'pago').length === 1, 'e a entrada paga continua sendo uma só', st.posts.map(p => p[2])); await ctx.close();
+  // ano digitado errado: barra antes de gravar qualquer coisa
+  ({ pg, st, ctx } = await abrir(b));
+  await pg.fill('#pc_total', '7000'); await pg.fill('#pc_ent', '2000'); await pg.selectOption('#pc_rep', '5'); await pg.fill('#pc_venc', '0026-05-10'); await pg.click('#pc_bt'); await pg.waitForTimeout(400);
+  ok(/ano precisa ter 4 números/.test(await pg.locator('#pc_erro').innerText()) && st.posts.length === 0, 'vencimento com ano errado (0026): avisa e não grava nem a entrada', [await pg.locator('#pc_erro').innerText(), st.posts]);
+  // entrada igual ao total: o resumo diz o mesmo que vai ser gravado
+  await pg.fill('#pc_venc', '2027-05-10'); await pg.fill('#pc_ent', '7000'); await pg.fill('#pc_valor', '300'); await pg.waitForTimeout(200);
+  ok(/Só a entrada de R\$\s?7\.000,00/.test(await res(pg)) && !/1 parcela|x de/.test(await res(pg)), 'entrada igual ao total: o resumo mostra só a entrada (o mesmo que será gravado)', await res(pg)); await ctx.close();
 
   // celular
   ({ pg, st, ctx } = await abrir(b, { w: 390, h: 844, cel: true }));

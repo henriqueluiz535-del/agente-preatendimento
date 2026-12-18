@@ -88,7 +88,7 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   await pg.locator('#wlitens .witem', { hasText: 'Saulo Pereira' }).click(); await pg.waitForTimeout(600);
   lista = await caixa(pg, '.walist'); chat = await caixa(pg, '.wachat');
   ok(lista.vis && chat.vis && chat.left >= lista.right - 2 && !(await pg.locator('.wvoltar').isVisible()), 'computador: abrir conversa mantém a lista ao lado e não mostra botão de voltar', { lista, chat });
-  ok(/Agendar reunião/.test(await pg.locator('.wagrbt').first().innerText()), 'computador: o botão Agendar reunião continua com o texto');
+  ok(/Agendar reunião/.test(await pg.locator('.wagrbt:not(.wfechbt)').first().innerText()), 'computador: o botão Agendar reunião continua com o texto');
   ok(erros.length === 0, 'computador: sem erro de JS', erros); await ctx.close();
   await b.close(); console.log(process.exitCode ? 'FALHOU' : 'TUDO OK');
 })();

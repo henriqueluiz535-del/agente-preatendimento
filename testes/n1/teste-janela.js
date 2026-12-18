@@ -69,5 +69,31 @@ const fora = (pg) => pg.mouse.click(12, 400); // canto da tela, em cima do fundo
   await pg.evaluate(() => modalNovoLead()); await pg.waitForTimeout(400); await pg.touchscreen.tap(195, 8); await pg.waitForTimeout(400);
   ok(await aberta(pg) === 1 && st.erros.length === 0, 'celular: formulário de novo lead não fecha ao tocar fora', st.erros);
   await ctx.close();
+  // ===== pergunta só quando há mesmo algo diferente =====
+  ({ pg, st, ctx } = await abrir(b));
+  await pg.evaluate(() => irPara('demandas')); await pg.waitForTimeout(700);
+  await pg.evaluate(() => modalNovaDemanda()); await pg.waitForTimeout(400);
+  await pg.fill('#d_tit', 'rascunho'); await pg.fill('#d_tit', ''); await pg.locator('#modal .modal > .fechar').click(); await pg.waitForTimeout(300);
+  ok(st.dialogos.length === 0 && await aberta(pg) === 0, 'digitei e apaguei (ficou como estava): o X fecha sem perguntar', st.dialogos);
+  // mudança feita por botão (sem campo) também conta
+  await pg.evaluate(() => { abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>x</h3><input id="zz"/><button id="zzb" onclick="MODAL_MEXEU=true">marcar</button>'); }); await pg.waitForTimeout(200);
+  st.aceitar = false; await pg.click('#zzb'); await pg.locator('#modal .modal > .fechar').click(); await pg.waitForTimeout(300);
+  ok(st.dialogos.length === 1 && await aberta(pg) === 1, 'mudança feita por botão (ex.: marcar pra quem vai a demanda): o X pergunta antes de descartar');
+  st.aceitar = true; await pg.locator('#modal .modal > .fechar').click(); await pg.waitForTimeout(300);
+  // formulário que o sistema já abre preenchido não conta como "mexido"
+  await pg.evaluate(() => modalAgendar('', { tipo: 'audiencia', titulo: 'Audiência — Fulano', notas: 'origem' })); await pg.waitForTimeout(300);
+  const nd = st.dialogos.length; await pg.fill('#a_hora', '10:00'); await pg.fill('#a_hora', ''); await pg.locator('#modal .modal > .fechar').click(); await pg.waitForTimeout(300);
+  ok(st.dialogos.length === nd && await aberta(pg) === 0 && st.erros.length === 0, 'formulário que já abre preenchido pelo sistema: sem mudança de verdade, fecha sem perguntar', st.erros);
+  await ctx.close();
+  // celular: o X acompanha a rolagem de um formulário comprido
+  ({ pg, st, ctx } = await abrir(b, { w: 390, h: 700, cel: true }));
+  await pg.evaluate(() => { abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Formulário comprido</h3>' + Array.from({ length: 30 }, (_, i) => '<label>Campo ' + i + '</label><input/>').join('')); }); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { const m = document.querySelector('#modal .modal'); m.scrollTop = m.scrollHeight; }); await pg.waitForTimeout(300);
+  const xb = await pg.locator('#modal .modal > .fechar').boundingBox();
+  ok(xb && xb.y >= 0 && xb.y < 200, 'celular: com o formulário rolado até o fim, o X continua na tela', xb);
+  await pg.screenshot({ path: BAT + '/fh/janela-x-celular.png' });
+  await pg.locator('#modal .modal > .fechar').tap(); await pg.waitForTimeout(300);
+  ok(await aberta(pg) === 0, 'e fecha ao tocar');
+  await ctx.close();
   console.log(process.exitCode ? 'FALHOU' : 'TUDO OK'); await b.close();
 })();

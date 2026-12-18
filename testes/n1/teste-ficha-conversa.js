@@ -8,7 +8,8 @@ async function abrir(b, o) {
   o = Object.assign({ w: 1366, h: 768, cel: false, comercial: 'edita', casos: 'edita', admin: true, falha: false }, o || {});
   const ctx = await b.newContext({ viewport: { width: o.w, height: o.h }, isMobile: !!o.cel, hasTouch: !!o.cel, locale: 'pt-BR' });
   const pg = await ctx.newPage(); const st = { erros: [], posts: [] };
-  pg.on('pageerror', e => st.erros.push(e.message)); pg.on('dialog', d => d.accept());
+  st.dialogos = []; st.aceitar = true;
+  pg.on('pageerror', e => st.erros.push(e.message)); pg.on('dialog', d => { st.dialogos.push(d.message()); st.aceitar ? d.accept() : d.dismiss(); });
   const J = (r, x, code) => r.fulfill({ status: code || 200, contentType: 'application/json', body: JSON.stringify(x) });
   const leads = [
     { id: 'l1', nome: 'Maria Aparecida dos Santos Oliveira Albuquerque de Vasconcelos', etapa: 'qualificado', area_juridica: 'previdenciário', origem: 'Instagram', urgencia: 'alta', resumo_caso: 'Aposentadoria negada pelo INSS em março. <img src=x onerror=alert(1)> Tem 28 anos de contribuição.', notas: 'Prefere ligação depois das 18h.', conversation_id: 'c1', updated_at: iso(2), conversations: { contato: '5582999110001', status: 'encaminhado' } },
@@ -85,6 +86,16 @@ const dentro = (pg) => pg.evaluate(() => { const f = document.getElementById('wf
   await pg.locator('#wficha .wfmais button').first().click(); await pg.waitForTimeout(500);
   ok(await pg.locator('#modal .modal').count() === 1 && /Saulo Pereira/.test(await pg.locator('#modal .modal').innerText()), '"Ficha completa" abre o cartão inteiro do lead');
   await pg.locator('#modal .modal > .fechar').click().catch(() => {}); await pg.waitForTimeout(300);
+  // observação digitada e não salva: trocar de conversa pergunta antes de jogar fora
+  await pg.locator('#wfichaBt').click(); await pg.waitForTimeout(200); await pg.fill('#wf_notas', 'não pode sumir');
+  st.aceitar = false; st.dialogos.length = 0;
+  await pg.locator('#wlitens .witem', { hasText: 'Maria Aparecida' }).click(); await pg.waitForTimeout(500);
+  ok(st.dialogos.length === 1 && /sem salvar as observações/.test(st.dialogos[0]) && await pg.locator('#wf_notas').inputValue() === 'não pode sumir' && await pg.evaluate(() => CHAT_ATUAL) === 'l2', 'observação não salva + trocar de conversa: pergunta; dizendo não, fica tudo como está', st.dialogos);
+  await pg.locator('#wficha .wfx').click(); await pg.waitForTimeout(200);
+  ok(st.dialogos.length === 2 && await pg.locator('#wficha').count() === 1, 'o X também pergunta');
+  await pg.click('#wf_bt'); await pg.waitForTimeout(500); await pg.locator('#wficha .wfx').click(); await pg.waitForTimeout(200);
+  ok(st.dialogos.length === 2 && await pg.locator('#wficha').count() === 0, 'depois de salvar, fecha sem perguntar');
+  st.aceitar = true;
   // X fecha
   await pg.locator('#wfichaBt').click(); await pg.waitForTimeout(200); await pg.locator('#wficha .wfx').click(); await pg.waitForTimeout(200);
   ok(await pg.locator('#wficha').count() === 0, 'o X fecha a ficha');

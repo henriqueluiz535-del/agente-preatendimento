@@ -1841,6 +1841,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     // entrada recebida no ato do fechamento: nasce paga num passo só (nunca fica "pendente
     // vencendo hoje" à mercê da régua de lembretes). Só vale pra parcela única.
     const jaPaga = b.status === 'pago' && repetir === 1;
+    // soma (opcional): quanto as N parcelas têm de somar. Divisão que não fecha (ex.: 1.000 em 3x)
+    // deixa os centavos na última parcela. Só aceita ajuste de centavos — nunca um valor diferente.
+    let ultima = valor;
+    if (b.soma !== undefined && b.soma !== null && repetir > 1) {
+      const soma = Math.round((Number(b.soma) || 0) * 100) / 100;
+      const u = Math.round((soma - valor * (repetir - 1)) * 100) / 100;
+      if (!(u > 0) || Math.abs(u - valor) > 0.5) return reply.code(400).send({ error: 'o valor das parcelas não fecha com o total — confira os números' });
+      ultima = u;
+    }
     const linhas = [];
     const base = new Date(venc + 'T12:00:00Z');
     for (let i = 0; i < repetir; i++) {
@@ -1852,7 +1861,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         tenant_id: u.tenant_id,
         lead_id: b.lead_id || null,
         descricao: String(b.descricao ?? '').slice(0, 200) + (repetir > 1 ? ` (${i + 1}/${repetir})` : ''),
-        valor,
+        valor: i === repetir - 1 ? ultima : valor,
         vencimento: d.toISOString().slice(0, 10),
         ...(jaPaga ? { status: 'pago', pago_em: new Date().toISOString() } : {}),
       });

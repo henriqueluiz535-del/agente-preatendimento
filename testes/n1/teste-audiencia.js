@@ -25,7 +25,8 @@ async function abrir(b, o) {
     if (u === '/api/crm/modulos') return J(r, { modulos: {}, catalogo: [] });
     if (u === '/api/crm/time') return J(r, { membros: [{ id: 'u1', nome: 'Dr. Francisco' }], eu: 'u1', d3: true, admin: true });
     if (u === '/api/crm/dashboard') return J(r, { periodo_dias: 7, kpis: { leads_novos: 12, em_triagem: 2, reunioes_agendadas: 1, reunioes_realizadas: 3, fechadas: 1, tempo_medio_min: 5 }, serie: [{ dia: '2026-12-14', total: 3 }], reunioes_semana: [], honorarios: { inicial_recebido: 0, inicial_total: 0, finais_estimados: 0, contratos: 0 }, origens: {} });
-    if (u === '/api/crm/eventos' && m === 'GET') return J(r, { eventos: st.evs });
+    if (u === '/api/crm/eventos' && m === 'GET') { const de = url.searchParams.get('de'), ate = url.searchParams.get('ate'); return J(r, { eventos: st.evs.filter(e => (!de || e.inicio >= de) && (!ate || e.inicio <= ate)) }); }
+    if (/^\/api\/crm\/eventos\//.test(u) && m === 'DELETE') { st.evs = st.evs.filter(x => !u.endsWith('/' + x.id)); return J(r, { ok: true }); }
     if (u === '/api/crm/eventos' && m === 'POST') { const e = { id: 'n' + st.evs.length, status: 'pendente', ...body, leads: body.lead_id ? { nome: leads.find(l => l.id === body.lead_id).nome } : null }; st.evs.push(e); return J(r, { evento: e }); }
     if (/^\/api\/crm\/eventos\//.test(u) && m === 'PATCH') { const e = st.evs.find(x => u.endsWith('/' + x.id)); if (e) Object.assign(e, body); return J(r, { ok: true }); }
     if (u === '/api/crm/demandas' && m === 'GET') return J(r, { demandas: dems, eu: 'u1', admin: true, d3: true });
@@ -75,16 +76,23 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   await pg.evaluate(() => abrirDemanda('d1')); await pg.waitForTimeout(600);
   ok(await pg.locator('#dmAud').isVisible(), 'a demanda tem o botão Criar audiência');
   await pg.locator('#dmAud').click(); await pg.waitForTimeout(500);
-  ok(await pg.locator('#a_tipo').inputValue() === 'audiencia' && await pg.locator('#a_tit').inputValue() === 'Audiência — Maria Souza Albuquerque' && await pg.locator('#a_lead').inputValue() === 'l1' && await pg.locator('#a_data').inputValue() === diaISO(12) && /Criada a partir da demanda: Preparar audiência da Maria/.test(await pg.locator('#a_notas').inputValue()), 'abre o agendamento já como audiência, com o cliente, a data da demanda e a origem nas notas', [await pg.locator('#a_tit').inputValue(), await pg.locator('#a_data').inputValue()]);
+  ok(await pg.locator('#a_tipo').inputValue() === 'audiencia' && await pg.locator('#a_tit').inputValue() === 'Audiência — Maria Souza Albuquerque' && await pg.locator('#a_lead').inputValue() === 'l1' && await pg.locator('#a_data').inputValue() === '' && /Criada a partir da demanda: Preparar audiência da Maria/.test(await pg.locator('#a_notas').inputValue()), 'abre o agendamento já como audiência, com o cliente e a origem nas notas; a data fica em branco (o prazo da demanda não é a data da audiência)', [await pg.locator('#a_tit').inputValue(), await pg.locator('#a_data').inputValue()]);
   await pg.click('#a_bt_nao_existe', { timeout: 200 }).catch(() => {});
   await pg.locator('.modal button', { hasText: 'Salvar' }).click(); await pg.waitForTimeout(300);
-  ok(/Preencha título, data e hora/.test(await pg.locator('#a_erro').innerText()), 'sem hora: pede pra preencher');
-  await pg.fill('#a_hora', '14:30'); await pg.fill('#a_loc', '3ª Vara do Trabalho de Maceió — sala 2');
+  ok(/Preencha título, data e hora/.test(await pg.locator('#a_erro').innerText()), 'sem data e hora: pede pra preencher');
+  await pg.fill('#a_data', diaISO(75)); await pg.fill('#a_hora', '14:30'); await pg.fill('#a_loc', '3ª Vara do Trabalho de Maceió — sala 2');
   await pg.screenshot({ path: S + '/fh/aud-2-demanda.png' });
   await pg.locator('.modal button', { hasText: 'Salvar' }).click(); await pg.waitForTimeout(1100);
   const cr = st.posts.find(p => p[0] === 'POST' && p[1] === '/api/crm/eventos');
   ok(cr && cr[2].tipo === 'audiencia' && cr[2].lead_id === 'l1' && cr[2].local === '3ª Vara do Trabalho de Maceió — sala 2', 'salva a audiência com o local escrito à mão (vara e sala)', cr && cr[2]);
   ok(await pg.locator('#ae_tx').isVisible() && /3ª Vara do Trabalho de Maceió — sala 2/.test(await pg.locator('#ae_tx').inputValue()) && /às 14:30/.test(await pg.locator('#ae_tx').inputValue()), 'logo depois de salvar, já oferece avisar o cliente, com o texto pronto');
+  // a audiência é daqui a 75 dias (fora do mês que a Agenda carrega): o envio tem de funcionar mesmo assim
+  await pg.waitForTimeout(900); await pg.click('#ae_bt'); await pg.waitForTimeout(800);
+  const envLonge = st.posts.filter(p => p[1] === '/api/crm/leads/l1/responder' && /às 14:30/.test(p[2].texto));
+  ok(envLonge.length === 1 && await pg.locator('#modal .modal').count() === 0, 'audiência distante (75 dias): o aviso é enviado normalmente', [envLonge.length, await pg.locator('#ae_err').innerText().catch(() => '')]);
+  // de novo, agora recusando
+  await pg.evaluate(() => abrirDemanda('d1')); await pg.waitForTimeout(500); await pg.locator('#dmAud').click(); await pg.waitForTimeout(400);
+  await pg.fill('#a_data', diaISO(30)); await pg.fill('#a_hora', '09:00'); await pg.locator('.modal button', { hasText: 'Salvar' }).click(); await pg.waitForTimeout(1100);
   const nEnv = st.posts.filter(p => /responder$/.test(p[1])).length;
   await pg.locator('.modal button', { hasText: 'Agora não' }).click(); await pg.waitForTimeout(300);
   ok(await pg.locator('#modal .modal').count() === 0 && st.posts.filter(p => /responder$/.test(p[1])).length === nEnv, '"Agora não": fecha sem mandar nada');
@@ -98,6 +106,31 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   ok((await pg.locator('#audBox').innerText()).trim() === '' && st.erros.length === 0, 'sem audiência marcada: o bloco nem aparece', st.erros); await ctx.close();
   ({ pg, st, ctx } = await abrir(b, { admin: false, agenda: 'nao' }));
   ok((await pg.locator('#audBox').innerText()).trim() === '', 'quem não tem acesso à Agenda não vê o bloco'); await ctx.close();
+
+  ({ pg, st, ctx } = await abrir(b, { admin: false, agenda: 've' }));
+  await pg.evaluate(() => irPara('demandas')); await pg.waitForTimeout(900); await pg.evaluate(() => abrirDemanda('d1')); await pg.waitForTimeout(600);
+  ok(await pg.locator('#modal .modal').count() === 1 && await pg.locator('#dmAud').count() === 0, 'quem só consulta a Agenda não vê "Criar audiência" na demanda (o servidor recusaria)'); await ctx.close();
+
+  // ===== 3b) mexer na audiência pela janela aberta no Painel atualiza o bloco =====
+  ({ pg, st, ctx } = await abrir(b));
+  st.evs.push({ id: 'e9', tipo: 'audiencia', titulo: 'Audiência distante', inicio: em(80, 15, 0), local: 'Fórum', notas: '', status: 'pendente', lead_id: 'l1', leads: { nome: 'Maria Souza Albuquerque' } });
+  await pg.evaluate(() => carregarAudiencias()); await pg.waitForTimeout(600);
+  ok(await pg.locator('#audBox .audrow').count() === 3, 'audiência a 80 dias entra no bloco');
+  await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).click(); await pg.waitForTimeout(400);
+  await pg.locator('.modal button', { hasText: 'Editar' }).click(); await pg.waitForTimeout(300);
+  await pg.fill('#ee_data', diaISO(85)); await pg.fill('#ee_hora', '16:45'); await pg.locator('.modal button', { hasText: 'Salvar alterações' }).click(); await pg.waitForTimeout(900);
+  let tb = await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).innerText();
+  ok(/16:45/.test(tb) && /em 85 dias/.test(tb), 'editei a data pela janela do Painel: o bloco já mostra a data nova', tb);
+  await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).click(); await pg.waitForTimeout(400); await pg.locator('#evAvisar').click(); await pg.waitForTimeout(400);
+  const [aa, mm, dd] = diaISO(85).split('-'); const txN = await pg.locator('#ae_tx').inputValue();
+  ok(txN.includes(dd + '/' + mm + '/' + aa) && /às 16:45/.test(txN), 'e o aviso ao cliente sai com a data NOVA, não a antiga', txN);
+  await pg.locator('.modal button', { hasText: 'Agora não' }).click(); await pg.waitForTimeout(300);
+  await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).click(); await pg.waitForTimeout(400); await pg.locator('.modal button', { hasText: '+1 dia' }).click(); await pg.waitForTimeout(900);
+  ok(/em 86 dias/.test(await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).innerText()), '"+1 dia" parte da data nova (86 dias) e o bloco acompanha');
+  await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).click(); await pg.waitForTimeout(400); await pg.locator('.modal button', { hasText: 'Excluir' }).click(); await pg.waitForTimeout(900);
+  ok(await pg.locator('#audBox .audrow').count() === 2 && await pg.locator('#audBox .audrow', { hasText: 'Audiência distante' }).count() === 0, 'excluí: some do bloco na hora');
+  await pg.locator('#audBox .audrow').first().click(); await pg.waitForTimeout(400); await pg.locator('.modal button', { hasText: /^Realizada$/ }).click(); await pg.waitForTimeout(900);
+  ok(await pg.locator('#audBox .audrow').count() === 1 && st.erros.length === 0, 'marquei como realizada: sai do bloco, sem erro de JS', st.erros); await ctx.close();
 
   // ===== 4) celular =====
   ({ pg, st, ctx } = await abrir(b, { w: 390, h: 844, cel: true }));

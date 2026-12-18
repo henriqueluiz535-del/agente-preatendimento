@@ -2462,7 +2462,7 @@ function modalFechamento(lead){
   '<div><label>Entrada já recebida (R$)</label><input id="f_rec" type="number" min="0" step="0.01" placeholder="1000" oninput="fhMudou(1)"/></div></div>';
   if(fin){
     h+='<label>O restante fica em</label><select id="f_n" onchange="fhMudou(1)"><option value="0">Não lançar parcelas agora</option><option value="1">1 parcela</option>'+
-      [2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+n+'x (uma por mês)</option>'}).join('')+'</select>'+
+      VEZES_PARC.slice(1).map(function(n){return '<option value="'+n+'">'+n+'x (uma por mês)</option>'}).join('')+'</select>'+
     '<div class="duo fhd hidden" id="f_pl"><div><label>Valor da parcela (R$)</label><input id="f_vp" type="number" min="0" step="0.01" oninput="fhMudou(0)"/></div>'+
     '<div><label>1º vencimento</label><input id="f_venc" type="date" value="'+fhVenc(hojeISOf(),1)+'" onchange="fhMudou(0)"/></div></div>'+
     '<div class="pop fhres hidden" id="f_res"></div>'+
@@ -4942,38 +4942,74 @@ function enviarCobranca(id){
 }
 function mudarParcela(id,st){api('/api/crm/parcelas/'+id,{method:'PATCH',body:JSON.stringify({status:st})}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
 function excluirParcela(id){if(!confirm('Excluir esta parcela?'))return;api('/api/crm/parcelas/'+id,{method:'DELETE'}).then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')})}
+// Em quantas vezes: de 1 a 24 sem pular nenhuma, e os prazos longos mais comuns
+var VEZES_PARC=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,30,36,48];
 function modalParcela(leadId){
   var ops='<option value="">(sem vínculo com cliente)</option>';
   LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
     if(l.nome)ops+='<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
   });
-  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Nova parcela</h3>'+
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>Lançar honorários</h3>'+
    '<label>Cliente</label><select id="pc_lead">'+ops+'</select>'+
    '<label>Descrição (opcional)</label><input id="pc_desc" placeholder="Ex.: honorário inicial"/>'+
-   '<div class="duo"><div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500"/></div>'+
-   '<div><label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'"/></div></div>'+
-   '<label>Quantas parcelas</label><select id="pc_rep">'+[1,2,3,4,5,6,8,10,12,18,24].map(function(n){return '<option value="'+n+'">'+(n===1?'Só uma':n+'x (uma por mês)')+'</option>'}).join('')+'</select>'+
+   '<div class="duo"><div><label>Valor total (R$)</label><input id="pc_total" type="number" min="0" step="0.01" placeholder="Ex.: 7000" oninput="pcMudou(1)"/></div>'+
+   '<div><label>Entrada (R$) — se houver</label><input id="pc_ent" type="number" min="0" step="0.01" placeholder="0" oninput="pcMudou(1)"/></div></div>'+
+   '<label class="asck hidden" id="pc_entpg_l" style="margin-top:8px"><input type="checkbox" id="pc_entpg" onchange="pcMudou(0)"/> <span>A entrada já foi recebida</span></label>'+
+   '<div class="duo"><div><label>Em quantas vezes</label><select id="pc_rep" onchange="pcMudou(1)">'+VEZES_PARC.map(function(n){return '<option value="'+n+'">'+(n===1?'À vista (1 parcela)':n+'x (uma por mês)')+'</option>'}).join('')+'</select></div>'+
+   '<div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500" oninput="pcMudou(0)"/></div></div>'+
+   '<label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'" onchange="pcMudou(0)"/>'+
+   '<div class="pop fhres hidden" id="pc_res"></div>'+
    (asaasPronto()&&ASA.podeEditar?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="pc_asaas" checked onchange="document.getElementById(\\'pc_formaL\\').classList.toggle(\\'hidden\\',!this.checked)"/> Gerar a cobrança no Asaas</label>'+
      '<div id="pc_formaL">'+asFormaHtml('pc')+'</div>':'')+
    '<div class="erroMsg" id="pc_erro"></div>'+
-   '<button class="btn" style="width:100%;margin-top:10px" onclick="salvarParcela()">Salvar</button>');
+   '<button class="btn" style="width:100%;margin-top:10px" id="pc_bt" onclick="salvarParcela()">Salvar</button>');
   asFormaMudou('pc');
 }
+// recalc=1: mexeu no total, na entrada ou no número de vezes → o valor da parcela é calculado sozinho
+function pcMudou(recalc){
+  var sel=document.getElementById('pc_rep');if(!sel)return;
+  var tot=numF('pc_total'),ent=numF('pc_ent'),n=parseInt(sel.value||'1',10)||1,vp=document.getElementById('pc_valor');
+  var rest=Math.max(0,Math.round((tot-ent)*100)/100);
+  if(recalc&&vp&&tot>0)vp.value=rest>0?(Math.round(rest/n*100)/100).toFixed(2):'';
+  var v=numF('pc_valor'),venc=(document.getElementById('pc_venc')||{}).value||'',res=document.getElementById('pc_res');
+  var el=document.getElementById('pc_entpg_l');if(el)el.classList.toggle('hidden',!(ent>0));
+  var t='';
+  if(tot>0&&ent>tot)t='A entrada é maior que o valor total.';
+  else if(v>0){
+    t=(ent>0?'Entrada de <b>'+brl(ent)+'</b> + ':'')+'<b>'+(n===1?'1 parcela de ':n+'x de ')+brl(v)+'</b>';
+    if(/^\\d{4}-\\d{2}-\\d{2}$/.test(venc))t+=n===1?' · vence em '+fhData(venc):' · 1ª em '+fhData(venc)+' · última em '+fhData(fhVenc(venc,n-1));
+    var soma=Math.round((n*v+ent)*100)/100;
+    t+='<div class="mini" style="margin-top:4px">Total lançado: '+brl(soma)+(tot>0&&Math.abs(soma-tot)>0.009?' — o valor total informado é '+brl(tot)+' (diferença de '+brl(Math.abs(soma-tot))+', por causa do arredondamento ou de ajuste na parcela)':'')+'</div>';
+  }else if(ent>0&&tot>0&&rest===0)t='Só a entrada de <b>'+brl(ent)+'</b>, sem parcelas.';
+  if(res){res.innerHTML=t;res.classList.toggle('hidden',!t)}
+}
 function salvarParcela(){
-  var er=document.getElementById('pc_erro');
-  var b={lead_id:document.getElementById('pc_lead').value||null,
-    descricao:document.getElementById('pc_desc').value,
-    valor:parseFloat(document.getElementById('pc_valor').value||'0'),
-    vencimento:document.getElementById('pc_venc').value,
-    repetir:parseInt(document.getElementById('pc_rep').value||'1',10)};
-  if(!b.valor||b.valor<=0){er.textContent='Informe o valor.';return}
-  if(!b.vencimento){er.textContent='Informe o vencimento.';return}
-  var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&b.lead_id);var formaAs=asFormaVal('pc');
+  var er=document.getElementById('pc_erro'),bt=document.getElementById('pc_bt');
+  var lead=document.getElementById('pc_lead').value||null,desc=document.getElementById('pc_desc').value;
+  var tot=numF('pc_total'),ent=numF('pc_ent'),v=numF('pc_valor'),venc=document.getElementById('pc_venc').value;
+  var n=parseInt(document.getElementById('pc_rep').value||'1',10)||1;
+  var entPaga=!!((document.getElementById('pc_entpg')||{}).checked);
+  if(tot>0&&ent>tot){er.textContent='A entrada é maior que o valor total.';return}
+  var soEntrada=ent>0&&tot>0&&Math.round((tot-ent)*100)===0;
+  if(!soEntrada&&!(v>0)){er.textContent='Informe o valor total ou o valor de cada parcela.';return}
+  if(!venc){er.textContent='Informe o vencimento.';return}
+  var ckAs=document.getElementById('pc_asaas');var comAsaas=!!(ckAs&&ckAs.checked&&lead);var formaAs=asFormaVal('pc');
   if(comAsaas&&!formaAs){er.textContent='Ligue pelo menos uma forma de pagamento.';return}
-  api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(b)}).then(function(d){fecharModal();toast('Parcelas criadas');
-    if(comAsaas&&d&&d.parcelas&&d.parcelas.length){gerarCobrancaAsaas(d.parcelas.map(function(x){return x.id}),null,formaAs);return}
+  if(bt){bt.disabled=true;bt.textContent='Salvando…'}
+  var ids=[];
+  var passo=Promise.resolve();
+  // entrada: uma parcela à parte, vencendo hoje (já marcada como paga, se for o caso)
+  if(ent>0)passo=passo.then(function(){
+    var be={lead_id:lead,descricao:(desc?desc+' — ':'')+'Entrada',valor:ent,vencimento:hojeISOf(),repetir:1};if(entPaga)be.status='pago';
+    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(be)}).then(function(d){if(!entPaga&&d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
+  });
+  if(!soEntrada)passo=passo.then(function(){
+    return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:lead,descricao:desc,valor:v,vencimento:venc,repetir:n})}).then(function(d){if(d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
+  });
+  passo.then(function(){fecharModal();toast(ent>0&&!soEntrada?'Entrada e parcelas lançadas':'Parcelas criadas');
+    if(comAsaas&&ids.length){gerarCobrancaAsaas(ids,null,formaAs);return}
     if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
-   .catch(function(e){er.textContent=e.message});
+   .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}er.textContent=e.message+(ids.length?' (uma parte já foi lançada — confira em Honorários antes de salvar de novo)':'')});
 }
 
 // =============== ASAAS (cobrança, WhatsApp de avisos e régua) ===============

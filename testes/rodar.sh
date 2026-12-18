@@ -35,7 +35,7 @@ PY
   servidor_estatico
   echo "[http8099] $(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8099/crm-43.html)"
   cd "$S/n1"
-  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia; do
+  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia teste-ficha-conversa; do
     servidor_estatico
     roda $t node "$S/n1/$t.js"
   done

@@ -790,6 +790,23 @@ body.claro .wam .wtick.azul{color:#34a5d8}
 .wedit{font-style:italic;opacity:.8}
 .wagrbt.wfechbt{background:transparent;color:#aebac1;border:1px solid rgba(134,150,160,.35);padding:7px 11px;font-weight:600}
 .wagrbt.wfechbt:hover{background:rgba(134,150,160,.14);color:#e9edef}
+.wagrbt.wfechbt.on{background:rgba(0,168,132,.18);border-color:#00a884;color:#e9edef}
+.wachat{position:relative}
+.wficha{position:absolute;top:58px;right:10px;z-index:6;width:min(350px,calc(100% - 20px));max-height:calc(100% - 72px);overflow:auto;background:#1f2c34;border:1px solid rgba(134,150,160,.28);border-radius:12px;padding:12px 14px 14px;box-shadow:0 14px 34px rgba(0,0,0,.5);color:#e9edef;font-size:13px}
+.wficha .wfhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.wficha .wfhd b{font-size:13.5px}
+.wficha .wfx{background:none;border:none;color:#aebac1;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
+.wficha .wfmeta{font-size:11.5px;color:#8696a0;margin-bottom:6px;overflow-wrap:anywhere}
+.wficha label{display:block;font-size:11px;font-weight:600;color:#8696a0;margin:10px 0 4px;letter-spacing:.02em}
+.wficha .wfres{font-size:12.5px;line-height:1.5;color:#d1d7db;overflow-wrap:anywhere;white-space:pre-wrap}
+.wficha select,.wficha textarea{width:100%;background:#0b141a;border:1px solid rgba(134,150,160,.3);border-radius:8px;color:#e9edef;font:inherit;font-size:13px;padding:8px 10px;box-sizing:border-box}
+.wficha textarea{resize:vertical;line-height:1.5;min-height:96px}
+.wficha textarea[readonly]{opacity:.8}
+.wficha .wfbts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.wficha .wfst{font-size:11.5px;color:#8696a0}
+.wficha .wfmais{margin-top:12px;padding-top:10px;border-top:1px solid rgba(134,150,160,.2)}
+.wficha .wfmais button{background:none;border:1px solid rgba(134,150,160,.35);color:#d1d7db;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+.wficha .wfmais button:hover{background:rgba(134,150,160,.14)}
 @media(max-width:560px){.wagrbt.wfechbt span{display:none}.wagrbt.wfechbt{padding:8px}}
 .wquote{border-left:4px solid #06cf9c;background:rgba(11,20,26,.28);border-radius:6px;padding:5px 9px;margin-bottom:5px;font-size:12px;cursor:default}
 .wam.lead .wquote{border-left-color:#53bdeb}
@@ -1006,8 +1023,16 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.12';
+var VERSAO='2.7.13';
 var NOVIDADES=[
+ {v:'2.7.13',data:'19/12/2026',titulo:'Audiências em destaque e funil que cabe na tela',itens:[
+  'Painel: as próximas audiências aparecem no alto, com o dia, a hora, o local e o cliente. As que estão perto vêm destacadas',
+  'Audiência: dá pra criar direto de uma demanda e avisar o cliente pelo WhatsApp do escritório, com a mensagem pronta pra você revisar antes de enviar',
+  'Funil: as 8 etapas cabem na tela do notebook, a tela rola sozinha quando você arrasta até a borda e, no celular, basta segurar o cartão e arrastar',
+  'Honorários: informe o valor total, a entrada e em quantas vezes (de 1 a 24, sem pular número). O valor de cada parcela aparece calculado na hora',
+  'Conversas: botão Ficha no topo da conversa, com a etapa do funil, o resumo do caso e as observações do lead, sem sair da conversa',
+  'Janelas de cadastro não fecham mais ao clicar fora. Só no X ou no Esc, e o sistema pergunta antes de descartar o que você digitou'
+ ]},
  {v:'2.7.12',data:'18/12/2026',titulo:'Marcas no INPI',itens:[
   'Novo módulo Marcas no INPI: o administrador liga em Módulos e o item Marcas (INPI) aparece no menu',
   'Cadastre o número do processo de cada marca. O CRM lê a revista do INPI toda semana e mostra cada despacho, com aviso no celular',
@@ -3345,12 +3370,14 @@ function marcaConvAberta(){
   if(window.matchMedia&&window.matchMedia('(max-width:800px)').matches)window.scrollTo(0,0);
 }
 function voltarListaConv(){
+  fecharFichaConv();
   var pos=CONV_POS;
   renderConversas(); // fecha a conversa de verdade: mensagem nova volta a contar como não vista
   var poe=function(){var b=document.getElementById('wlitens');if(b&&!CHAT_ATUAL&&!OUTRO_ATUAL)b.scrollTop=pos};
   poe();setTimeout(poe,350); // a lista pode ser redesenhada quando as prévias chegam
 }
 function abrirChatOutro(cid){
+  fecharFichaConv();
   OUTRO_ATUAL=cid;CHAT_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id==='o-'+cid)});
   var c=(OUTROS||[]).find(function(x){return x.id===cid})||{};
@@ -3509,7 +3536,47 @@ function pintarReplyBar(){
   b.classList.remove('hidden');
   b.innerHTML='<div class="qtx"><b>↩ '+rotuloQuote(REPLY.role)+'</b>'+esc(REPLY.texto)+'</div><button class="wagx" onclick="cancelarReply()" title="Cancelar">'+ic('x',13)+'</button>';
 }
+// ---------- ficha do lead dentro da conversa (etapa, resumo e observações sem sair de Conversas) ----------
+function podeEditarLead(){var A=(EU&&EU.acessos)||null;return !!EU&&(EU.admin||!A||A.comercial==='edita'||A.casos==='edita')}
+function fecharFichaConv(){var f=document.getElementById('wficha');if(f)f.remove();var b=document.getElementById('wfichaBt');if(b)b.classList.remove('on')}
+function alternarFichaConv(id){
+  if(document.getElementById('wficha')){fecharFichaConv();return}
+  var l=LEADS.find(function(x){return x.id===id});var chat=document.querySelector('.wachat');if(!l||!chat)return;
+  var c=l.conversations||{},ed=podeEditarLead();
+  var h='<div class="wfhd"><b>Ficha do lead</b><button class="wfx" onclick="fecharFichaConv()" title="Fechar a ficha" aria-label="Fechar a ficha">×</button></div>'+
+    '<div class="wfmeta">'+esc(l.area_juridica||'área não identificada')+' · origem: '+esc(l.origem||'anúncio')+((l.urgencia||'')==='alta'?' · <b style="color:#ff8b80">urgente</b>':'')+'</div>'+
+    (l.resumo_caso?'<label>Resumo do caso</label><div class="wfres">'+esc(l.resumo_caso)+'</div>':'')+
+    (l.motivo_perda?'<label>Motivo da perda</label><div class="wfres">'+esc(l.motivo_perda)+'</div>':'')+
+    '<label>Etapa no funil</label>'+
+    (ed?'<select id="wf_et" onchange="moverEtapaFicha(\\''+id+'\\')">'+ETAPAS.map(function(e2){return '<option value="'+e2[0]+'"'+((l.etapa||'novo')===e2[0]?' selected':'')+'>'+e2[1]+'</option>'}).join('')+'</select>'
+       :'<div class="wfres">'+esc(etLabel(l.etapa||'novo'))+'</div>')+
+    '<label>Observações</label><textarea id="wf_notas" rows="5" maxlength="4000" placeholder="Contexto pra reunião, detalhes do caso, combinado com o cliente…"'+(ed?'':' readonly')+' oninput="var s=document.getElementById(\\'wf_st\\');if(s)s.textContent=\\'\\'">'+esc(l.notas||'')+'</textarea>'+
+    (ed?'<div class="wfbts"><button class="wagrbt" id="wf_bt" onclick="salvarNotasFicha(\\''+id+'\\')">Salvar observações</button><span class="wfst" id="wf_st"></span></div>':'<div class="wfst">Seu acesso aqui é só de consulta.</div>')+
+    '<div class="wfbts wfmais"><button onclick="fecharFichaConv();abrirLead(\\''+id+'\\')">Ficha completa e comentários</button>'+
+    (l.etapa==='fechado'?'<button onclick="abrirCasoDe(\\''+id+'\\')">Pasta do caso</button>':'')+'</div>';
+  var d=document.createElement('div');d.className='wficha';d.id='wficha';d.innerHTML=h;chat.appendChild(d);
+  var b=document.getElementById('wfichaBt');if(b)b.classList.add('on');
+}
+function salvarNotasFicha(id){
+  var t=document.getElementById('wf_notas'),bt=document.getElementById('wf_bt'),st=document.getElementById('wf_st');if(!t)return;
+  var v=t.value;if(bt)bt.disabled=true;
+  api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({notas:v})})
+    .then(function(){var l=LEADS.find(function(x){return x.id===id});if(l)l.notas=v;if(bt)bt.disabled=false;if(st)st.textContent='Salvo ✓';toast('Observações salvas')})
+    .catch(function(e){if(bt)bt.disabled=false;if(st)st.textContent='';toast(e.message,'erro')});
+}
+function moverEtapaFicha(id){
+  var lead=LEADS.find(function(x){return x.id===id});var sel=document.getElementById('wf_et');if(!lead||!sel)return;
+  var etapa=sel.value||'novo',antes=lead.etapa||'novo';
+  if(etapa===antes)return;
+  // venda fechada e venda perdida têm formulário próprio (valor, motivo): abre o de sempre
+  if(etapa==='fechado'){fecharFichaConv();modalFechamento(lead);return}
+  if(etapa==='perdido'){fecharFichaConv();modalPerda(lead);return}
+  api('/api/crm/leads/'+id,{method:'PATCH',body:JSON.stringify({etapa:etapa})})
+    .then(function(){lead.etapa=etapa;toast('Movido pra '+etLabel(etapa))})
+    .catch(function(e){sel.value=antes;toast(e.message,'erro')});
+}
 function abrirChat(id){
+  fecharFichaConv();
   CHAT_ATUAL=id;OUTRO_ATUAL=null;CANAL_RESP=null;MSGS_CHAT=[];CHAT_CARREGANDO=true;marcaConvAberta();
   document.querySelectorAll('.witem').forEach(function(x){x.classList.toggle('on',x.dataset.id===id)});
   var l=LEADS.find(function(x){return x.id===id})||{};
@@ -3518,6 +3585,7 @@ function abrirChat(id){
   var hd=document.getElementById('wahd');
   if(hd){hd.innerHTML=WVOLTAR+'<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
+    '<button class="wagrbt wfechbt" id="wfichaBt" onclick="alternarFichaConv(\\''+id+'\\')" title="Ficha do lead: etapa, resumo e observações">'+ic('user',14)+'<span class="wtx">Ficha</span></button>'+
     '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
       '<span class="wtx">Agendar reunião</span></button>'+btFecharHd(l.conversation_id,id);

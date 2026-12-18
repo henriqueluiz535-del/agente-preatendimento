@@ -18,7 +18,7 @@ async function abrir(b, eu) {
     if (u === '/api/crm/leads') o = { leads: [] }; if (u === '/api/crm/parcelas') o = { parcelas: [] };
     if (u === '/api/crm/fin/relatorio') o = { hoje: '2026-12-14', temLancamentos: true, mesAMes: [], totais: { entrou: 0, saiu: 0, resultado: 0 }, categoriasDespesa: [], categoriasReceita: [], inadimplencia: { total: 0, parcelas: 0, clientes: 0, taxaMesAtual: 0, lista: [], idade: [] }, fluxo: { semanas: [], atrasadoReceber: 0, atrasadoPagar: 0 } };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
   return { pg, erros, posts };
 }

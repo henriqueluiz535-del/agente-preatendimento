@@ -32,7 +32,7 @@ const PAG = process.env.PAG || 'crm-43.html';
       if (u === '/api/crm/asaas/cobrancas') return o.cpf && !body.cpf ? J(r, { error: 'informe o CPF ou CNPJ do cliente', precisaCpf: true, feitas: [] }, 400) : J(r, { ok: true, feitas: body.parcelas, falhas: [] });
       return J(r, { ok: true });
     });
-    await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.12'); localStorage.setItem('crm_nov_visto', '2.7.12'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
+    await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
     await pg.goto('http://localhost:8099/' + PAG); await pg.waitForTimeout(900);
     await pg.evaluate(() => irPara('funil')); await pg.waitForTimeout(600);
     return { pg, st, ctx };

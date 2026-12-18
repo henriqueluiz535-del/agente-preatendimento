@@ -329,7 +329,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       leads = leads.map((l) => {
         if (!l.atendente_id) return l;
         const base = { ...l, atendente_nome: nomes.get(l.atendente_id) || 'outra pessoa' };
-        return veConversa(u, l.atendente_id) ? base : { ...base, conversation_id: null, conversations: null, primeira_msg: null, atendimento_com_outro: true };
+        // (o resumo do caso fica: é a ficha do lead no funil; as anotações que a Júria tirou da conversa, não)
+        return veConversa(u, l.atendente_id) ? base : { ...base, conversation_id: null, conversations: null, primeira_msg: null, dados: {}, atendimento_com_outro: true };
       });
     }
     return reply.send({ leads, transferir: await temAtendente().catch(() => false) });
@@ -377,16 +378,6 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     for (const campo of ['notas', 'origem', 'nome', 'area_juridica', 'urgencia', 'motivo_perda'] as const) {
       if (b[campo] !== undefined) patch[campo] = b[campo];
     }
-    // Pra avisar no push quando o lead VIRA fechado (sem repetir)
-    let eraFechado = false;
-    if (patch.etapa === 'fechado') {
-      const { data: antes } = await db.from('leads').select('etapa, nome').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
-      eraFechado = antes?.etapa === 'fechado';
-      if (!eraFechado) {
-        enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${antes?.nome ?? 'Lead'} agora é cliente do escritório. Parabéns! 🎉`).catch(() => {});
-        avisarAgenciaVenda(u.tenant_id, antes?.nome ?? 'Cliente', 0).catch(() => {});
-      }
-    }
     // Funil ↔ Conversas: lead que VAI pra "Venda perdida" tem a conversa fechada; lead que SAI
     // de lá tem a conversa reaberta. Lê a etapa de antes pra só agir na mudança.
     let antesEtapa: { etapa?: string | null; conversation_id?: string | null } | null = null;
@@ -401,6 +392,16 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         } catch {
           return reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
         }
+      }
+    }
+    // Pra avisar no push quando o lead VIRA fechado (sem repetir)
+    let eraFechado = false;
+    if (patch.etapa === 'fechado') {
+      const { data: antes } = await db.from('leads').select('etapa, nome').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+      eraFechado = antes?.etapa === 'fechado';
+      if (!eraFechado) {
+        enviarPushTenant(u.tenant_id, 'fechado', '💰 Novo cliente fechado!', `${antes?.nome ?? 'Lead'} agora é cliente do escritório. Parabéns! 🎉`).catch(() => {});
+        avisarAgenciaVenda(u.tenant_id, antes?.nome ?? 'Cliente', 0).catch(() => {});
       }
     }
     const { error } = await db.from('leads').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);

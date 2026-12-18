@@ -72,7 +72,7 @@ async function conduzirConversa(
       tenant.id,
       'qualificado',
       '🔵 Cliente pedindo notícia do processo',
-      `${lead.nome ?? contato} já é cliente e escreveu pedindo novidades. A Júria não respondeu: é com o escritório.`,
+      `${lead.nome ?? 'Um cliente'} já é cliente e escreveu pedindo novidades. A Júria não respondeu: é com o escritório.`,
     ).catch(() => {});
     try {
       await anotarContatoJaCliente(conversa.id, tenant.id, lead.nome, lead.resumo_caso);
@@ -163,7 +163,7 @@ export async function handleLeadMessage(
       tenant.id,
       'qualificado',
       '🔁 Conversa fechada voltou',
-      `${nomeContato || contato} escreveu de novo. A conversa reabriu${conversa.espelho ? ' (aba Do celular)' : ' e está em "Precisam de você"'}.`,
+      `${nomeContato || 'Um contato'} escreveu de novo. A conversa reabriu${conversa.espelho ? ' (aba Do celular)' : ' e está em "Precisam de você"'}.`,
     ).catch(() => {});
   }
 

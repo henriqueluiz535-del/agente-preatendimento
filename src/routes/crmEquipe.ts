@@ -191,7 +191,8 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
       const depois = { ...(alvo as any), ...patch } as any;
       const respondeConversas = ehAdminRow(depois) || acessoArea(depois, 'conversas') === 'edita';
       if ((depois.ativo === false || !respondeConversas) && (await temAtendente())) {
-        const { data: soltos } = await db.from('leads').update({ atendente_id: null, atendente_desde: null, atendente_por: null }).eq('tenant_id', u.tenant_id).eq('atendente_id', id).select('id');
+        const { data: soltos, error: eSolta } = await db.from('leads').update({ atendente_id: null, atendente_desde: null, atendente_por: null }).eq('tenant_id', u.tenant_id).eq('atendente_id', id).select('id');
+        if (eSolta) logger.warn({ err: eSolta.message, tenant: u.tenant_id, alvo: id }, 'Equipe: não consegui devolver os atendimentos da pessoa');
         if ((soltos ?? []).length) logger.info({ tenant: u.tenant_id, alvo: id, qtd: (soltos ?? []).length }, 'Atendimentos devolvidos pra equipe (pessoa desativada ou sem acesso a Conversas)');
       }
     } catch (err) {

@@ -86,7 +86,7 @@ ok(r.st === 200 && r.j.lead && r.j.lead.conversation_id === null && r.j.lead.con
 r = await call('leo', 'GET', '/casos'); const cs = (r.j.casos || []).find(c => c.id === L1 || c.lead_id === L1 || (c.lead && c.lead.id === L1));
 ok(r.st === 200 && !JSON.stringify(r.j).includes('5582988887777') && !JSON.stringify(r.j).includes(C1) && JSON.stringify(r.j).includes('558299990000'), 'a lista de casos não traz o telefone nem o id da conversa transferida (os outros clientes continuam completos)', cs);
 r = await call('vefin', 'GET', '/casos/' + L1); ok(r.st === 200 && r.j.lead.conversation_id === C1 && r.j.lead.conversations.contato === '5582988887777', 'pra Vera a pasta vem completa');
-r = await call('leo', 'GET', '/leads'); ok(doLead(r, L1).primeira_msg == null, 'nem a primeira mensagem do cliente vai na lista de leads do Leo');
+r = await call('leo', 'GET', '/leads'); ok(doLead(r, L1).primeira_msg == null && JSON.stringify(doLead(r, L1).dados) === '{}', 'nem a primeira mensagem do cliente nem as anotações que a Júria tirou da conversa vão na lista de leads do Leo', doLead(r, L1).dados);
 r = await call('leo', 'GET', '/leads/' + L2 + '/mensagens'); ok(r.st === 200, 'as outras conversas do Leo continuam normais');
 // ---------- a Vera (responsável) e o administrador ----------
 r = await call('vefin', 'GET', '/leads'); x = doLead(r, L1); ok(x.conversation_id === C1 && !x.atendimento_com_outro && x.conversations && x.conversations.contato === '5582988887777', 'pra Vera: a conversa está lá, inteira');

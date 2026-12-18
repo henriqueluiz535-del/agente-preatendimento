@@ -187,6 +187,18 @@ h2{font-weight:700;font-size:21px;margin:0;letter-spacing:-.3px}
 .kb{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px}
 .col{min-width:216px;background:var(--sup1);border:1px solid var(--linha);border-radius:var(--r3);padding:10px;flex-shrink:0}
 .kb .col{min-height:min(56vh,440px)}
+/* Funil: as 8 etapas cabem na tela do computador (antes as últimas ficavam fora e não dava pra arrastar até elas) */
+#vw-funil .kb{gap:8px}
+#vw-funil .kb .col{flex:1 1 0;min-width:124px;padding:8px}
+#vw-funil .kb .col h4{margin:2px 2px 8px;letter-spacing:.3px;line-height:1.3;min-height:28px}
+#vw-funil .kb .col h4 .ct{margin-left:4px}
+#vw-funil .leadc{padding:8px 9px;overflow-wrap:anywhere}
+#vw-funil .leadc .m{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:1000px){#vw-funil .kb .col{flex:0 0 210px}}
+/* em tela grande o Funil usa a largura toda (as outras telas seguem com a coluna de leitura) */
+.conteudo:has(#vw-funil:not(.hidden)){max-width:1760px}
+.leadc[draggable]{-webkit-touch-callout:none}
+body.arrastando{user-select:none;-webkit-user-select:none}
 .colvz{border:1.5px dashed var(--linha2);border-radius:10px;padding:22px 10px;text-align:center;font-size:12.5px;color:var(--muted);margin:2px}
 .colvz small{display:block;font-size:11px;opacity:.75;margin-top:3px}
 .col.drag{border-color:var(--dourado)}
@@ -2206,9 +2218,68 @@ function renderFunil(){
       if(l.resumo_caso)h+='<div class="m">'+esc(String(l.resumo_caso).slice(0,90))+'</div>';
       h+='</div>'});
     h+='</div>'});
-  h+='</div><p class="mini">Arraste os cards entre as colunas. As duas primeiras a Júria move sozinha. Clique num card para ver a conversa e anotar.</p>';
+  h+='</div><p class="mini">Arraste os cards entre as colunas (no celular, segure o card um instante e leve). As duas primeiras a Júria move sozinha. Clique num card para ver a conversa e anotar.</p>';
   el.innerHTML=h;
 }
+// ---------- arrastar cartões: rolagem automática na borda e arrastar com o dedo ----------
+// Com o mouse, o navegador já arrasta; aqui só rola o quadro quando o cartão chega perto da borda.
+document.addEventListener('dragover',function(ev){
+  var kb=ev.target&&ev.target.closest?ev.target.closest('.kb'):null;if(!kb)return;
+  var r=kb.getBoundingClientRect();
+  if(ev.clientX>r.right-70)kb.scrollLeft+=18;else if(ev.clientX<r.left+70)kb.scrollLeft-=18;
+});
+// No celular e no tablet não existe "arrastar" do navegador: segurar o cartão um instante e levar pra outra coluna.
+(function(){
+  var ini=null,espera=null,sombra=null,cartao=null,idc=null,alvo=null,rolando=null,quadro=null,ultimo=null,semClique=0;
+  function acabou(){
+    clearTimeout(espera);espera=null;clearInterval(rolando);rolando=null;
+    if(sombra){sombra.remove();sombra=null}
+    if(alvo){alvo.classList.remove('drag');alvo=null}
+    if(cartao){cartao.style.opacity='';cartao=null}
+    idc=null;ini=null;quadro=null;ultimo=null;document.body.classList.remove('arrastando');
+  }
+  function colunaEm(x,y){var e=document.elementFromPoint(x,y);return e&&e.closest?e.closest('.col[ondrop]'):null}
+  document.addEventListener('touchstart',function(ev){
+    acabou();
+    var c=ev.target&&ev.target.closest?ev.target.closest('.leadc[draggable]'):null;if(!c||ev.touches.length!==1)return;
+    var t=ev.touches[0];ini={x:t.clientX,y:t.clientY};
+    espera=setTimeout(function(){
+      espera=null;if(!ini)return;
+      // descobre o id do cartão do mesmo jeito que o arraste com o mouse
+      try{if(c.ondragstart)c.ondragstart({dataTransfer:{setData:function(k,v){idc=v}}})}catch(e){}
+      if(!idc){ini=null;return}
+      cartao=c;quadro=c.closest('.kb');c.style.opacity='.35';
+      var r=c.getBoundingClientRect();sombra=c.cloneNode(true);sombra.removeAttribute('onclick');
+      sombra.style.cssText='position:fixed;z-index:9990;pointer-events:none;margin:0;width:'+Math.round(r.width)+'px;left:'+Math.round(ini.x-r.width/2)+'px;top:'+Math.round(ini.y-26)+'px;opacity:.95;box-shadow:0 12px 32px rgba(0,0,0,.55);transform:rotate(2deg)';
+      document.body.appendChild(sombra);document.body.classList.add('arrastando');
+      try{if(navigator.vibrate)navigator.vibrate(12)}catch(e){}
+      rolando=setInterval(function(){
+        if(!quadro||!ultimo)return;var q=quadro.getBoundingClientRect();
+        if(ultimo.x>q.right-46)quadro.scrollLeft+=14;else if(ultimo.x<q.left+46)quadro.scrollLeft-=14;
+      },30);
+    },330);
+  },{passive:true});
+  document.addEventListener('touchmove',function(ev){
+    if(!ini)return;var t=ev.touches[0];
+    if(!sombra){ // ainda não "pegou": se o dedo andou, era rolagem — desiste
+      if(Math.abs(t.clientX-ini.x)>9||Math.abs(t.clientY-ini.y)>9)acabou();
+      return;
+    }
+    ev.preventDefault();ultimo={x:t.clientX,y:t.clientY};
+    sombra.style.left=Math.round(t.clientX-sombra.offsetWidth/2)+'px';sombra.style.top=Math.round(t.clientY-26)+'px';
+    var c=colunaEm(t.clientX,t.clientY);
+    if(c!==alvo){if(alvo)alvo.classList.remove('drag');alvo=c;if(alvo)alvo.classList.add('drag')}
+  },{passive:false});
+  document.addEventListener('touchend',function(ev){
+    if(!sombra){acabou();return}
+    var col=alvo,id=idc;semClique=Date.now();acabou();
+    if(col&&id&&col.ondrop){try{col.ondrop({preventDefault:function(){},dataTransfer:{getData:function(){return id}}})}catch(e){}}
+    if(ev.cancelable)ev.preventDefault();
+  },{passive:false});
+  document.addEventListener('touchcancel',acabou);
+  // soltar o cartão não pode contar como "toque" que abre o cartão
+  document.addEventListener('click',function(ev){if(Date.now()-semClique<500){ev.stopPropagation();ev.preventDefault()}},true);
+})();
 function soltarLead(ev,colEl){
   ev.preventDefault();colEl.classList.remove('drag');
   var id=ev.dataTransfer.getData('text');var etapa=colEl.dataset.et;

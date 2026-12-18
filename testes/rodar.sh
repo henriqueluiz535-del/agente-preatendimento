@@ -53,7 +53,14 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   ./subir-inpi.sh pendente > "$O/subir-inpi2.txt" 2>&1; roda inpi-pendente node t-inpi.mjs pendente
   pkill -f "$S/inpi/fake" 2>/dev/null; [ -f "$S/inpi/inpi-app.pid" ] && kill $(cat "$S/inpi/inpi-app.pid") 2>/dev/null
   cd "$S/asaas"
-  pkill -f fake-llm.js; nohup node "$S/asaas/fake-llm.js" > "$S/asaas/llm.out" 2>&1 & sleep 0.7
+  # a IA de mentira usa a porta 54600, que o sistema às vezes empresta por um instante a outra conexão:
+  # se não subir de primeira, espera e tenta de novo (senão a suíte seguinte cai sem ter testado nada)
+  pkill -f fake-llm.js
+  for tent in 1 2 3 4 5 6; do
+    nohup node "$S/asaas/fake-llm.js" > "$S/asaas/llm.out" 2>&1 & sleep 0.8
+    grep -q EADDRINUSE "$S/asaas/llm.out" || break
+    sleep 2
+  done
   ANTHROPIC_BASE_URL=http://127.0.0.1:54600 ./subir.sh migrado > "$O/subir5.txt" 2>&1; roda juria-cliente node t-juria-cliente.mjs
   REGUA_CICLO_MS=2500 ./subir.sh pendente > "$O/subir6.txt" 2>&1; roda asaas-pendente node teste.mjs pendente
   ./subir.sh pendente > "$O/subir7.txt" 2>&1; roda hist-pendente node t-hist.mjs pendente; roda fechar-pendente node t-fechar.mjs pendente

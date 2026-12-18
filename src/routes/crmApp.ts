@@ -171,6 +171,12 @@ h2{font-weight:700;font-size:21px;margin:0;letter-spacing:-.3px}
 .pop b{color:var(--dourado)}
 .meet{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--linha);font-size:13px}
 .meet:last-child{border-bottom:none}
+.audcard{margin-bottom:12px;border-left:3px solid var(--dourado)}
+.audrow{cursor:pointer}
+.audrow:hover b{color:var(--dourado)}
+.audrow b{overflow-wrap:anywhere}
+.chip.audq{flex-shrink:0;font-size:10.5px;white-space:nowrap}
+.chip.audq.perto{border-color:rgba(255,107,94,.6);color:var(--erro);font-weight:700}
 .meet .dt{background:var(--card2);border:1px solid var(--linha);border-radius:9px;padding:5px 8px;text-align:center;min-width:50px}
 .meet .dt b{display:block;font-size:14px;color:var(--dourado)}
 .meet .dt small{font-size:9.5px;color:var(--muted);text-transform:uppercase}
@@ -1414,7 +1420,7 @@ function iniciar(){
   api('/api/crm/origens').then(function(d){ORIGENS=d.origens}).catch(function(){});
   atualizarNovDot();
   // com os módulos e o usuário carregados: convite pra cadastrar a OAB (só admin, só se ainda não tem)
-  Promise.all([carregarModulos(),carregarEu()]).then(function(){setTimeout(oferecerOab,1300);carregarOperacional();carregarChecklist()}); // o Painel foi desenhado antes de saber quem entrou: refaz a faixa do escritório
+  Promise.all([carregarModulos(),carregarEu()]).then(function(){setTimeout(oferecerOab,1300);carregarOperacional();carregarChecklist();carregarAudiencias()}); // o Painel foi desenhado antes de saber quem entrou: refaz a faixa do escritório
   atualizarBadgeIntim();
   irPara('painel');
   // tour das novidades: abre sozinho só quando muda versão GRANDE (x.y) —
@@ -2115,6 +2121,7 @@ function renderPainel(dias){
     }
     h+='</div></div>';
     if(R)h+=resumoDiaHtml(R);
+    h+='<div id="audBox"></div>';
     h+='<div id="cklBox"></div>';
     h+='<div class="ulinks"><span class="ult">Links úteis</span>'+ULINKS.map(function(l){
       return '<a class="ul" href="'+l[1]+'" target="_blank" rel="noopener">'+l[0]+'</a>'}).join('')+'</div>';
@@ -2179,6 +2186,7 @@ function renderPainel(dias){
     h+='</div></div></div>';
     el.innerHTML=h;
     animarKpis(el);
+    carregarAudiencias();
     carregarChecklist();
     carregarOperacional();
   }).catch(function(e){el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
@@ -5409,7 +5417,88 @@ function abrirNoGoogle(id){
   var leadNome=(e.leads&&e.leads.nome)||'';
   window.open(gcalUrl(e.titulo,e.inicio,e.local,e.notas,leadNome),'_blank');
 }
-function modalAgendar(leadId){
+// =============== AUDIÊNCIAS: destaque no Painel, criar pela demanda, avisar o cliente ===============
+var AUD={lista:[],avisados:{}};
+function leadTemWhats(id){var l=LEADS.find(function(x){return x.id===id});return !!(l&&l.conversation_id&&l.conversations&&l.conversations.contato)}
+function quandoFalta(dt){
+  var h0=new Date();h0.setHours(0,0,0,0);var d0=new Date(dt);d0.setHours(0,0,0,0);
+  var n=Math.round((d0.getTime()-h0.getTime())/86400000);
+  return n<=0?'HOJE':n===1?'amanhã':'em '+n+' dias';
+}
+// Painel: as próximas audiências ficam no topo, pra nenhuma passar batida (olha 90 dias pra frente)
+function carregarAudiencias(){
+  var box=document.getElementById('audBox');if(!box)return;
+  if(EU&&EU.acessos&&EU.acessos.agenda==='nao'&&!EU.admin){box.innerHTML='';return}
+  var agora=new Date();var ini=new Date(agora.getFullYear(),agora.getMonth(),agora.getDate()).toISOString(),fim=new Date(agora.getTime()+90*86400000).toISOString();
+  api('/api/crm/eventos?de='+encodeURIComponent(ini)+'&ate='+encodeURIComponent(fim)).then(function(d){
+    var bx=document.getElementById('audBox');if(!bx)return;
+    var l=((d&&d.eventos)||[]).filter(function(e){return e.tipo==='audiencia'&&stEv(e)==='pendente'&&new Date(e.inicio).getTime()>=agora.getTime()-3600000});
+    l.sort(function(a,b){return String(a.inicio)<String(b.inicio)?-1:1});
+    AUD.lista=l;
+    if(!l.length){bx.innerHTML='';return}
+    var h='<div class="card audcard"><h3 class="cth">'+ic('scale',16)+'Próximas audiências <small class="mini" style="font-weight:500">'+l.length+(l.length===1?' marcada':' marcadas')+'</small></h3>';
+    l.slice(0,5).forEach(function(e){
+      var dt=new Date(e.inicio),falta=quandoFalta(dt),perto=falta==='HOJE'||falta==='amanhã';
+      h+='<div class="meet audrow" onclick="abrirAudPainel(\\''+e.id+'\\')" title="Abrir a audiência">'+
+        '<div class="dt"><b>'+dt.getDate()+'</b><small>'+dt.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')+'</small></div>'+
+        '<div style="flex:1;min-width:0"><b>'+esc(e.titulo)+'</b><div class="mini">'+dt.toLocaleDateString('pt-BR',{weekday:'long'})+' · '+dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(e.local?' · '+esc(e.local):'')+((e.leads&&e.leads.nome)?' · '+esc(e.leads.nome):'')+'</div></div>'+
+        '<span class="chip audq'+(perto?' perto':'')+'">'+falta+'</span></div>';
+    });
+    if(l.length>5)h+='<button class="btn ghost sm" style="margin-top:8px" onclick="irPara(\\'agenda\\')">Ver as '+l.length+' na Agenda</button>';
+    bx.innerHTML=h+'</div>';
+  }).catch(function(){});
+}
+function abrirAudPainel(id){
+  var e=AUD.lista.find(function(x){return x.id===id});if(!e)return;
+  if(!EVENTOS.some(function(x){return x.id===id}))EVENTOS=EVENTOS.concat([e]);
+  // no Painel a lista de clientes pode não estar carregada ainda (é ela que diz se o cliente tem WhatsApp)
+  if(LEADS.length)abrirEvento(id);else carregarLeads().then(function(){abrirEvento(id)}).catch(function(){abrirEvento(id)});
+}
+// Demanda → audiência: abre o agendamento já como audiência, com o cliente e a data da demanda
+function audienciaDaDemanda(id){
+  var d=DEMANDAS.find(function(x){return x.id===id});if(!d)return;
+  if(MODAL_SUJO&&!confirm('Há alterações não salvas nesta demanda. Continuar sem salvar?'))return;
+  var nomeLead=(d.leads&&d.leads.nome)||'';
+  modalAgendar(d.lead_id||'',{tipo:'audiencia',titulo:'Audiência'+(nomeLead?' — '+nomeLead:''),data:d.prazo?String(d.prazo).slice(0,10):'',notas:'Criada a partir da demanda: '+String(d.titulo||'')});
+}
+// Avisar o cliente do compromisso pelo WhatsApp do escritório (o advogado revisa o texto antes)
+function textoAvisoEvento(e){
+  var l=LEADS.find(function(x){return x.id===e.lead_id})||{};
+  var nome=String(l.nome||(e.leads&&e.leads.nome)||'').trim().split(/\\s+/)[0]||'';
+  var dt=new Date(e.inicio);
+  var dia=dt.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}),hora=dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  var esc_=(localStorage.getItem('crm_esc')||'').trim();
+  var oque=e.tipo==='audiencia'?'a sua audiência está marcada':'o nosso compromisso está marcado';
+  return 'Olá'+(nome?', '+nome:'')+'! Tudo bem?\\n\\n'+
+    'Passando pra avisar que '+oque+':\\n'+
+    '*'+dia+', às '+hora+'*'+(e.local?'\\nLocal: '+String(e.local).trim():'')+'\\n\\n'+
+    'Qualquer dúvida, é só responder por aqui.'+(esc_?'\\n\\n'+esc_:'');
+}
+function avisarEvento(id){
+  var e=EVENTOS.find(function(x){return x.id===id});if(!e||!e.lead_id)return;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('chat')+' Avisar o cliente'+(e.tipo==='audiencia'?' da audiência':'')+'</h3>'+
+   '<p class="mini">A mensagem sai agora pelo WhatsApp do escritório, como mensagem sua. Confira a data, a hora e o local, e edite à vontade antes de enviar.</p>'+
+   '<label>Mensagem</label><textarea id="ae_tx" rows="9">'+esc(textoAvisoEvento(e))+'</textarea>'+
+   '<div class="erroMsg" id="ae_err"></div>'+
+   '<div class="duo" style="margin-top:10px"><button class="btn" id="ae_bt" onclick="enviarAvisoEvento(\\''+e.id+'\\')">Enviar pro cliente</button><button class="btn ghost" onclick="fecharModal()">Agora não</button></div>');
+}
+function enviarAvisoEvento(id){
+  var e=EVENTOS.find(function(x){return x.id===id});if(!e||!e.lead_id)return;
+  var tx=((document.getElementById('ae_tx')||{}).value||'').trim();
+  var er=document.getElementById('ae_err'),bt=document.getElementById('ae_bt');
+  if(!tx){if(er)er.textContent='Escreva a mensagem.';return}
+  if(bt){if(bt.disabled)return;bt.disabled=true;bt.textContent='Enviando…'}
+  api('/api/crm/leads/'+e.lead_id+'/responder',{method:'POST',body:JSON.stringify({texto:tx})})
+    .then(function(){
+      AUD.avisados[id]=true;fecharModal();toast('Cliente avisado no WhatsApp ✓');
+      // fica registrado no próprio compromisso (se não der pra gravar, o aviso já foi enviado do mesmo jeito)
+      var agora=new Date();var marca='Cliente avisado pelo WhatsApp em '+agora.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
+      var notas=(e.notas?String(e.notas).trim()+'\\n':'')+marca;
+      api('/api/crm/eventos/'+id,{method:'PATCH',body:JSON.stringify({notas:notas})}).then(function(){e.notas=notas}).catch(function(){});
+    })
+    .catch(function(err){if(bt){bt.disabled=false;bt.textContent='Enviar pro cliente'}if(er)er.textContent=err.message});
+}
+function modalAgendar(leadId,pre){
   var opts='<option value="">— sem vínculo —</option>'+LEADS.map(function(l){
     return '<option value="'+l.id+'"'+(l.id===leadId?' selected':'')+'>'+esc(l.nome||'(sem nome)')+'</option>'}).join('');
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Agendar</h3>'+
@@ -5417,18 +5506,26 @@ function modalAgendar(leadId){
   '<label>Título *</label><input id="a_tit" placeholder="Reunião com João Pereira"/>'+
   '<label>Lead</label><select id="a_lead">'+opts+'</select>'+
   '<div class="duo"><div><label>Data *</label><input id="a_data" type="date"/></div><div><label>Hora *</label><input id="a_hora" type="time"/></div></div>'+
-  '<label>Local</label><select id="a_loc"><option>Meet</option><option>presencial</option><option>telefone</option></select>'+
+  '<label>Local</label><input id="a_loc" list="a_locs" value="Meet" maxlength="160" placeholder="Meet, presencial, fórum e vara…" onfocus="this.select()"/><datalist id="a_locs"><option>Meet</option><option>presencial</option><option>telefone</option><option>Fórum</option></datalist>'+
   '<label>Notas (cole o link do Meet aqui)</label><textarea id="a_notas" rows="2"></textarea>'+
   '<label class="pushl" style="margin-top:10px"><input type="checkbox" id="a_gcal"'+(localStorage.getItem('crm_gcal')==='1'?' checked':'')+'/> <span><b>📆 Mandar pro Google Agenda</b><small>Abre o Google Agenda com o compromisso pronto — é só clicar em Salvar lá</small></span></label>'+
   '<div class="erroMsg" id="a_erro"></div><button class="btn" style="width:100%;margin-top:12px" onclick="salvarEvento()">Salvar</button>';
   abrirModal(h);
+  if(pre){
+    var g=function(i){return document.getElementById(i)};
+    if(pre.tipo&&g('a_tipo'))g('a_tipo').value=pre.tipo;
+    if(pre.titulo&&g('a_tit'))g('a_tit').value=pre.titulo;
+    if(pre.data&&/^\\d{4}-\\d{2}-\\d{2}$/.test(pre.data)&&g('a_data'))g('a_data').value=pre.data;
+    if(pre.notas&&g('a_notas'))g('a_notas').value=pre.notas;
+    if(pre.tipo==='audiencia'&&g('a_loc'))g('a_loc').value='';
+  }
 }
 function salvarEvento(){
   var data=document.getElementById('a_data').value,hora=document.getElementById('a_hora').value;
   var tit=document.getElementById('a_tit').value.trim();
   if(!tit||!data||!hora){document.getElementById('a_erro').textContent='Preencha título, data e hora.';return}
   var body={tipo:document.getElementById('a_tipo').value,titulo:tit,lead_id:document.getElementById('a_lead').value||null,
-    inicio:new Date(data+'T'+hora).toISOString(),local:document.getElementById('a_loc').value,notas:document.getElementById('a_notas').value};
+    inicio:new Date(data+'T'+hora).toISOString(),local:document.getElementById('a_loc').value.trim().slice(0,160),notas:document.getElementById('a_notas').value};
   var gc=document.getElementById('a_gcal');
   var mandarGcal=!!(gc&&gc.checked);
   localStorage.setItem('crm_gcal',mandarGcal?'1':'0');
@@ -5437,13 +5534,20 @@ function salvarEvento(){
   var abaGoogle=null;
   if(mandarGcal){try{abaGoogle=window.open('','_blank')}catch(e){abaGoogle=null}}
   api('/api/crm/eventos',{method:'POST',body:JSON.stringify(body)})
-    .then(function(){fecharModal();toast('Compromisso salvo');
+    .then(function(d){fecharModal();toast('Compromisso salvo');
+      var novo=d&&d.evento;
       if(mandarGcal){
         var ld=LEADS.find(function(x){return x.id===body.lead_id});
         var url=gcalUrl(tit,body.inicio,body.local,body.notas,(ld&&ld.nome)||'');
         if(abaGoogle)abaGoogle.location=url;else window.open(url,'_blank');
       }
-      if(CASO)abrirCaso(CASO.lead.id);else renderAgenda()})
+      if(CASO)abrirCaso(CASO.lead.id);else renderAgenda();
+      carregarAudiencias();
+      // audiência com cliente que tem WhatsApp: já oferece avisar (o advogado confere o texto e decide)
+      if(novo&&novo.id&&body.tipo==='audiencia'&&body.lead_id&&leadTemWhats(body.lead_id)&&podeConv()){
+        if(!EVENTOS.some(function(x){return x.id===novo.id}))EVENTOS=EVENTOS.concat([novo]);
+        setTimeout(function(){avisarEvento(novo.id)},350);
+      }})
     .catch(function(e){if(abaGoogle)try{abaGoogle.close()}catch(e2){}
       document.getElementById('a_erro').textContent='Erro: '+e.message});
 }
@@ -5457,6 +5561,7 @@ function abrirEvento(id){
   '<div class="duo">'+
   '<button class="btn ghost sm" onclick="modalEditarEvento(\\''+e.id+'\\')">Editar</button>'+
   '<button class="btn ghost sm" title="Abre o Google Agenda com este compromisso pronto" onclick="abrirNoGoogle(\\''+e.id+'\\')">'+ic('cal',13)+' Google</button>'+
+  (e.tipo!=='followup'&&e.lead_id&&leadTemWhats(e.lead_id)&&podeConv()?'<button class="btn ghost sm" id="evAvisar" title="Manda a data, a hora e o local pro WhatsApp do cliente — você revisa o texto antes" onclick="avisarEvento(\\''+e.id+'\\')">'+ic('chat',13)+(AUD.avisados[e.id]||/Cliente avisado pelo WhatsApp/.test(String(e.notas||''))?' Avisar de novo':' Avisar cliente')+'</button>':'')+
   (s==='pendente'?'<button class="btn ghost sm" title="Empurra o compromisso em 24 horas" onclick="adiarEvento(\\''+e.id+'\\')">+1 dia</button>':'')+
   (s!=='realizada'?'<button class="btn sm" onclick="marcarEvento(\\''+e.id+'\\',\\'realizada\\')">Realizada</button>':'')+
   (e.tipo!=='followup'&&s!=='nao_compareceu'?'<button class="btn ghost sm" onclick="marcarEvento(\\''+e.id+'\\',\\'nao_compareceu\\')">Não compareceu</button>':'')+
@@ -5474,7 +5579,7 @@ function modalEditarEvento(id){
   '<label>Título</label><input id="ee_tit" value="'+esc(e.titulo)+'"/>'+
   '<div class="duo"><div><label>Data</label><input id="ee_data" type="date" value="'+vd+'"/></div>'+
   '<div><label>Hora</label><input id="ee_hora" type="time" value="'+vh+'"/></div></div>'+
-  '<label>Local</label><select id="ee_loc">'+['Meet','presencial','telefone'].map(function(o){return '<option'+(e.local===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select>'+
+  '<label>Local</label><input id="ee_loc" list="ee_locs" maxlength="160" value="'+esc(e.local||'')+'"/><datalist id="ee_locs"><option>Meet</option><option>presencial</option><option>telefone</option><option>Fórum</option></datalist>'+
   '<label>Notas</label><textarea id="ee_notas" rows="2">'+esc(e.notas||'')+'</textarea>'+
   '<div class="erroMsg" id="ee_erro"></div>'+
   '<button class="btn" style="width:100%;margin-top:12px" onclick="salvarEdicaoEvento(\\''+e.id+'\\')">Salvar alterações</button>';
@@ -6752,6 +6857,7 @@ function abrirDemanda(id){
   '<div class="dmfoot"><button class="btn sm" onclick="salvarDemanda(\\''+d.id+'\\')">Salvar</button>'+
   (d.status==='a_fazer'?'<button class="btn ghost sm" onclick="moverDemanda(\\''+d.id+'\\',\\'em_andamento\\')">Iniciar</button>':'')+
   botaoFeito+
+  '<button class="btn ghost sm" id="dmAud" title="Abre a Agenda já como audiência, com o cliente e a data desta demanda" onclick="audienciaDaDemanda(\\''+d.id+'\\')">'+ic('scale',13)+' Criar audiência</button>'+
   (podeApagar?'<button class="btn danger sm" onclick="excluirDemanda(\\''+d.id+'\\')">Excluir</button>':'')+'</div>'+
   histHtml(d.id);
   abrirModal(h);

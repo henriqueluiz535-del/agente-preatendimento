@@ -1054,13 +1054,16 @@ var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
 var VERSAO='2.7.13';
 var NOVIDADES=[
- {v:'2.7.13',data:'19/12/2026',titulo:'Audiências em destaque e funil que cabe na tela',itens:[
+ {v:'2.7.13',data:'19/12/2026',titulo:'Audiências, cobrança mensal e atendimento transferido',itens:[
   'Painel: as próximas audiências aparecem no alto, com o dia, a hora, o local e o cliente. As que estão perto vêm destacadas',
   'Audiência: dá pra criar direto de uma demanda e avisar o cliente pelo WhatsApp do escritório, com a mensagem pronta pra você revisar antes de enviar',
   'Funil: as 8 etapas cabem na tela do notebook, a tela rola sozinha quando você arrasta até a borda e, no celular, basta segurar o cartão e arrastar',
   'Honorários: informe o valor total, a entrada e em quantas vezes (de 1 a 24, sem pular número). O valor de cada parcela aparece calculado na hora',
   'Conversas: botão Ficha no topo da conversa, com a etapa do funil, o resumo do caso e as observações do lead, sem sair da conversa',
-  'Janelas de cadastro não fecham mais ao clicar fora. Só no X ou no Esc, e o sistema pergunta antes de descartar o que você digitou'
+  'Janelas de cadastro não fecham mais ao clicar fora. Só no X ou no Esc, e o sistema pergunta antes de descartar o que você digitou',
+  'Cobrança mensal: em Financeiro > Honorários, cadastre um valor que se repete todo mês pro cliente (ex.: taxa de manutenção do processo), com ou sem data pra terminar. A parcela de cada mês aparece sozinha e, se você quiser, a cobrança já sai pelo Asaas',
+  'Demandas: dá pra anexar arquivo no comentário (PDF, imagem, Word ou Excel), pelo clipe ao lado do campo',
+  'Conversas: botão Transferir passa o atendimento de um lead pra uma pessoa da equipe. Enquanto estiver com ela, só ela e o administrador veem a conversa; depois é só devolver'
  ]},
  {v:'2.7.12',data:'18/12/2026',titulo:'Marcas no INPI',itens:[
   'Novo módulo Marcas no INPI: o administrador liga em Módulos e o item Marcas (INPI) aparece no menu',

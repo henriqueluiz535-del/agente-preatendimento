@@ -59,7 +59,7 @@ async function asaasPronto(u: CrmUsuario): Promise<string | null> {
   return null;
 }
 
-const COLS = 'id, lead_id, descricao, valor, dia, proximo, fim, ativo, cobrar_asaas, forma, ultimo_aviso, criado_por, encerrada_em, created_at, leads(nome)';
+const COLS = 'id, lead_id, descricao, valor, dia, proximo, fim, ativo, cobrar_asaas, forma, ultimo_aviso, criado_por, encerrada_em, created_at, leads!lead_id(nome)'; // a dica !lead_id diz por qual ligação buscar o cliente (sem ambiguidade)
 
 export async function crmMensalidadesRoutes(app: FastifyInstance): Promise<void> {
   app.setErrorHandler((err, req, reply) => {

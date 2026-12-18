@@ -54,7 +54,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   const f = filtros(q);
   const veste = (r) => { let o = { ...r };
     if (tab === 'leads' && sel.includes('conversations(')) o.conversations = DB.conversations.find(c => c.id === r.conversation_id) || null;
-    if (tab === 'crm_mensalidades' && sel.includes('leads(')) { const l = DB.leads.find(l => l.id === r.lead_id); o.leads = l ? { nome: l.nome } : null; }
+    if (tab === 'crm_mensalidades' && /leads(!\w+)?\(/.test(sel)) { const l = DB.leads.find(l => l.id === r.lead_id); o.leads = l ? { nome: l.nome } : null; }
     if (tab === 'crm_parcelas' && sel.includes('leads(')) { const l = DB.leads.find(l => l.id === r.lead_id); o.leads = l ? { nome: l.nome } : null; } return o; };
   if (req.method === 'GET') { let rows = DB[tab].filter(r => passa(r, f));
     const ord = (q.get('order') || '').split(',')[0]; if (ord) { const [c, d] = ord.split('.'); rows.sort((a, b) => (String(a[c] ?? '') < String(b[c] ?? '') ? -1 : 1) * (d === 'desc' ? -1 : 1)); }

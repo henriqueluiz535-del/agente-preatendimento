@@ -3,6 +3,7 @@ const http = require('http'); const fs = require('fs'); const crypto = require('
 const T = '9d5c0c0e-0000-4000-8000-000000000001', T2 = '9d5c0c0e-0000-4000-8000-000000000002';
 const MIGRADO = process.argv[3] !== 'pendente';
 const SEM_MENSAL = process.argv[3] === 'pendente' || process.argv[3] === 'semmensal';
+const SEM_ATEND = process.argv[3] === 'pendente' || process.argv[3] === 'sematend'; // sem a coluna do atendimento transferido
 const U = (id, papel, nome, email, tenant, extra) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000000' + id, papel, nome, email, tenant_id: tenant || T, ativo: true, acesso_financeiro: 'padrao', created_at: '2026-01-0' + (id[1] === 'f' ? 1 : 2), ...(extra || {}) });
 const USERS = { fran: U('0f', 'admin', 'Francisco Mendes', 'fran@x.com'), fina: U('0a', 'financeiro', 'Ana Financeiro', 'ana@x.com'), leo: U('0c', 'comercial', 'Leo Souza', 'leo@x.com'),
   vefin: U('0d', 'advogado', 'Vera Só Vê', 'vera@x.com', T, { acesso_financeiro: 've' }), intruso: U('0e', 'admin', 'Intruso', 'i@y.com', T2), suporte: U('0b', 'admin', 'Suporte', 'suporte+t1@henriquecer.crm'), edu: U('09', 'estagiario', 'Edu Estagiário', 'edu@x.com') };
@@ -10,7 +11,7 @@ const L = (n, nome, conv, extra) => ({ id: 'cccccccc-0000-4000-8000-00000000000'
 const DB = {
   tenants: [{ id: T, ativo: true, evolution_instance: 'inst1', modo_atendimento: 'completo', nome_escritorio: 'Mendes Advocacia', modulos: { asaas: true } },
             { id: T2, ativo: true, evolution_instance: 'inst2', modo_atendimento: 'completo', nome_escritorio: 'Outro Escritório', modulos: { asaas: true } }],
-  crm_usuarios: Object.values(USERS), crm_asaas_config: [], crm_cobranca_avisos: [], messages: [], crm_parcelas: [], crm_mensalidades: [],
+  crm_usuarios: Object.values(USERS), crm_asaas_config: [], crm_cobranca_avisos: [], messages: [], crm_parcelas: [], crm_mensalidades: [], crm_comentarios: [], crm_agendadas: [],
   conversations: [{ id: 'bbbbbbbb-0000-4000-8000-000000000001', tenant_id: T, contato: '5582988887777', nome_contato: 'Saulo', status: 'encaminhado', espelho: false, created_at: '2026-01-01' },
                   { id: 'bbbbbbbb-0000-4000-8000-000000000002', tenant_id: T, contato: '558299990000', nome_contato: 'Maria', status: 'encaminhado', espelho: false, created_at: '2026-01-01' },
                   { id: 'bbbbbbbb-0000-4000-8000-000000000003', tenant_id: T, contato: '5582966665555', nome_contato: 'Carla', status: 'encaminhado', espelho: false, created_at: '2026-01-01' },
@@ -45,6 +46,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   if (['crm_push_subs', 'app_config', 'crm_vapid', 'crm_notificacoes'].includes(tab)) return send([]);
   if (!DB[tab]) return send([]);
   if (!MIGRADO && SO_MIGRADO.includes(tab)) return erro(404, '42P01', 'relation "public.' + tab + '" does not exist');
+  if (SEM_ATEND && tab === 'leads' && (/atendente_/.test(q.get('select') || '') || b.includes('"atendente_') || q.has('atendente_id'))) return erro(400, '42703', 'column leads.atendente_id does not exist');
   if (SEM_MENSAL && tab === 'crm_mensalidades') return erro(404, '42P01', 'relation "public.crm_mensalidades" does not exist');
   if (SEM_MENSAL && (b.includes('"mensalidade_id"') || q.has('mensalidade_id'))) return erro(400, '42703', 'column crm_parcelas.mensalidade_id does not exist');
   const sel = q.get('select') || '';

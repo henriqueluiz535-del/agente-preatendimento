@@ -12,6 +12,7 @@ import { podeVerFinanceiro, podeEditarFinanceiro, podeNaRota, ehAdmin, acessoAre
 import { login, usuarioPorToken, criarUsuarioCrm, escritorioJaTemUsuario, criarSessaoPorEmail, hashSenha, gerarSenhaAleatoria, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
 import { validarConvite, validarAcessoDireto } from '../crm/convite.js';
 import { baixarAnexoStorage, uploadAnexo, removerAnexoStorage, extensaoDoMime } from '../db/storage.js';
+import { alvoDaRota, conversaComOutro, conversasComOutros, temAtendente, veConversa } from '../crm/atendimento.js';
 import { ensureLead, addMessage, chipSistema, fecharConversa, reabrirConversa } from '../db/repositories.js';
 import { fetchProfilePicture, sendText, sendMedia, sendAudio, criarGrupo, conviteGrupo, connectionState } from '../evolution/client.js';
 import { getVapid, enviarPushTenant, endpointPushValido } from '../core/push.js';
@@ -81,6 +82,20 @@ async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuari
       area: perm.area,
     });
     return null;
+  }
+  // Atendimento transferido: conversa que está com outra pessoa não abre nem aceita ação
+  const alvo = alvoDaRota(rota, req.params, req.body);
+  if (alvo) {
+    try {
+      if (await conversaComOutro(usuario, alvo)) {
+        reply.code(403).send({ error: 'este atendimento está com outra pessoa da equipe', comOutro: true });
+        return null;
+      }
+    } catch (err) {
+      logger.warn({ err: (err as Error).message, tenant: usuario.tenant_id }, 'Atendimento: não consegui conferir de quem é a conversa');
+      reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+      return null;
+    }
   }
   return usuario;
 }
@@ -299,13 +314,25 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (error && comProcesso) ({ data, error } = await consulta('*, conversations(contato, nome_contato, status)'));
     if (error) return reply.code(500).send({ error: error.message });
     // CPF/CNPJ e o id do pagador no Asaas são dado do Financeiro: quem não vê o Financeiro não recebe
-    const leads = podeVerFinanceiro(u) && !ehSuporteHenriquecer(u)
-      ? data
+    let leads = podeVerFinanceiro(u) && !ehSuporteHenriquecer(u)
+      ? ((data ?? []) as any[])
       : ((data ?? []) as any[]).map((l) => {
           const { cpf_cnpj: _c, asaas_cliente_id: _a, ...resto } = l;
           return resto;
         });
-    return reply.send({ leads });
+    // Atendimento transferido: o lead continua no funil pra todos, mas a conversa (e o telefone)
+    // só vai pra quem está com o atendimento e pro administrador.
+    const comAtendente = leads.filter((l) => l.atendente_id);
+    if (comAtendente.length) {
+      const { data: us } = await db.from('crm_usuarios').select('id, nome, email').eq('tenant_id', u.tenant_id).limit(500);
+      const nomes = new Map(((us ?? []) as any[]).map((x) => [x.id, String(x.nome || x.email || '').trim()]));
+      leads = leads.map((l) => {
+        if (!l.atendente_id) return l;
+        const base = { ...l, atendente_nome: nomes.get(l.atendente_id) || 'outra pessoa' };
+        return veConversa(u, l.atendente_id) ? base : { ...base, conversation_id: null, conversations: null, atendimento_com_outro: true };
+      });
+    }
+    return reply.send({ leads, transferir: await temAtendente().catch(() => false) });
   });
 
   app.post('/api/crm/leads', async (req, reply) => {
@@ -1393,7 +1420,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .order('created_at', { ascending: false })
         .limit(300)) as { data: any[] | null; error: any });
     }
-    const ids = (convs ?? []).map((c: any) => c.id);
+    let foraPrevia: Set<string>;
+    try {
+      foraPrevia = await conversasComOutros(u);
+    } catch {
+      return reply.code(503).send({ error: 'não consegui carregar as prévias agora — tente de novo' });
+    }
+    const ids = (convs ?? []).map((c: any) => c.id).filter((id: string) => !foraPrevia.has(id));
     if (!ids.length) return reply.send({ previas: {} });
     const buscar = (cols: string) =>
       db.from('messages').select(cols).in('conversation_id', ids).neq('role', 'sistema').order('created_at', { ascending: false }).limit(900);
@@ -1735,6 +1768,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
+    const { data: ag } = await db.from('crm_agendadas').select('lead_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if ((ag as any)?.lead_id) {
+      try {
+        if (await conversaComOutro(u, { leadId: String((ag as any).lead_id) })) return reply.code(403).send({ error: 'este atendimento está com outra pessoa da equipe', comOutro: true });
+      } catch {
+        return reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+      }
+    }
     const { error } = await db
       .from('crm_agendadas')
       .update({ status: 'cancelada' })
@@ -2268,6 +2309,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': /^UEsDB/,
   };
   const MAX_ANEXO_CMT = 8 * 1024 * 1024;
+  const MAX_CMT_COM_ANEXO = 60;
   let anexosCmtCache: { ok: boolean; em: number } | null = null;
   /** O banco já tem a coluna dos anexos de comentário? (antes do SQL novo: tudo segue como era) */
   async function temAnexosCmt(): Promise<boolean> {
@@ -2277,11 +2319,20 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return !error;
   }
   const nomeDeArquivo = (v: unknown): string =>
-    String(v ?? '')
-      .replace(/[\u0000-\u001f\u007f"\\/<>:|?*]/g, ' ')
+    ((String(v ?? '') as any).toWellFormed?.() ?? String(v ?? ''))
+      // sem controles, sem sinais de caminho e sem os marcadores invisíveis que invertem o texto (disfarçam a extensão)
+      .replace(/[\u0000-\u001f\u007f"\\/<>:|?*\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120) || 'arquivo';
+      .slice(0, 110)
+      .replace(/[\ud800-\udbff]$/, '') || 'arquivo';
+  /** O nome sempre termina com a extensão do tipo que o servidor conferiu (nunca "contrato.pdf.html"). */
+  const nomeComExtensao = (v: unknown, mime: string): string => {
+    const nome = nomeDeArquivo(v);
+    const ext = extensaoDoMime(mime);
+    const aceitas = ext === 'jpg' ? ['jpg', 'jpeg'] : [ext];
+    return aceitas.some((e) => nome.toLowerCase().endsWith('.' + e)) ? nome : `${nome}.${ext}`;
+  };
   const apagarArquivosCmt = async (anexos: unknown, tenantId: string): Promise<void> => {
     for (const a of Array.isArray(anexos) ? anexos : []) {
       const p = String((a as any)?.path ?? '');
@@ -2308,8 +2359,12 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const anexos: { path: string; nome: string; mime: string; tamanho: number }[] = [];
     if (arquivos.length) {
       if (!demanda) return reply.code(400).send({ error: 'anexo só em comentário de demanda' });
+      if (!ehAdmin(u) && acessoArea(u, 'demandas') === 'nao') return reply.code(403).send({ error: 'seu acesso não inclui Demandas', semAcesso: true });
       if (!(await temAnexosCmt())) return reply.code(409).send({ error: 'anexo em comentário ainda está sendo preparado neste escritório — avise o suporte' });
       if (arquivos.length > 3) return reply.code(400).send({ error: 'no máximo 3 arquivos por comentário' });
+      // freio de espaço: uma demanda não vira depósito de arquivos
+      const jaTem = await db.from('crm_comentarios').select('id').eq('tenant_id', u.tenant_id).eq('demanda_id', demanda.id).not('anexos', 'is', null).limit(MAX_CMT_COM_ANEXO + 1);
+      if ((jaTem.data ?? []).length >= MAX_CMT_COM_ANEXO) return reply.code(400).send({ error: 'esta demanda já tem muitos anexos — apague algum comentário com arquivo antes' });
       const prontos: { b64: string; mime: string; nome: string; tamanho: number }[] = [];
       for (const a of arquivos) {
         const mime = String(a?.mime ?? '');
@@ -2319,7 +2374,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         const tamanho = Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
         if (!b64 || tamanho > MAX_ANEXO_CMT) return reply.code(400).send({ error: 'arquivo vazio ou maior que 8 MB' });
         if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || !assinatura.test(b64)) return reply.code(400).send({ error: 'o arquivo não confere com o tipo informado' });
-        prontos.push({ b64, mime, nome: nomeDeArquivo(a?.nome), tamanho });
+        prontos.push({ b64, mime, nome: nomeComExtensao(a?.nome, mime), tamanho });
       }
       const base = `${u.tenant_id}/demandas/${demanda.id}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       try {
@@ -2521,6 +2576,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const { data: c } = await db.from('crm_comentarios').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
     const a = c && Array.isArray((c as any).anexos) ? (c as any).anexos[Number(n)] : null;
     if (!c || !a || !(c as any).demanda_id) return reply.code(404).send({ error: 'anexo não encontrado' });
+    if (!ehAdmin(u) && acessoArea(u, 'demandas') === 'nao') return reply.code(403).send({ error: 'seu acesso não inclui Demandas', semAcesso: true });
     const { data: dem } = await db.from('crm_demandas').select('*').eq('id', (c as any).demanda_id).eq('tenant_id', u.tenant_id).maybeSingle();
     if (!podeVerDemanda(u, dem)) return reply.code(404).send({ error: 'anexo não encontrado' });
     const path = String(a.path ?? '');
@@ -2532,7 +2588,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply
       .header('Content-Type', mime)
       .header('X-Content-Type-Options', 'nosniff')
-      .header('Content-Disposition', `attachment; filename="arquivo.${extensaoDoMime(mime)}"; filename*=UTF-8''${encodeURIComponent(nomeDeArquivo(a.nome))}`)
+      .header('Content-Disposition', `attachment; filename="arquivo.${extensaoDoMime(mime)}"; filename*=UTF-8''${encodeURIComponent(nomeComExtensao(a.nome, mime))}`)
       .header('Cache-Control', 'private, no-store')
       .send(arq.bytes);
   });
@@ -2685,6 +2741,84 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       /* aviso é cortesia — nunca derruba a rota */
     }
   }
+
+  // ---------- Transferir o atendimento de um lead pra uma pessoa da equipe (ou devolver) ----------
+  // Enquanto estiver com alguém, só essa pessoa e o administrador abrem e respondem a conversa.
+  // Quem pode mexer: quem responde em Conversas e enxerga a conversa hoje (o porteiro do auth()
+  // já barra quem não é o responsável nem o administrador). Corpo: { usuario_id } — null devolve.
+  app.post('/api/crm/leads/:id/atendente', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'lead inválido' });
+    let pronto = false;
+    try {
+      pronto = await temAtendente();
+    } catch {
+      return reply.code(503).send({ error: 'não consegui conferir agora — tente de novo' });
+    }
+    if (!pronto) return reply.code(409).send({ error: 'transferir atendimento ainda está sendo preparado neste escritório — avise o suporte' });
+    const b = (req.body ?? {}) as any;
+    const paraId = b.usuario_id === null || b.usuario_id === undefined || b.usuario_id === '' ? null : String(b.usuario_id);
+    if (paraId && !UUID_RE.test(paraId)) return reply.code(400).send({ error: 'pessoa inválida' });
+    const { data: lead, error: eLead } = await db.from('leads').select('id, nome, conversation_id, atendente_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (eLead) return reply.code(500).send({ error: 'não consegui abrir o lead agora' });
+    if (!lead) return reply.code(404).send({ error: 'lead não encontrado' });
+    if (!(lead as any).conversation_id) return reply.code(400).send({ error: 'este lead não tem conversa no WhatsApp pra transferir' });
+    let para: any = null;
+    if (paraId) {
+      const { data: us } = await db
+        .from('crm_usuarios')
+        .select('id, tenant_id, email, nome, papel, acesso_financeiro, permissoes, ativo')
+        .eq('id', paraId)
+        .eq('tenant_id', u.tenant_id)
+        .maybeSingle();
+      if (!us || (us as any).ativo === false || ehSuporteHenriquecer(us as any)) return reply.code(400).send({ error: 'pessoa inválida' });
+      if (!ehAdmin(us as any) && acessoArea(us as any, 'conversas') !== 'edita')
+        return reply.code(400).send({ error: 'essa pessoa não responde em Conversas — libere o acesso dela em Equipe antes de transferir' });
+      para = us;
+    }
+    if (((lead as any).atendente_id ?? null) === paraId) return reply.send({ ok: true, atendente_id: paraId, atendente_nome: para ? String(para.nome || para.email) : null });
+    const { error } = await db
+      .from('leads')
+      .update({ atendente_id: paraId, atendente_desde: paraId ? new Date().toISOString() : null, atendente_por: paraId ? String(u.nome || u.email).slice(0, 120) : null })
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id);
+    if (error) {
+      logger.error({ err: error.message, tenant: u.tenant_id }, 'Atendimento: falha ao transferir');
+      return reply.code(500).send({ error: 'não consegui transferir agora — tente de novo' });
+    }
+    logger.info({ tenant: u.tenant_id, por: u.email, lead: id, para: paraId }, paraId ? 'Atendimento transferido' : 'Atendimento devolvido pra equipe');
+    const quemFez = String(u.nome || u.email);
+    const nomeLead = String((lead as any).nome || 'lead');
+    const nomePara = para ? String(para.nome || para.email) : '';
+    // fica registrado nos comentários do lead (histórico da equipe) — cortesia, não derruba a rota
+    try {
+      await db.from('crm_comentarios').insert({
+        tenant_id: u.tenant_id,
+        lead_id: id,
+        autor: quemFez,
+        texto: paraId
+          ? `Atendimento transferido para ${nomePara}. A conversa fica só com ${nomePara} (e o administrador) até ser devolvida.`
+          : 'Atendimento devolvido para a equipe. A conversa voltou a aparecer para todos.',
+      });
+      if (para && para.id !== u.id) {
+        await db.from('crm_notificacoes').insert({
+          tenant_id: u.tenant_id,
+          user_id: para.id,
+          tipo: 'mencao',
+          autor: quemFez,
+          texto: `${quemFez} passou o atendimento de ${nomeLead} pra você. A conversa agora é só sua.`.slice(0, 300),
+          link_tipo: 'lead',
+          link_id: id,
+        });
+        if (para.email) enviarPushTenant(u.tenant_id, 'demanda', 'Atendimento pra você', `${quemFez} passou o atendimento de ${nomeLead} pra você.`.slice(0, 160), para.email).catch(() => {});
+      }
+    } catch {
+      /* aviso é cortesia */
+    }
+    return reply.send({ ok: true, atendente_id: paraId, atendente_nome: para ? nomePara : null });
+  });
 
   // Lista enxuta da equipe (pra escolher pra quem vai a demanda). Qualquer pessoa logada vê.
   app.get('/api/crm/time', async (req, reply) => {
@@ -3078,7 +3212,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     // os arquivos anexados nos comentários saem do Storage junto (lidos antes: os comentários somem com a demanda)
     const cmAnx = (await temAnexosCmt().catch(() => false))
-      ? await db.from('crm_comentarios').select('anexos').eq('tenant_id', u.tenant_id).eq('demanda_id', id).limit(300)
+      ? await db.from('crm_comentarios').select('anexos').eq('tenant_id', u.tenant_id).eq('demanda_id', id).not('anexos', 'is', null).limit(1000)
       : { data: [] as any[] };
     const { error } = await db.from('crm_demandas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
@@ -3355,7 +3489,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     // Documentos do caso: anexos que circularam na conversa do WhatsApp
     const documentos: { path: string; em: string; de: string }[] = [];
-    if ((lead as any).conversation_id) {
+    if ((lead as any).conversation_id && veConversa(u, (lead as any).atendente_id)) {
       const { data: msgs } = await db
         .from('messages')
         .select('content, created_at, role')

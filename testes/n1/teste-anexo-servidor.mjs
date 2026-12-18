@@ -58,6 +58,11 @@ ok((await storage()).length === n0, 'nenhuma tentativa recusada deixou arquivo n
 // nome de arquivo malicioso não vira caminho nem HTML
 r = await call('joao', 'POST', '/comentarios', { demanda_id: D, texto: 'nome torto', anexos: [{ nome: '../../etc/passwd<script>"x".pdf', mime: MPDF, b64: b64(PDF) }] });
 const C3 = r.j.comentario; ok(r.st === 200 && !/[\\/<>"]/.test(C3.anexos[0].nome) && !C3.anexos[0].path.includes('passwd') && !C3.anexos[0].path.includes('..'), 'nome de arquivo com barras e sinais: é limpo, e nunca entra no caminho', C3.anexos[0]);
+// extensão escolhida por quem envia não manda: o nome sempre termina com o tipo que o servidor conferiu
+r = await call('joao', 'POST', '/comentarios', { demanda_id: D, texto: 'disfarçado', anexos: [{ nome: 'Procuracao.pdf.html', mime: MPDF, b64: b64(PDF) }, { nome: 'fatura\u202Efdp.bat', mime: MPDF, b64: b64(PDF) }, { nome: 'foto.JPEG', mime: 'image/jpeg', b64: b64('\xff\xd8\xff\xe0' + 'j'.repeat(30)) }] });
+const C4 = r.j.comentario; ok(r.st === 200 && C4.anexos[0].nome === 'Procuracao.pdf.html.pdf' && C4.anexos[1].nome.endsWith('.pdf') && !/\u202e/i.test(C4.anexos[1].nome) && C4.anexos[2].nome === 'foto.JPEG', 'nome "x.pdf.html" vira "x.pdf.html.pdf", o marcador que inverte o texto é tirado, e .JPEG de imagem fica como está', C4 && C4.anexos.map(a => a.nome));
+f = await fetch(B + '/comentarios/' + C4.id + '/anexo/0', { headers: { Authorization: 'Bearer joao' } }); ok(/Procuracao\.pdf\.html\.pdf$/.test(f.headers.get('content-disposition')), 'e o download sai com esse nome', f.headers.get('content-disposition'));
+await call('joao', 'DELETE', '/comentarios/' + C4.id);
 // ---------- apagar ----------
 r = await call('fabia', 'DELETE', '/comentarios/' + C1.id); ok(r.st === 403 || r.st === 404, 'quem não escreveu (e não é admin) não apaga', r);
 ok((await storage()).some(a => a.path === C1.anexos[0].path), 'o arquivo continua lá');

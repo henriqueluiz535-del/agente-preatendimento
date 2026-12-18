@@ -98,7 +98,7 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
     return 'financeiro';
   }
   if (
-    /^\/leads\/:id\/(mensagens|responder|agendar|agendadas|grupo)$/.test(r) ||
+    /^\/leads\/:id\/(mensagens|responder|agendar|agendadas|grupo|atendente)$/.test(r) ||
     r.startsWith('/agendadas') ||
     r.startsWith('/outros') ||
     r.startsWith('/fixadas') ||

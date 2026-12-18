@@ -125,14 +125,19 @@ export async function lancarProxima(antiga: Pick<Mensalidade, 'id' | 'tenant_id'
     // a parcela deste mês já existe (o ciclo anterior caiu no meio): segue dali, sem duplicar
     const ja = await db.from('crm_parcelas').select('id, status, asaas_id').eq('tenant_id', m.tenant_id).eq('mensalidade_id', m.id).eq('mensalidade_ref', venc).maybeSingle();
     parcela = (ja.data as any) ?? null;
+    // não achei a parcela que o banco disse que existe: não avança o mês às cegas (o próximo ciclo tenta de novo)
+    if (!parcela) return 'erro';
   } else parcela = (ins.data as any) ?? null;
 
   // anda pro mês seguinte — só se ninguém andou antes (dois ciclos ao mesmo tempo não pulam mês)
   const prox = mesSeguinte(venc, Number(m.dia));
   const acabou = !!fim && prox > fim;
+  const cobrar = !!m.cobrar_asaas && !!parcela && parcela.status === 'pendente' && !parcela.asaas_id;
   const av = await db
     .from('crm_mensalidades')
-    .update({ proximo: prox, ...(acabou ? { ativo: false, encerrada_em: new Date().toISOString() } : {}) })
+    // o aviso de "falta cobrar" entra no MESMO passo que avança o mês: se o servidor cair logo depois,
+    // a tela mostra e o próximo ciclo retoma a cobrança
+    .update({ proximo: prox, ...(cobrar ? { ultimo_aviso: AVISO_GERANDO } : {}), ...(acabou ? { ativo: false, encerrada_em: new Date().toISOString() } : {}) })
     .eq('id', m.id)
     .eq('tenant_id', m.tenant_id)
     .eq('ativo', true)
@@ -145,7 +150,7 @@ export async function lancarProxima(antiga: Pick<Mensalidade, 'id' | 'tenant_id'
   // outro ciclo (ou outro servidor) avançou este mês antes: a cobrança é dele, aqui não se cobra de novo
   if (!(av.data ?? []).length) return 'nada';
 
-  if (m.cobrar_asaas && parcela && parcela.status === 'pendente' && !parcela.asaas_id) {
+  if (cobrar && parcela) {
     // parcela que saiu muito depois do vencimento (rotina ficou parada): fica em Honorários, mas a cobrança
     // não vai pro cliente sem alguém do escritório olhar
     if (venc < somaDias(hoje, -ATRASO_SEM_COBRAR_DIAS)) await gravarAviso(m, AVISO_ATRASO);
@@ -162,24 +167,29 @@ export async function lancarProxima(antiga: Pick<Mensalidade, 'id' | 'tenant_id'
  * de propósito (o escritório tinha desligado o Asaas) e a vencida fica pra alguém do escritório decidir.
  */
 async function retomarCobrancas(hoje: string): Promise<void> {
-  const { data, error } = await db.from('crm_mensalidades').select('*').eq('cobrar_asaas', true).not('ultimo_aviso', 'is', null).limit(200);
+  const { data, error } = await db.from('crm_mensalidades').select('*').eq('cobrar_asaas', true).not('ultimo_aviso', 'is', null).order('proximo', { ascending: false }).limit(200);
   if (error) return;
   for (const m of (data ?? []) as Mensalidade[]) {
     try {
       const ult = await db
         .from('crm_parcelas')
-        .select('id, vencimento, status, asaas_id')
+        .select('id, vencimento, status, asaas_id, mensalidade_ref')
         .eq('tenant_id', m.tenant_id)
         .eq('mensalidade_id', m.id)
         .order('created_at', { ascending: false }) // a última que a rotina lançou
         .limit(1);
       if (ult.error) continue;
-      const p = ((ult.data ?? []) as { id: string; vencimento: string; status: string; asaas_id: string | null }[])[0];
+      const p = ((ult.data ?? []) as { id: string; vencimento: string; status: string; asaas_id: string | null; mensalidade_ref: string | null }[])[0];
       if (!p || p.status !== 'pendente' || p.asaas_id) {
         await gravarAviso(m, null); // já cobraram à mão, deram baixa ou apagaram: não há o que avisar
         continue;
       }
-      if (!m.ativo || String(p.vencimento).slice(0, 10) < hoje) continue;
+      // parcela que saiu com atraso fica pra alguém do escritório conferir — mesmo que mudem o vencimento dela
+      // depois. Quem decide é o mês de referência (que não muda), nunca a data editável.
+      if (m.ultimo_aviso === AVISO_ATRASO || String(p.mensalidade_ref ?? p.vencimento).slice(0, 10) < hoje || String(p.vencimento).slice(0, 10) < hoje) continue;
+      // encerrada à mão não cobra mais; a que só chegou na data final ainda tem a última parcela pra cobrar
+      const acabouNoFim = !m.ativo && !!m.fim && String(m.proximo).slice(0, 10) > String(m.fim).slice(0, 10);
+      if (!m.ativo && !acabouNoFim) continue;
       if (Date.now() - (ultimaTentativa.get(m.id) ?? 0) < REPETIR_COBRANCA_MS) continue;
       await cobrarParcela(m, p.id);
     } catch (err) {

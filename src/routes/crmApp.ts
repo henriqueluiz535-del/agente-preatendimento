@@ -247,7 +247,7 @@ body.claro .wvoltar{color:#54656f}
   .convgrid.aberta .walist{display:none}
   .wvoltar{display:inline-flex}
 }
-@media(max-width:560px){.wahd .wtx{display:none}.wahd .wagrbt{padding:8px}}
+@media(max-width:560px){.wahd .wtx{display:none}.wahd .wagrbt{padding:8px}#wtransfBt{display:none}}
 .convlist{background:var(--card);border:1px solid var(--linha);border-radius:14px;overflow:auto;max-height:70vh}
 .convitem{padding:11px 13px;border-bottom:1px solid var(--linha);cursor:pointer}
 .convitem:hover,.convitem.on{background:#1d1d1d}
@@ -291,6 +291,11 @@ body.claro .wvoltar{color:#54656f}
 .modal .fechar{float:right;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);line-height:1;width:32px;height:32px;border-radius:8px;margin:-6px -8px 0 0}
 .modal .fechar:hover{background:rgba(244,242,236,.07);color:var(--texto)}
 .menscard{margin-bottom:14px}
+.atcom{margin-top:6px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.atcom svg{vertical-align:-2px;margin-right:3px;color:var(--dourado)}
+.atcom b{color:var(--texto);font-weight:600}
+.wcom{display:inline-block;padding:0 6px;border-radius:999px;background:rgba(0,168,132,.2);color:#7ee0c6;font-size:10.5px;font-weight:600;line-height:16px;vertical-align:1px}
+body.claro .wcom{background:rgba(0,128,105,.14);color:#075e54}
 .cmtclip{flex-shrink:0;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .cmtclip:hover{color:var(--dourado)}
 .cmtarqs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
@@ -1789,7 +1794,61 @@ function enviarSugestao(){
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Enviar sugestão'}if(err)err.textContent=e.message});
 }
-function carregarLeads(){return api('/api/crm/leads').then(function(d){LEADS=d.leads;return LEADS})}
+function carregarLeads(){return api('/api/crm/leads').then(function(d){LEADS=d.leads;TRANSF=!!d.transferir;return LEADS})}
+// ---------- transferir o atendimento de um lead pra uma pessoa da equipe (ou devolver) ----------
+// TRANSF: o escritório já tem o recurso? (vem junto da lista de leads; antes do SQL, nada aparece)
+var TRANSF=false,TRANSF_SEL='';
+function atendenteHtml(l){
+  if(!l||!l.atendente_id)return '';
+  return '<div class="atcom">'+ic('lock',12)+' Atendimento com <b>'+esc(l.atendente_id===euId()?'você':(l.atendente_nome||'outra pessoa'))+'</b>'+(l.atendimento_com_outro?' — a conversa aparece só pra essa pessoa e pro administrador':'')+'</div>';
+}
+function btTransferirHd(l){
+  if(!TRANSF||!podeConv()||!l||!l.conversation_id)return '';
+  var com=l.atendente_id?(l.atendente_id===euId()?'Com você':'Com '+String(l.atendente_nome||'outra pessoa').split(/\\s+/)[0]):'';
+  return '<button class="wagrbt wfechbt'+(com?' on':'')+'" id="wtransfBt" onclick="modalTransferir(\\''+l.id+'\\')" title="'+(com?'Este atendimento está com uma pessoa da equipe. Clique pra devolver ou passar pra outra':'Passar este atendimento pra uma pessoa da equipe')+'">'+ic('users',14)+'<span class="wtx">'+esc(com||'Transferir')+'</span></button>';
+}
+function modalTransferir(id){
+  var l=LEADS.find(function(x){return x.id===id});if(!l)return;
+  var abre=function(){
+    TRANSF_SEL='';
+    var outros=TIME.filter(function(m){return m.id!==l.atendente_id});
+    var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('users')+' Transferir atendimento</h3>'+
+      '<p class="mini">'+esc(l.nome||'Este lead')+': enquanto o atendimento estiver com uma pessoa, <b>só ela e o administrador</b> veem e respondem esta conversa. O lead continua no funil pra todo mundo.</p>';
+    if(l.atendente_id)h+='<div class="pop" style="margin:10px 0"><b>Hoje está com '+esc(l.atendente_id===euId()?'você':(l.atendente_nome||'outra pessoa'))+'</b>'+(l.atendente_desde?' desde '+new Date(l.atendente_desde).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+(l.atendente_por?' (passado por '+esc(l.atendente_por)+')':'')+'.'+
+      '<div style="margin-top:8px"><button class="btn ghost sm" id="tr_dev" onclick="salvarTransferir(\\''+id+'\\',null)">Devolver pra equipe (todos voltam a ver)</button></div></div>';
+    h+='<label>'+(l.atendente_id?'Ou passar pra outra pessoa':'Passar pra quem')+'</label>';
+    if(!outros.length)h+='<p class="mini">Não há outra pessoa na equipe. Convide alguém em <b>Equipe</b>.</p>';
+    else h+='<div class="pqwrap" id="tr_pq">'+outros.map(function(m){return '<button type="button" class="pq" data-id="'+m.id+'" onclick="escolherTransferir(\\''+m.id+'\\')">'+esc(String(m.nome||'').split(/\\s+/).slice(0,2).join(' '))+(m.id===euId()?' (eu)':'')+'</button>'}).join('')+'</div>';
+    h+='<p class="mini hidden" id="tr_av" style="margin-top:8px"></p><div class="erroMsg" id="tr_erro"></div>'+
+      '<button class="btn" style="width:100%;margin-top:10px" id="tr_bt" disabled onclick="salvarTransferir(\\''+id+'\\',TRANSF_SEL)">Transferir</button>';
+    abrirModal(h);
+  };
+  if(TIME.length)abre();else carregarTime().then(abre).catch(abre);
+}
+function escolherTransferir(uid){
+  TRANSF_SEL=uid;MODAL_MEXEU=true;
+  document.querySelectorAll('#tr_pq .pq').forEach(function(b){b.classList.toggle('on',b.dataset.id===uid)});
+  var bt=document.getElementById('tr_bt');if(bt)bt.disabled=false;
+  var av=document.getElementById('tr_av');
+  if(av){var some=uid!==euId()&&!(EU&&EU.admin);av.textContent=some?'Depois de transferir, esta conversa sai da sua lista. Quem recebe (ou o administrador) pode devolver.':'';av.classList.toggle('hidden',!some)}
+}
+function salvarTransferir(id,uid){
+  var er=document.getElementById('tr_erro'),bt=document.getElementById(uid?'tr_bt':'tr_dev');
+  if(bt){if(bt.disabled)return;bt.disabled=true}
+  api('/api/crm/leads/'+id+'/atendente',{method:'POST',body:JSON.stringify({usuario_id:uid||null})})
+    .then(function(d){
+      fecharModal();toast(uid?'Atendimento transferido para '+(d.atendente_nome||'a pessoa escolhida'):'Atendimento devolvido pra equipe');
+      return carregarLeads().then(function(){
+        var l=LEADS.find(function(x){return x.id===id});
+        // se a conversa saiu da minha lista, fecha a que estava aberta
+        if(CHAT_ATUAL===id&&(!l||!l.conversation_id)){CHAT_ATUAL=null;if(document.getElementById('vw-conversas')&&!document.getElementById('vw-conversas').classList.contains('hidden'))renderConversas()}
+        else if(CHAT_ATUAL===id)abrirChat(id);
+        var f=document.getElementById('vw-funil');if(f&&!f.classList.contains('hidden'))renderFunil();
+      });
+    })
+    .catch(function(e){if(bt)bt.disabled=false;if(er)er.textContent=e.message});
+}
+
 // ---------- 🔍 Busca global (Ctrl+K): lead, cliente, demanda, compromisso ----------
 var BUSCA={aberta:false,cache:null,t:0,sel:0,res:[]};
 function normB(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()}
@@ -2326,6 +2385,7 @@ function renderFunil(){
       if(l.area_juridica)h+='<span class="a">'+esc(l.area_juridica)+'</span>';
       if((l.urgencia||'')==='alta')h+='<span class="a urg">urgente</span>';
       if(l.resumo_caso)h+='<div class="m">'+esc(String(l.resumo_caso).slice(0,90))+'</div>';
+      h+=atendenteHtml(l);
       h+='</div>'});
     h+='</div>'});
   h+='</div><p class="mini">Arraste os cards entre as colunas (no celular, segure o card um instante e leve). As duas primeiras a Júria move sozinha. Clique num card para ver a conversa e anotar.</p>';
@@ -2424,9 +2484,11 @@ function abrirLead(id){
      (c.contato?'<button class="btn ghost sm" onclick="modalGrupo(\\''+l.id+'\\')">'+ic('users',13)+' Grupo</button>':'')+
      (l.etapa==='fechado'?'<button class="btn ghost sm" onclick="fecharModal();abrirCasoDe(\\''+l.id+'\\')">'+ic('folder',13)+' Pasta</button>':'')+'</div>';
   h+=cmtHtml('lead',l.id);
-  h+='<div id="convBox" style="margin-top:14px" class="mini">Carregando conversa…</div>';
+  h+=atendenteHtml(l);
+  h+='<div id="convBox" style="margin-top:14px" class="mini">'+(l.atendimento_com_outro?'':'Carregando conversa…')+'</div>';
   abrirModal(h);
   carregarComentarios('lead',l.id);
+  if(l.atendimento_com_outro)return;
   api('/api/crm/leads/'+id+'/mensagens').then(function(d){
     var box=document.getElementById('convBox');if(!box)return;
     if(!d.mensagens.length){box.innerHTML='<i>Sem conversa registrada (lead manual).</i>';return}
@@ -3088,7 +3150,7 @@ function desenhaListaConv(){
     var novas=CHAT_ATUAL===l.id&&telaEmUso()?0:naoLidas(l.conversation_id,p);
     return '<div class="witem'+(fix?' fx':'')+(CHAT_ATUAL===l.id?' on':'')+'" data-id="'+l.id+'" onclick="abrirChat(\\''+l.id+'\\')">'+
       '<div class="wava" id="wav-'+l.id+'">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
-      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+previa+'</small></div>'+
+      '<div class="wtx"><b>'+esc(nome)+'</b><small>'+(fix?'<span class="wpinico">📌</span> ':'')+(l.atendente_id?'<span class="wcom">'+esc(l.atendente_id===euId()?'com você':'com '+String(l.atendente_nome||'outra pessoa').split(/\\s+/)[0])+'</span> ':'')+previa+'</small></div>'+
       '<div class="wmeta2"><span class="whora'+(novas?' nv':'')+'">'+hora+'</span>'+
       (novas?'<span class="wbadge">'+(novas>9?'9+':novas)+'</span>':'')+
       pinBt(l.conversation_id)+'</div>'+
@@ -3621,6 +3683,7 @@ function alternarFichaConv(id){
     '<label>Observações</label><textarea id="wf_notas" rows="5" maxlength="4000" placeholder="Contexto pra reunião, detalhes do caso, combinado com o cliente…"'+(ed?'':' readonly')+' oninput="var s=document.getElementById(\\'wf_st\\');if(s)s.textContent=\\'\\'">'+esc(l.notas||'')+'</textarea>'+
     (ed?'<div class="wfbts"><button class="wagrbt" id="wf_bt" onclick="salvarNotasFicha(\\''+id+'\\')">Salvar observações</button><span class="wfst" id="wf_st"></span></div>':'<div class="wfst">Seu acesso aqui é só de consulta.</div>')+
     '<div class="wfbts wfmais"><button onclick="if(fecharFichaConv(1))abrirLead(\\''+id+'\\')">Ficha completa e comentários</button>'+
+    (TRANSF&&podeConv()?'<button id="wfTransf" onclick="if(fecharFichaConv(1))modalTransferir(\\''+id+'\\')">'+(l.atendente_id?'Atendimento com '+esc(l.atendente_id===euId()?'você':String(l.atendente_nome||'outra pessoa').split(/\\s+/)[0]):'Transferir atendimento')+'</button>':'')+
     (l.etapa==='fechado'?'<button onclick="abrirCasoDe(\\''+id+'\\')">Pasta do caso</button>':'')+'</div>';
   var d=document.createElement('div');d.className='wficha';d.id='wficha';d.innerHTML=h;chat.appendChild(d);
   var b=document.getElementById('wfichaBt');if(b)b.classList.add('on');
@@ -3656,6 +3719,7 @@ function abrirChat(id){
   if(hd){hd.innerHTML=WVOLTAR+'<div class="wava" id="wavaHd">'+esc(String(nome).trim().charAt(0).toUpperCase()||'?')+'</div>'+
     '<div style="flex:1;min-width:0"><b>'+esc(nome)+'</b><small>'+esc(c.contato||'')+(l.area_juridica?' · '+esc(l.area_juridica):'')+'</small></div>'+
     '<button class="wagrbt wfechbt" id="wfichaBt" onclick="alternarFichaConv(\\''+id+'\\')" title="Ficha do lead: etapa, resumo e observações">'+ic('user',14)+'<span class="wtx">Ficha</span></button>'+
+    btTransferirHd(l)+
     '<button class="wagrbt" onclick="modalAgendar(\\''+id+'\\')" title="Agendar reunião com este lead">'+
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>'+
       '<span class="wtx">Agendar reunião</span></button>'+btFecharHd(l.conversation_id,id);
@@ -5015,6 +5079,10 @@ function mensHtml(){
       '</div><div class="msval din">'+brl(m.valor)+'<small>/mês</small></div>'+
       (ed?'<div class="msbts"><button class="btn ghost sm" onclick="modalMensalidade(\\''+m.id+'\\')">Editar</button><button class="btn ghost sm" onclick="encerrarMensalidade(\\''+m.id+'\\')">Encerrar</button></div>':'')+'</div>';
   });
+  MENS.lista.filter(function(m){return !m.ativo&&m.cobrar_asaas&&m.ultimo_aviso}).forEach(function(m){
+    h+='<div class="msrow"><div style="flex:1;min-width:0"><b>'+esc((m.leads&&m.leads.nome)||'(cliente)')+'</b> <span class="mini">· '+esc(m.descricao)+' · encerrada</span>'+
+      '<div class="mini msaviso">'+ic('alerta',12)+' A última cobrança não saiu sozinha: '+esc(m.ultimo_aviso)+'. A parcela está na lista abaixo — gere a cobrança por lá.</div></div><div class="msval din">'+brl(m.valor)+'</div></div>';
+  });
   if(enc)h+='<p class="mini" style="margin:8px 0 0">'+enc+(enc===1?' cobrança mensal encerrada':' cobranças mensais encerradas')+' (as parcelas que já saíram continuam na lista).</p>';
   return h+'</div>';
 }
@@ -5968,7 +6036,8 @@ function escolherLeadDem(id){
   document.getElementById('d_leadr').innerHTML='';
 }
 // ---- anexo em comentário de demanda (PDF, imagem, Word, Excel — até 3 por comentário, 8 MB cada) ----
-var CMT_ARQ=[],CMT_ENVIANDO=false;
+var CMT_ARQ=[],CMT_ENVIANDO=false,CMT_DEM='';
+var CMT_EXT={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',doc:'application/msword',xls:'application/vnd.ms-excel',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
 var CMT_TIPOS={'image/jpeg':1,'image/png':1,'image/webp':1,'application/pdf':1,'application/msword':1,'application/vnd.ms-excel':1,'application/vnd.openxmlformats-officedocument.wordprocessingml.document':1,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':1};
 function tamArq(n){n=Number(n)||0;return n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB'}
 function pintarCmtArq(){
@@ -5978,11 +6047,13 @@ function pintarCmtArq(){
 }
 function escolherCmtArq(inp){
   var fs=Array.prototype.slice.call(inp.files||[]);inp.value='';
-  var ler=function(f){return new Promise(function(ok,falha){var r=new FileReader();r.onload=function(){ok({nome:f.name,mime:f.type,tamanho:f.size,b64:String(r.result).split(',')[1]||''})};r.onerror=function(){falha(new Error('não consegui ler o arquivo'))};r.readAsDataURL(f)})};
+  // alguns aparelhos não dizem o tipo do arquivo (Word antigo, por exemplo): vale a extensão; o servidor confere o conteúdo
+  var tipoDe=function(f){return f.type||CMT_EXT[String(f.name||'').split('.').pop().toLowerCase()]||''};
+  var ler=function(f){return new Promise(function(ok,falha){var r=new FileReader();r.onload=function(){ok({nome:f.name,mime:tipoDe(f),tamanho:f.size,b64:String(r.result).split(',')[1]||''})};r.onerror=function(){falha(new Error('não consegui ler o arquivo'))};r.readAsDataURL(f)})};
   var fila=Promise.resolve();
   fs.forEach(function(f){fila=fila.then(function(){
     if(CMT_ARQ.length>=3){toast('No máximo 3 arquivos por comentário','erro');return}
-    if(!CMT_TIPOS[f.type]){toast('"'+f.name+'": tipo não aceito. Envie PDF, imagem, Word ou Excel','erro');return}
+    if(!CMT_TIPOS[tipoDe(f)]){toast('"'+f.name+'": tipo não aceito. Envie PDF, imagem, Word ou Excel','erro');return}
     if(f.size>8*1024*1024){toast('"'+f.name+'" passa de 8 MB','erro');return}
     if(!f.size){toast('"'+f.name+'" está vazio','erro');return}
     return ler(f).then(function(a){CMT_ARQ.push(a);pintarCmtArq()});
@@ -6008,7 +6079,7 @@ function anexosCmtHtml(c){
 // ---- histórico (linha do tempo) ----
 function dtHist(iso){return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
 function histHtml(id){
-  CMT_ARQ=[];CMT_ENVIANDO=false;
+  CMT_ARQ=[];CMT_ENVIANDO=false;CMT_DEM=id;
   return '<h3 class="dhtit">Histórico</h3><div id="dHist" class="mini">Carregando…</div>'+
     '<div id="cmtArqs" class="cmtarqs hidden"></div>'+
     '<div class="cmtform"><button type="button" class="bic cmtclip hidden" id="cmtClip" title="Anexar arquivo: PDF, imagem, Word ou Excel (até 3, 8 MB cada)" aria-label="Anexar arquivo" onclick="document.getElementById(\\'cmtFile\\').click()">'+ic('clip',16)+'</button>'+
@@ -6060,9 +6131,12 @@ function comentarDem(id){
   if(arqs.length){CMT_ENVIANDO=true;if(bt){bt.disabled=true;bt.textContent='Enviando…'}}else inp.value='';
   var corpo={texto:t,demanda_id:id};if(arqs.length)corpo.anexos=arqs;
   api('/api/crm/comentarios',{method:'POST',body:JSON.stringify(corpo)})
-    .then(function(){if(arqs.length){var i2=document.getElementById('cmtTxt');if(i2)i2.value='';CMT_ARQ=[];pintarCmtArq()}carregarHist(id)})
+    .then(function(){
+      // a pessoa pode ter fechado esta demanda e aberto outra enquanto o arquivo subia: não mexe na janela da outra
+      if(CMT_DEM!==id||!document.getElementById('dHist')){if(arqs.length)toast('Comentário com anexo enviado');return}
+      if(arqs.length){var i2=document.getElementById('cmtTxt');if(i2)i2.value='';CMT_ARQ=[];pintarCmtArq()}carregarHist(id)})
     .catch(function(e){toast(e.message,'erro')})
-    .then(function(){CMT_ENVIANDO=false;var b2=document.getElementById('cmtBt');if(b2){b2.disabled=false;b2.textContent='Enviar'}});
+    .then(function(){if(CMT_DEM!==id)return;CMT_ENVIANDO=false;var b2=document.getElementById('cmtBt');if(b2){b2.disabled=false;b2.textContent='Enviar'}});
 }
 function apagarCmtDem(cid,id){
   if(!confirm('Apagar este comentário?'))return;

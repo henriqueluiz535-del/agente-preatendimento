@@ -150,8 +150,17 @@ m = await mens(M6); ps = await parcelasDe(M6);
 ok(ps.length === 1 && ps[0].mensalidade_ref === dia(-20) && !ps[0].asaas_id && await conta() === nPg && /atraso/.test(m.ultimo_aviso || '') && m.ativo === false, 'parcela atrasada 20 dias: entra em Honorários, mas a cobrança não vai pro cliente sem alguém conferir', [m.ultimo_aviso, ps.length]);
 await espera(5000);
 ok(await conta() === nPg && /atraso/.test((await mens(M6)).ultimo_aviso || ''), 'e os ciclos seguintes não tentam cobrar a atrasada por conta própria');
+// o escritório adia o vencimento da atrasada: continua sem cobrança automática (quem decide é o mês de referência)
+r = await call('fran', 'PATCH', '/parcelas/' + ps[0].id, { vencimento: dia(6) }); await espera(5000);
+ok(r.st === 200 && await conta() === nPg && !(await parcelasDe(M6))[0].asaas_id && /atraso/.test((await mens(M6)).ultimo_aviso || ''), 'adiar o vencimento da parcela atrasada NÃO faz a cobrança sair sozinha', [await conta(), nPg]);
 await call('fran', 'PATCH', '/parcelas/' + ps[0].id, { status: 'pago' }); await espera(2600);
 ok((await mens(M6)).ultimo_aviso === null, 'alguém deu baixa na parcela: o aviso some sozinho', (await mens(M6)).ultimo_aviso);
+// última parcela de uma cobrança com data final: se a cobrança falhar, a rotina ainda tenta de novo
+r = await call('fran', 'POST', R, { lead_id: MARIA, descricao: 'Com fim', valor: 60, primeiro_vencimento: dia(40), fim: dia(40), cobrar_asaas: true }); const M7 = r.j.mensalidade.id;
+await set('tenants', T, { modulos: { asaas: false } }); await set('crm_mensalidades', M7, { proximo: dia(6), fim: dia(6) }); await espera(3500);
+m = await mens(M7); ok(m.ativo === false && /desligado/.test(m.ultimo_aviso || '') && (await parcelasDe(M7)).length === 1 && !(await parcelasDe(M7))[0].asaas_id, 'última parcela (data final atingida) e a cobrança falhou: fica o aviso', [m.ativo, m.ultimo_aviso]);
+nPg = await conta(); await set('tenants', T, { modulos: { asaas: true } }); await espera(6000);
+m = await mens(M7); ok(m.ultimo_aviso === null && !!(await parcelasDe(M7))[0].asaas_id && await conta() === nPg + 1, 'voltou a funcionar: a última parcela também é cobrada (uma vez só)', [m.ultimo_aviso, await conta(), nPg]);
 // falha passageira (módulo desligado) e depois volta: a rotina tenta de novo sozinha, só a do último mês
 r = await call('fran', 'PATCH', R + '/' + M4, { cobrar_asaas: true, forma: 'BOLETO' }); ok(r.st === 200, 'religa a cobrança automática');
 const semCob = (await parcelasDe(M4)).filter(p => p.status === 'pendente' && !p.asaas_id).length;

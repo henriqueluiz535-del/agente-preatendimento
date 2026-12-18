@@ -12,6 +12,7 @@ import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { usuarioPorToken, type CrmUsuario } from '../crm/auth.js';
 import { acessoArea, ehAdmin, ehSuporteHenriquecer, podeNaRota } from '../crm/permissoes.js';
+import { alvoDaRota, conversaComOutro, conversasComOutros } from '../crm/atendimento.js';
 import { chipSistema, fecharConversa, reabrirConversa } from '../db/repositories.js';
 import { apagarMensagemParaTodos, editarMensagem, jidDaMensagem } from '../evolution/client.js';
 
@@ -39,6 +40,19 @@ async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuari
       area: perm.area,
     });
     return null;
+  }
+  // Atendimento transferido: conversa que está com outra pessoa não aceita ação de quem não é o responsável
+  const alvo = alvoDaRota(req.routeOptions?.url ?? '', req.params, req.body);
+  if (alvo) {
+    try {
+      if (await conversaComOutro(u, alvo)) {
+        reply.code(403).send({ error: 'este atendimento está com outra pessoa da equipe', comOutro: true });
+        return null;
+      }
+    } catch {
+      reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+      return null;
+    }
   }
   return u;
 }
@@ -77,13 +91,19 @@ export async function crmConversasRoutes(app: FastifyInstance): Promise<void> {
       if (colunaInexistente(error)) return reply.send({ disponivel: false, mensagens: false, fechadas: [] });
       return reply.code(500).send({ error: 'não consegui carregar as conversas fechadas' });
     }
+    let foraFech: Set<string>;
+    try {
+      foraFech = await conversasComOutros(u);
+    } catch {
+      return reply.code(503).send({ error: 'não consegui carregar as conversas fechadas' });
+    }
     // editar/apagar mensagem depende de outra coluna da mesma migração
     const { error: eMsg } = await db.from('messages').select('apagada_em').limit(1);
     return reply.send({
       disponivel: true,
       mensagens: !eMsg,
       // conversa "Do celular" é privada do escritório: a conta de suporte não lê quem fechou nem o motivo
-      fechadas: (data ?? []).map((c: any) => {
+      fechadas: (data ?? []).filter((c: any) => !foraFech.has(c.id)).map((c: any) => {
         const oculta = !!c.espelho && ehSuporteHenriquecer(u);
         return { id: c.id, em: c.fechada_em, por: oculta ? null : (c.fechada_por ?? null), motivo: oculta ? null : (c.fechada_motivo ?? null) };
       }),

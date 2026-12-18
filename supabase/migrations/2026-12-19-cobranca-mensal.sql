@@ -32,4 +32,5 @@ alter table crm_mensalidades enable row level security;
 -- (o vencimento pode ser adiado depois), e é ele que garante uma parcela só por mês em cada cobrança.
 alter table crm_parcelas add column if not exists mensalidade_id uuid references crm_mensalidades(id) on delete set null;
 alter table crm_parcelas add column if not exists mensalidade_ref date;
+drop index if exists uq_parc_mensalidade_venc;
 create unique index if not exists uq_parc_mensalidade_ref on crm_parcelas (mensalidade_id, mensalidade_ref) where mensalidade_id is not null;

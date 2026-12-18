@@ -1846,9 +1846,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     let ultima = valor;
     if (b.soma !== undefined && b.soma !== null && repetir > 1) {
       const soma = Math.round((Number(b.soma) || 0) * 100) / 100;
-      const u = Math.round((soma - valor * (repetir - 1)) * 100) / 100;
-      if (!(u > 0) || Math.abs(u - valor) > 0.5) return reply.code(400).send({ error: 'o valor das parcelas não fecha com o total — confira os números' });
-      ultima = u;
+      const resto = Math.round((soma - valor * (repetir - 1)) * 100) / 100;
+      if (!(resto > 0) || resto > 100_000_000 || Math.abs(resto - valor) > 0.5) return reply.code(400).send({ error: 'o valor das parcelas não fecha com o total — confira os números' });
+      ultima = resto;
     }
     const linhas = [];
     const base = new Date(venc + 'T12:00:00Z');
@@ -1871,7 +1871,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       logger.error({ err: error.message, tenant: u.tenant_id }, 'Parcelas: falha ao criar');
       return reply.code(500).send({ error: 'não consegui criar as parcelas agora — tente de novo' });
     }
-    logger.info({ tenant: u.tenant_id, por: u.email, qtd: linhas.length, valor, jaPaga }, 'Parcelas criadas');
+    logger.info({ tenant: u.tenant_id, por: u.email, qtd: linhas.length, valor, ultima, jaPaga }, 'Parcelas criadas');
     return reply.send({ ok: true, parcelas: data });
   });
 

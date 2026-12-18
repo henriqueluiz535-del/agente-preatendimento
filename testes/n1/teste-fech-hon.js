@@ -168,7 +168,7 @@ const PAG = process.env.PAG || 'crm-43.html';
   await pg.fill('#f_ini', '12500.50'); await pg.fill('#f_rec', '2500.50'); await pg.selectOption('#f_n', '12');
   ok(await semRolagem(pg), 'celular: sem rolagem lateral');
   ok(await pg.evaluate(() => { const r = document.getElementById('f_bt').getBoundingClientRect(); const m = document.getElementById('f_bt').closest('.modal, #modal, .mbox') || document.body; return r.width > 200 && r.right <= window.innerWidth + 1; }), 'celular: botão Salvar cabe na tela');
-  ok(/12x de R\$\s833,33/.test(await txt(pg, '#f_res')) && /somam R\$\s9\.999,96/.test(await txt(pg, '#f_res')), 'celular: 12x de R$ 833,33 e avisa os 4 centavos de diferença', await txt(pg, '#f_res'));
+  ok(/11x de R\$\s833,33 e a última de R\$\s833,37/.test(await txt(pg, '#f_res')) && !/diferença/.test(await txt(pg, '#f_res')), 'celular: 11x de R$ 833,33 e a última de R$ 833,37 — a soma fecha com o combinado', await txt(pg, '#f_res'));
   await pg.locator('#f_bt').scrollIntoViewIfNeeded(); await pg.screenshot({ path: S + '/fh/t7-cel.png' });
   ok(st.erros.length === 0, 'celular: sem erro de JS', st.erros); await ctx.close();
   ({ pg, st, ctx } = await abrir({ claro: true, asaas: true })); await abreModal(pg); await pg.waitForTimeout(500);

@@ -1575,6 +1575,7 @@ function enviarComentario(alvo,id){
     .catch(function(e){toast(e.message,'erro')});
 }
 function irPara(v){
+  if(!fecharFichaConv(1))return;
   document.querySelectorAll('aside .mi').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});
   var mm=document.querySelector('aside .mmais');if(mm){var dentro=document.querySelector('aside .mi.mx[data-v="'+v+'"]');mm.classList.toggle('on',!!dentro)}
   INTIM_PG=v==='intimacoes';
@@ -1987,7 +1988,7 @@ function toast(msg,tipo){
 // Janelas: formulário só fecha no X (ou Esc). Clicar fora não fecha mais janela com campo pra preencher —
 // era fácil perder uma tarefa pela metade com um clique sem querer. Se a pessoa já mexeu em algum campo,
 // o X pergunta antes de jogar fora. Janela só de consulta ou de menu (sem campo) continua fechando ao clicar fora.
-var MODAL_SUJO=false,MODAL_MEXEU=false;
+var MODAL_SUJO=false,MODAL_MEXEU=false,MODAL_PERGUNTA='';
 // algum campo está diferente de como a janela abriu? (comentário já enviado volta a ficar vazio e não conta)
 function modalMudou(){
   var m=document.querySelector('#modal .modal');if(!m)return false;
@@ -2016,16 +2017,16 @@ function modalTemCampo(){
   var m=document.querySelector('#modal .modal');
   return !!(m&&m.querySelector('input:not([readonly]):not([type=hidden]):not([disabled]),textarea:not([readonly]):not([disabled]),select:not([disabled])'));
 }
-function fecharModal(){document.getElementById('modal').innerHTML='';MODAL_SUJO=false;MODAL_MEXEU=false}
+function fecharModal(){document.getElementById('modal').innerHTML='';MODAL_SUJO=false;MODAL_MEXEU=false;MODAL_PERGUNTA=''}
 // fechar pedido pela pessoa (X ou Esc)
 function fecharModalX(){
-  if(modalSujo()&&!confirm('Fechar sem salvar? O que você preencheu aqui será perdido.'))return;
+  if(modalSujo()&&!confirm(MODAL_PERGUNTA||'Fechar sem salvar? O que você preencheu aqui será perdido.'))return;
   fecharModal();
 }
 function abrirModal(html){
   var box=document.getElementById('modal');
   box.innerHTML='<div class="overlay"><div class="modal">'+html+'</div></div>';
-  MODAL_SUJO=false;MODAL_MEXEU=false;
+  MODAL_SUJO=false;MODAL_MEXEU=false;MODAL_PERGUNTA='';
   var ov=box.firstChild,comecouFora=false;
   ov.addEventListener('mousedown',function(ev){comecouFora=ev.target===ov});
   ov.addEventListener('click',function(ev){
@@ -2319,7 +2320,6 @@ document.addEventListener('dragover',function(ev){
   var ini=null,espera=null,sombra=null,cartao=null,idc=null,alvo=null,rolando=null,quadro=null,ultimo=null,semClique=0;
   function acabou(){
     clearTimeout(espera);espera=null;clearInterval(rolando);rolando=null;
-    document.removeEventListener('touchmove',moveu,{passive:false});
     if(sombra){sombra.remove();sombra=null}
     if(alvo){alvo.classList.remove('drag');alvo=null}
     if(cartao){cartao.style.opacity='';cartao=null}
@@ -2331,7 +2331,6 @@ document.addEventListener('dragover',function(ev){
     // só no Funil: nas Demandas, soltar numa coluna muda o prazo, e isso não pode acontecer por um gesto sem querer
     var c=ev.target&&ev.target.closest?ev.target.closest('#vw-funil .leadc[draggable]'):null;if(!c||ev.touches.length!==1)return;
     var t=ev.touches[0];ini={x:t.clientX,y:t.clientY};
-    document.addEventListener('touchmove',moveu,{passive:false});
     espera=setTimeout(function(){
       espera=null;if(!ini)return;
       // descobre o id do cartão do mesmo jeito que o arraste com o mouse
@@ -2359,10 +2358,13 @@ document.addEventListener('dragover',function(ev){
     var c=colunaEm(t.clientX,t.clientY);
     if(c!==alvo){if(alvo)alvo.classList.remove('drag');alvo=c;if(alvo)alvo.classList.add('drag')}
   }
+  // ouvinte fixo, e só no Funil: o Safari do iPhone só deixa segurar a rolagem (preventDefault) pra quem já
+  // estava ouvindo quando o dedo encostou — ligar o ouvinte depois faria a tela rolar junto com o cartão
+  var vf=document.getElementById('vw-funil');if(vf)vf.addEventListener('touchmove',moveu,{passive:false});
   document.addEventListener('touchend',function(ev){
     if(!sombra){acabou();return}
-    // segurou mas não arrastou: é um toque demorado — deixa o toque abrir o cartão normalmente
-    if(!ultimo){acabou();return}
+    // segurou mas não arrastou (o dedo no máximo tremeu): é um toque demorado — deixa abrir o cartão normalmente
+    if(!ultimo||(ini&&Math.abs(ultimo.x-ini.x)<=9&&Math.abs(ultimo.y-ini.y)<=9)){acabou();return}
     var col=alvo,id=idc;semClique=Date.now();acabou();
     if(col&&id&&col.ondrop){try{col.ondrop({preventDefault:function(){},dataTransfer:{getData:function(){return id}}})}catch(e){}}
     if(ev.cancelable)ev.preventDefault();
@@ -2562,9 +2564,10 @@ function fhMudou(recalc){
   if(n<1){if(rest>0)t='Restam <b>'+brl(rest)+'</b> sem parcela lançada. Escolha acima em quantas vezes fica.'}
   else if(!v)t='Informe o valor de cada parcela.';
   else{
-    t='<b>'+(n===1?'1 parcela de ':n+'x de ')+brl(v)+'</b>';
+    var ult=pcUltima(rest,n,v); // divisão que não fecha: os centavos vão na última parcela
+    t='<b>'+(n===1?'1 parcela de ':ult?(n-1)+'x de ':n+'x de ')+brl(v)+(ult?' e a última de '+brl(ult):'')+'</b>';
     if(/^\\d{4}-\\d{2}-\\d{2}$/.test(venc))t+=n===1?' · vence em '+fhData(venc):' · 1ª em '+fhData(venc)+' · última em '+fhData(fhVenc(venc,n-1));
-    var soma=Math.round(n*v*100)/100;
+    var soma=Math.round((ult?(n-1)*v+ult:n*v)*100)/100;
     if(rest>0&&Math.abs(soma-rest)>0.009)t+='<div class="mini" style="margin-top:4px">As parcelas somam '+brl(soma)+'; o restante é '+brl(rest)+' (diferença de '+brl(Math.abs(soma-rest))+').</div>';
   }
   if(res){res.innerHTML=t;res.classList.toggle('hidden',!t)}
@@ -2591,7 +2594,7 @@ function salvarFechamento(id){
   var vp=numF('f_vp'),venc=(document.getElementById('f_venc')||{}).value||'';
   if(ini>0&&rec>ini){er.textContent='A entrada recebida está maior que o valor combinado.';return}
   if(n>0&&!vp){er.textContent='Informe o valor de cada parcela.';return}
-  if(n>0&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(venc)){er.textContent='Informe o 1º vencimento.';return}
+  if(n>0&&!/^(20\\d{2}|2100)-\\d{2}-\\d{2}$/.test(venc)){er.textContent=venc?'Confira o 1º vencimento: o ano precisa ter 4 números (ex.: 2027).':'Informe o 1º vencimento.';return}
   var ckE=document.getElementById('f_ckent'),ckA=document.getElementById('f_ckas');
   var lancaEnt=!!(sel&&ckE&&ckE.checked&&rec>0);
   var comAsaas=!!(n>0&&ckA&&ckA.checked&&asaasPronto()&&ASA.podeEditar);var formaAs=asFormaVal('f');
@@ -2607,7 +2610,9 @@ function salvarFechamento(id){
     var ids=[],feitos=0,p=Promise.resolve();
     if(lancaEnt)p=p.then(function(){return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:id,descricao:'Entrada dos honorários',valor:rec,vencimento:hojeISOf(),repetir:1,status:'pago'})})})
       .then(function(d){if(d&&d.parcelas&&d.parcelas[0])feitos++});
-    if(n>0)p=p.then(function(){return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify({lead_id:id,descricao:'Honorários iniciais',valor:vp,vencimento:venc,repetir:n})})})
+    var restF=Math.max(0,Math.round((ini-rec)*100)/100);
+    var bpF={lead_id:id,descricao:'Honorários iniciais',valor:vp,vencimento:venc,repetir:n};if(pcUltima(restF,n,vp))bpF.soma=restF;
+    if(n>0)p=p.then(function(){return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(bpF)})})
       .then(function(d){ids=((d&&d.parcelas)||[]).map(function(x){return x.id});feitos+=ids.length});
     p.then(function(){
       fecharModal();carregarLeads().then(renderFunil);
@@ -3251,7 +3256,7 @@ function chipsConv(){
   var fs=[['todas','Todas'],['precisam','Precisam de você'],['triagem','Com a IA'],['outros','Do celular']];
   if(FECH.disp)fs.push(['fechadas','Fechadas']);
   return fs.map(function(f){
-    return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="WCV.filtro=\\''+f[0]+'\\';renderConversas()">'+f[1]+'</button>'}).join('');
+    return '<button class="wchip'+(WCV.filtro===f[0]?' on':'')+'" onclick="if(fecharFichaConv(1)){WCV.filtro=\\''+f[0]+'\\';renderConversas()}">'+f[1]+'</button>'}).join('');
 }
 function pintaChipsConv(){var c=document.getElementById('wchips');if(c)c.innerHTML=chipsConv()}
 function desenhaListaFechadas(){
@@ -3303,6 +3308,7 @@ function modalFecharConversa(cid,leadId){
   abrirModal(h);
 }
 function confirmarFechar(cid,leadId){
+  if(!fecharFichaConv(1))return;
   var mot=(document.getElementById('fc_mot')||{}).value||'';
   var obs=((document.getElementById('fc_obs')||{}).value||'').trim();
   var pc=document.getElementById('fc_perd');var perd=!!(pc&&pc.checked);
@@ -3322,6 +3328,7 @@ function confirmarFechar(cid,leadId){
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Fechar conversa'}if(er)er.textContent=e.message});
 }
 function reabrirConv(cid){
+  if(!fecharFichaConv(1))return;
   var bt=document.getElementById('reabBt');if(bt){if(bt.disabled)return;bt.disabled=true}
   api('/api/crm/conversas/'+cid+'/reabrir',{method:'POST'})
     .then(function(d){
@@ -4918,6 +4925,7 @@ function modalLanc(tipo,id){
   var set=function(i,v){var e=document.getElementById(i);if(e&&v!=null)e.value=v};
   if(l){set('fl_desc',l.descricao);set('fl_val',String(l.valor).replace('.',','));set('fl_venc',l.vencimento);set('fl_quem',l.lead_id?'':(l.contraparte||''));set('fl_obs',l.observacao||'')}
   else set('fl_venc',hojeISOf());
+  modalBase();
 }
 function gerenciarCategorias(tipo){
   var go=function(){
@@ -5142,10 +5150,12 @@ function salvarParcela(){
     if(tot>0&&pcUltima(rest,n,v))bp.soma=rest;
     return api('/api/crm/parcelas',{method:'POST',body:JSON.stringify(bp)}).then(function(d){if(d&&d.parcelas)d.parcelas.forEach(function(x){ids.push(x.id)})});
   });
-  passo.then(function(){fecharModal();toast(ent>0&&!soEntrada?'Entrada e parcelas lançadas':'Parcelas criadas');
+  passo.then(function(){fecharModal();toast(ent>0&&!soEntrada?'Entrada e parcelas lançadas':soEntrada?'Entrada lançada':'Parcelas criadas');
     if(comAsaas&&ids.length){gerarCobrancaAsaas(ids,null,formaAs);return}
     if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()})
-   .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}er.textContent=e.message+(PC.entFeita?' — a entrada já foi lançada. Corrija o que falta e salve de novo: só as parcelas serão criadas.':'')});
+   .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Salvar'}er.textContent=e.message+(PC.entFeita?' — a entrada já foi lançada. Corrija o que falta e salve de novo: só as parcelas serão criadas.':'');
+     if(PC.entFeita){MODAL_MEXEU=true;MODAL_PERGUNTA='A entrada já foi lançada, mas as parcelas ainda não. Fechar assim mesmo? (A entrada fica gravada em Honorários.)';
+       if(CASO)abrirCaso(CASO.lead.id);else carregarFinanceiro()}});
 }
 
 // =============== ASAAS (cobrança, WhatsApp de avisos e régua) ===============
@@ -5582,6 +5592,7 @@ function carregarAudiencias(){
 }
 function abrirAudPainel(id){
   var e=AUD.lista.find(function(x){return x.id===id});if(!e)return;
+  AUD.ev[id]=e;evAplicar(id,e); // o bloco do Painel acabou de ser lido do servidor: vale ele
   // no Painel a lista de clientes pode não estar carregada ainda (é ela que diz se o cliente tem WhatsApp)
   if(LEADS.length)abrirEvento(id);else carregarLeads().then(function(){abrirEvento(id)}).catch(function(){abrirEvento(id)});
 }
@@ -5648,7 +5659,6 @@ function modalAgendar(leadId,pre){
     var g=function(i){return document.getElementById(i)};
     if(pre.tipo&&g('a_tipo'))g('a_tipo').value=pre.tipo;
     if(pre.titulo&&g('a_tit'))g('a_tit').value=pre.titulo;
-    if(pre.data&&/^\\d{4}-\\d{2}-\\d{2}$/.test(pre.data)&&g('a_data'))g('a_data').value=pre.data;
     if(pre.notas&&g('a_notas'))g('a_notas').value=pre.notas;
     if(pre.tipo==='audiencia'&&g('a_loc'))g('a_loc').value='';
     modalBase();
@@ -6166,7 +6176,7 @@ function importarProcessosIntim(){
     if(!IMPP.length){toast('Nenhum processo novo nas publicações — os que apareceram já estão vigiados.');return}
     var h='<button class="fechar" onclick="fecharModal()">×</button><h3>Importar processos das intimações</h3>'+
       '<p class="mini" style="margin-top:-6px">Estes processos apareceram nas publicações da sua OAB e ainda não têm pasta no CRM. Cada um vira um caso com o radar de andamentos ligado. Dê o nome do cliente — dá pra renomear depois.</p>'+
-      '<div style="display:flex;gap:8px;margin:4px 0 6px"><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=true});renderImp()">Marcar todos ('+IMPP.length+')</button><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=false});renderImp()">Desmarcar todos</button></div>'+
+      '<div style="display:flex;gap:8px;margin:4px 0 6px"><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=true});if(MODAL_SUJO)MODAL_MEXEU=true;renderImp()">Marcar todos ('+IMPP.length+')</button><button class="btn ghost sm" onclick="IMPP.forEach(function(p){p.sel=false});if(MODAL_SUJO)MODAL_MEXEU=true;renderImp()">Desmarcar todos</button></div>'+
       '<div id="impLista" style="max-height:340px;overflow:auto"></div>'+
       '<div class="erroMsg" id="impErr"></div>'+
       '<button class="btn" style="width:100%;margin-top:12px" id="impBt" onclick="confirmarImportacao()">Criar casos e vigiar</button>';
@@ -6943,6 +6953,7 @@ function modalNovaDemanda(leadId,pre){
     var pt=document.getElementById('d_tit');if(pt&&pre.titulo)pt.value=pre.titulo;
     var pp=document.getElementById('d_prazo');if(pp&&pre.prazo)pp.value=pre.prazo;
     var pd=document.getElementById('d_desc');if(pd&&pre.detalhes)pd.value=pre.detalhes;
+    modalBase();
   }
 }
 function salvarNovaDemanda(){
@@ -7044,9 +7055,9 @@ function ckSalvar(){
     .then(function(){var d=DEMANDAS.find(function(x){return x.id===CK_DEM});if(d)d.checklist=CK_TMP.slice()})
     .catch(function(e){toast(e.message,'erro')});
 }
-function toggleCk(ix){if(!CK_TMP[ix])return;CK_TMP[ix].ok=!CK_TMP[ix].ok;renderCk();ckSalvar()}
-function addCk(){var i=document.getElementById('d_ckn');var t=(i&&i.value||'').trim();if(!t)return;CK_TMP.push({t:t,ok:false});if(i)i.value='';renderCk();ckSalvar()}
-function delCk(ix){CK_TMP.splice(ix,1);renderCk();ckSalvar()}
+function toggleCk(ix){if(!CK_TMP[ix])return;CK_TMP[ix].ok=!CK_TMP[ix].ok;if(!CK_DEM)MODAL_MEXEU=true;renderCk();ckSalvar()}
+function addCk(){var i=document.getElementById('d_ckn');var t=(i&&i.value||'').trim();if(!t)return;CK_TMP.push({t:t,ok:false});if(i)i.value='';if(!CK_DEM)MODAL_MEXEU=true;renderCk();ckSalvar()}
+function delCk(ix){CK_TMP.splice(ix,1);if(!CK_DEM)MODAL_MEXEU=true;renderCk();ckSalvar()}
 // ---------- Rotinas (passo a passo padrão por tipo de caso) ----------
 var WFS=[],WF_TMP=[],WF_ID=null;
 function abrirRotinas(){
@@ -7091,11 +7102,11 @@ function renderPassosWf(){
       '<input type="number" min="0" max="365" style="width:70px" placeholder="dias" title="Prazo em dias" value="'+((p.prazo_dias===0||p.prazo_dias)?p.prazo_dias:'')+'" oninput="WF_TMP['+ix+'].prazo_dias=this.value===\\'\\'?null:parseInt(this.value,10)"/>'+
       '<select style="width:96px" onchange="WF_TMP['+ix+'].prioridade=this.value">'+
         ['baixa','normal','alta','urgente'].map(function(pr){return '<option value="'+pr+'"'+((p.prioridade||'normal')===pr?' selected':'')+'>'+pr+'</option>'}).join('')+'</select>'+
-      '<button class="bic" title="Remover" onclick="WF_TMP.splice('+ix+',1);renderPassosWf()">×</button></div>';
+      '<button class="bic" title="Remover" onclick="WF_TMP.splice('+ix+',1);MODAL_MEXEU=true;renderPassosWf()">×</button></div>';
   });
   el.innerHTML=h;
 }
-function addPassoWf(){WF_TMP.push({titulo:'',prazo_dias:null,prioridade:'normal'});renderPassosWf()}
+function addPassoWf(){WF_TMP.push({titulo:'',prazo_dias:null,prioridade:'normal'});if(MODAL_SUJO)MODAL_MEXEU=true;renderPassosWf()}
 function salvarRotina(){
   var nome=document.getElementById('wf_nome').value.trim();
   var itens=WF_TMP.filter(function(p){return (p.titulo||'').trim()});

@@ -62,9 +62,31 @@ await tenta('leo', 'DELETE', '/conversas/' + C1 + '/mensagens/' + M0.id, {}, 'ap
 await tenta('leo', 'POST', R(L1), { usuario_id: UID.leo }, 'pega o atendimento de volta sozinho');
 await tenta('leo', 'POST', R(L1), { usuario_id: null }, 'devolve o que não está com ele');
 await tenta('fina', 'GET', '/leads/' + L1 + '/mensagens', null, 'lê as mensagens (outra pessoa da equipe)');
+// o banco de verdade aceita o mesmo id escrito sem hífens ou entre chaves: tem de barrar também
+const semHifen = L1.replace(/-/g, ''), chaves = '{' + L1 + '}', C1sem = C1.replace(/-/g, '');
+await tenta('leo', 'GET', '/leads/' + semHifen + '/mensagens', null, 'lê as mensagens escrevendo o id sem hífens');
+await tenta('leo', 'GET', '/leads/' + encodeURIComponent(chaves) + '/mensagens', null, 'lê as mensagens escrevendo o id entre chaves');
+await tenta('leo', 'POST', '/leads/' + semHifen + '/responder', { texto: 'oi' }, 'responde com o id sem hífens');
+await tenta('leo', 'POST', '/leads/' + semHifen + '/agendar', { texto: 'x', enviar_em: new Date(Date.now() + 864e5).toISOString() }, 'agenda com o id sem hífens');
+await tenta('leo', 'POST', '/arquivo', { cid: C1sem, arquivo: 'JVBERi0x', arquivo_mime: 'application/pdf', arquivo_nome: 'a.pdf' }, 'manda arquivo com o id da conversa sem hífens');
+await tenta('leo', 'POST', '/audio', { cid: C1sem, audio: 'AAAA' }, 'manda áudio com o id da conversa sem hífens');
+// outros caminhos que mandam ou mostram coisa da conversa
+await tenta('leo', 'POST', '/rapidas/dddddddd-0000-4000-8000-000000000001/enviar', { cid: C1 }, 'manda mensagem rápida na conversa');
+await tenta('leo', 'POST', '/rapidas/dddddddd-0000-4000-8000-000000000001/enviar', { cid: C1sem }, 'manda mensagem rápida (id sem hífens)');
+await tenta('leo', 'GET', '/leads/' + L1 + '/foto', null, 'pega a foto do WhatsApp do cliente');
+r = await call('fran', 'POST', '/parcelas', { lead_id: L1, vencimento: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), valor: 300, descricao: 'Honorários' }); const PARC = r.j.parcelas[0].id;
+await tenta('fina', 'POST', '/parcelas/' + PARC + '/cobrar', { texto: 'Olá, sua parcela vence dia 10.' }, 'manda cobrança pelo WhatsApp na conversa (financeiro)');
+await tenta('leo', 'PATCH', '/leads/' + L1, { etapa: 'perdido', motivo_perda: 'desistiu' }, 'marca venda perdida (isso fecharia a conversa)');
+ok((await lead(L1)).etapa === 'fechado' && !(await db()).conversations.find(c => c.id === C1).fechada_em, 'o lead não mudou de etapa e a conversa não foi fechada');
+r = await call('leo', 'PATCH', '/leads/' + L1, { notas: 'anotação do funil' }); ok(r.st === 200 && (await lead(L1)).notas === 'anotação do funil', 'mas anotar e mover o lead entre as outras etapas do funil continua liberado', r);
 ok((await msgs(C1)).length === nMsg && JSON.stringify(await evo()).length === nEnv && (await msgs(C1)).find(m => m.id === M0.id).content === M0.content, 'nenhuma tentativa barrada mexeu na conversa nem mandou nada pro WhatsApp');
 r = await call('leo', 'GET', '/conversas-previa'); ok(r.st === 200 && !r.j.previas[C1] && !JSON.stringify(r.j).includes('Segredo'), 'a prévia da conversa (última mensagem) não vai pro Leo', Object.keys(r.j.previas || {}));
-r = await call('leo', 'GET', '/casos/' + L1); ok(r.st === 200 || r.st === 403 || r.st === 404, 'a pasta do caso continua abrindo pra quem tem acesso a Casos (sem os arquivos da conversa)', r.st);
+r = await call('leo', 'GET', '/casos/' + L1);
+ok(r.st === 200 && r.j.lead && r.j.lead.conversation_id === null && r.j.lead.conversations === null && r.j.lead.atendimento_com_outro === true && (r.j.documentos || []).length === 0 && !JSON.stringify(r.j).includes('5582988887777'), 'a pasta do caso abre pro Leo, mas sem telefone, sem a conversa e sem os arquivos dela', r.j.lead);
+r = await call('leo', 'GET', '/casos'); const cs = (r.j.casos || []).find(c => c.id === L1 || c.lead_id === L1 || (c.lead && c.lead.id === L1));
+ok(r.st === 200 && !JSON.stringify(r.j).includes('5582988887777') && !JSON.stringify(r.j).includes(C1) && JSON.stringify(r.j).includes('558299990000'), 'a lista de casos não traz o telefone nem o id da conversa transferida (os outros clientes continuam completos)', cs);
+r = await call('vefin', 'GET', '/casos/' + L1); ok(r.st === 200 && r.j.lead.conversation_id === C1 && r.j.lead.conversations.contato === '5582988887777', 'pra Vera a pasta vem completa');
+r = await call('leo', 'GET', '/leads'); ok(doLead(r, L1).primeira_msg == null, 'nem a primeira mensagem do cliente vai na lista de leads do Leo');
 r = await call('leo', 'GET', '/leads/' + L2 + '/mensagens'); ok(r.st === 200, 'as outras conversas do Leo continuam normais');
 // ---------- a Vera (responsável) e o administrador ----------
 r = await call('vefin', 'GET', '/leads'); x = doLead(r, L1); ok(x.conversation_id === C1 && !x.atendimento_com_outro && x.conversations && x.conversations.contato === '5582988887777', 'pra Vera: a conversa está lá, inteira');
@@ -95,5 +117,9 @@ r = await call('fina', 'GET', '/leads'); ok(doLead(r, L1).conversation_id === C1
 // pegar pra si
 r = await call('vefin', 'POST', R(L2), { usuario_id: UID.vera }); ok(r.st === 200 && (await lead(L2)).atendente_id === UID.vera, 'dá pra pegar um atendimento pra si mesma');
 r = await call('leo', 'PATCH', '/leads/' + L2, { atendente_id: UID.leo, notas: 'x' }); ok((await lead(L2)).atendente_id === UID.vera, 'editar o lead pelo funil não muda o responsável (campo não aceito)', r.st);
+// a pessoa que está com o atendimento é desativada: as conversas dela voltam pra equipe
+r = await call('fran', 'PATCH', '/equipe/' + UID.vera, { ativo: false });
+ok(r.st === 200 && !(await lead(L2)).atendente_id, 'administrador desativou a Vera: o atendimento que estava só com ela volta pra todos', [r, (await lead(L2)).atendente_id]);
+r = await call('leo', 'GET', '/leads/' + L2 + '/mensagens'); ok(r.st === 200, 'e o Leo volta a abrir aquela conversa');
 r = await fetch(B + '/health'); ok(r.status === 200, 'servidor no ar no fim');
 console.log(falhas ? falhas + ' FALHA(S)' : 'TUDO OK'); process.exit(falhas ? 1 : 0);

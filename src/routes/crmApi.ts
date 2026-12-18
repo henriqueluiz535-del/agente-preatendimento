@@ -329,7 +329,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       leads = leads.map((l) => {
         if (!l.atendente_id) return l;
         const base = { ...l, atendente_nome: nomes.get(l.atendente_id) || 'outra pessoa' };
-        return veConversa(u, l.atendente_id) ? base : { ...base, conversation_id: null, conversations: null, atendimento_com_outro: true };
+        return veConversa(u, l.atendente_id) ? base : { ...base, conversation_id: null, conversations: null, primeira_msg: null, atendimento_com_outro: true };
       });
     }
     return reply.send({ leads, transferir: await temAtendente().catch(() => false) });
@@ -393,6 +393,15 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (patch.etapa !== undefined) {
       const { data: ant } = await db.from('leads').select('etapa, conversation_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
       antesEtapa = ant ?? null;
+      // entrar em "Venda perdida" fecha a conversa (e sair reabre): quem não está com o atendimento não faz isso
+      if (antesEtapa?.conversation_id && antesEtapa.etapa !== patch.etapa && (patch.etapa === 'perdido' || antesEtapa.etapa === 'perdido')) {
+        try {
+          if (await conversaComOutro(u, { conversationId: String(antesEtapa.conversation_id) }))
+            return reply.code(403).send({ error: 'este atendimento está com outra pessoa da equipe: só ela (ou o administrador) marca ou desfaz a venda perdida, porque isso fecha ou reabre a conversa', comOutro: true });
+        } catch {
+          return reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+        }
+      }
     }
     const { error } = await db.from('leads').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
@@ -471,7 +480,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
-    const hit = fotoCache.get(id);
+    const hit = fotoCache.get(`${u.tenant_id}:${id}`);
     if (hit && hit.ate > Date.now()) return reply.send({ url: hit.url });
     const { data: lead } = await db
       .from('leads')
@@ -490,7 +499,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (tenant?.evolution_instance && tenant.modo_atendimento !== 'somente_crm') {
       url = await fetchProfilePicture(tenant.evolution_instance, contato);
     }
-    fotoCache.set(id, { url, ate: Date.now() + 6 * 3600_000 });
+    fotoCache.set(`${u.tenant_id}:${id}`, { url, ate: Date.now() + 6 * 3600_000 });
     return reply.send({ url });
   });
 
@@ -1768,7 +1777,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     const { id } = req.params as { id: string };
-    const { data: ag } = await db.from('crm_agendadas').select('lead_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    const { data: ag, error: eAg } = await db.from('crm_agendadas').select('lead_id').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (eAg) return reply.code(503).send({ error: 'não consegui conferir esta mensagem agendada — tente de novo' });
     if ((ag as any)?.lead_id) {
       try {
         if (await conversaComOutro(u, { leadId: String((ag as any).lead_id) })) return reply.code(403).send({ error: 'este atendimento está com outra pessoa da equipe', comOutro: true });
@@ -2017,6 +2027,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!parc) return reply.code(404).send({ error: 'parcela não encontrada' });
     if (parc.status === 'pago') return reply.code(400).send({ error: 'esta parcela já está paga' });
     if (!parc.lead_id) return reply.code(400).send({ error: 'parcela sem cliente vinculado' });
+    // a mensagem de cobrança sai na conversa do cliente: se o atendimento está com outra pessoa, é ela quem manda
+    try {
+      if (await conversaComOutro(u, { leadId: String(parc.lead_id) }))
+        return reply.code(403).send({ error: 'o atendimento deste cliente está com outra pessoa da equipe — peça a ela (ou ao administrador) pra mandar a cobrança', comOutro: true });
+    } catch {
+      return reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+    }
     const { data: lead } = await db
       .from('leads')
       .select('conversation_id, conversations(contato)')
@@ -2779,15 +2796,20 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       para = us;
     }
     if (((lead as any).atendente_id ?? null) === paraId) return reply.send({ ok: true, atendente_id: paraId, atendente_nome: para ? String(para.nome || para.email) : null });
-    const { error } = await db
+    let gravar = db
       .from('leads')
       .update({ atendente_id: paraId, atendente_desde: paraId ? new Date().toISOString() : null, atendente_por: paraId ? String(u.nome || u.email).slice(0, 120) : null })
       .eq('id', id)
       .eq('tenant_id', u.tenant_id);
+    // dois pedidos ao mesmo tempo: o segundo não passa por cima do que o primeiro acabou de gravar
+    const antesId = (lead as any).atendente_id ?? null;
+    gravar = antesId ? gravar.eq('atendente_id', antesId) : gravar.is('atendente_id', null);
+    const { data: mudou, error } = await gravar.select('id');
     if (error) {
       logger.error({ err: error.message, tenant: u.tenant_id }, 'Atendimento: falha ao transferir');
       return reply.code(500).send({ error: 'não consegui transferir agora — tente de novo' });
     }
+    if (!(mudou ?? []).length) return reply.code(409).send({ error: 'alguém acabou de mexer neste atendimento — atualize a tela e confira com quem ele está' });
     logger.info({ tenant: u.tenant_id, por: u.email, lead: id, para: paraId }, paraId ? 'Atendimento transferido' : 'Atendimento devolvido pra equipe');
     const quemFez = String(u.nome || u.email);
     const nomeLead = String((lead as any).nome || 'lead');
@@ -3429,6 +3451,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         db.from('crm_parcelas').select('lead_id, valor, vencimento, status').eq('tenant_id', u.tenant_id).limit(2000),
         db.from('crm_casos').select('lead_id, status, numero_processo').eq('tenant_id', u.tenant_id),
       ]);
+      // atendimento com outra pessoa: o cliente continua na lista de casos, sem o telefone nem a conversa
+      const foraCasos = await conversasComOutros(u);
+      if (foraCasos.size)
+        for (const l of ((leadsQ as any).data ?? []) as any[])
+          if (l.conversation_id && foraCasos.has(l.conversation_id)) {
+            l.conversation_id = null;
+            l.conversations = null;
+          }
       const hojeStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
       const fechPorLead = new Map<string, any>();
       for (const f of fechQ.data ?? []) if (!fechPorLead.has((f as any).lead_id)) fechPorLead.set((f as any).lead_id, f);
@@ -3470,6 +3500,18 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('tenant_id', u.tenant_id)
       .maybeSingle();
     if (!lead) return reply.code(404).send({ error: 'caso não encontrado' });
+    // atendimento com outra pessoa: a pasta abre (contrato, parcelas, prazos), mas sem telefone, conversa nem os arquivos dela
+    let semConversa = false;
+    try {
+      semConversa = await conversaComOutro(u, { leadId: String((lead as any).id) });
+    } catch {
+      return reply.code(503).send({ error: 'não consegui conferir de quem é este atendimento — tente de novo' });
+    }
+    if (semConversa) {
+      (lead as any).conversation_id = null;
+      (lead as any).conversations = null;
+      (lead as any).atendimento_com_outro = true;
+    }
     const [fechQ, parcQ, evQ, demQ, casoQ, movsQ] = await Promise.all([
       db.from('crm_fechamentos').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('created_at', { ascending: false }).limit(5),
       db.from('crm_parcelas').select('*').eq('tenant_id', u.tenant_id).eq('lead_id', leadId).order('vencimento').limit(100),
@@ -3489,7 +3531,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     }
     // Documentos do caso: anexos que circularam na conversa do WhatsApp
     const documentos: { path: string; em: string; de: string }[] = [];
-    if ((lead as any).conversation_id && veConversa(u, (lead as any).atendente_id)) {
+    if ((lead as any).conversation_id && !semConversa) {
       const { data: msgs } = await db
         .from('messages')
         .select('content, created_at, role')

@@ -205,6 +205,7 @@ export async function crmMensalidadesRoutes(app: FastifyInstance): Promise<void>
       if (fim !== null && fim < String((m as any).proximo).slice(0, 10)) {
         patch.ativo = false;
         patch.encerrada_em = new Date().toISOString();
+        patch.ultimo_aviso = null; // encerrada por quem editou: nada mais é cobrado nem tentado de novo
       }
     }
     if (b.cobrar_asaas !== undefined) {

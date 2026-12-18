@@ -11,8 +11,9 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { usuarioPorToken, hashSenha, encerrarSessoesDoUsuario, type CrmUsuario } from '../crm/auth.js';
-import { PAPEIS, ACESSOS_FIN, AREAS, PADRAO_PAPEL, ehAdmin, acessoFinanceiro, acessosDe, limparPermissoes, ehSuporteHenriquecer } from '../crm/permissoes.js';
+import { PAPEIS, ACESSOS_FIN, AREAS, PADRAO_PAPEL, ehAdmin, acessoArea, acessoFinanceiro, acessosDe, limparPermissoes, ehSuporteHenriquecer } from '../crm/permissoes.js';
 import { enviarPushTenant } from '../core/push.js';
+import { temAtendente } from '../crm/atendimento.js';
 
 async function auth(req: FastifyRequest, reply: FastifyReply): Promise<CrmUsuario | null> {
   const token = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
@@ -184,6 +185,18 @@ export async function crmEquipeRoutes(app: FastifyInstance): Promise<void> {
     }
     const { error } = await db.from('crm_usuarios').update(patch).eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
+    // Atendimentos transferidos: se a pessoa foi desativada ou deixou de responder em Conversas, as conversas
+    // que estavam só com ela voltam pra equipe (senão ficariam escondidas de todo mundo, menos do administrador)
+    try {
+      const depois = { ...(alvo as any), ...patch } as any;
+      const respondeConversas = ehAdminRow(depois) || acessoArea(depois, 'conversas') === 'edita';
+      if ((depois.ativo === false || !respondeConversas) && (await temAtendente())) {
+        const { data: soltos } = await db.from('leads').update({ atendente_id: null, atendente_desde: null, atendente_por: null }).eq('tenant_id', u.tenant_id).eq('atendente_id', id).select('id');
+        if ((soltos ?? []).length) logger.info({ tenant: u.tenant_id, alvo: id, qtd: (soltos ?? []).length }, 'Atendimentos devolvidos pra equipe (pessoa desativada ou sem acesso a Conversas)');
+      }
+    } catch (err) {
+      logger.warn({ err: (err as Error).message, tenant: u.tenant_id }, 'Equipe: não consegui devolver os atendimentos da pessoa');
+    }
     // desativou, mudou papel/acesso ou trocou senha: derruba as sessões abertas dele
     if (patch.ativo === false || trocouSenha || patch.papel !== undefined || patch.acesso_financeiro !== undefined || patch.permissoes !== undefined) {
       if (!ehVoce) await encerrarSessoesDoUsuario(id);

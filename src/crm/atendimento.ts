@@ -12,8 +12,9 @@ import type { CrmUsuario } from './auth.js';
 import { ehAdmin } from './permissoes.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// só "a coluna não existe" libera; qualquer outro erro do banco fecha (na dúvida, não abre a conversa de ninguém)
 const faltando = (e: { code?: string; message?: string } | null): boolean =>
-  !!e && (['42703', '42P01', 'PGRST204', 'PGRST205'].includes(String(e.code)) || /does not exist|could not find/i.test(String(e.message ?? '')));
+  !!e && (String(e.code) === '42703' || /column .*atendente_id.* does not exist/i.test(String(e.message ?? '')));
 
 let coluna: { ok: boolean; em: number } | null = null;
 /** O banco já tem a coluna do atendente? (resposta positiva fica guardada; negativa é conferida de novo em 1 min) */
@@ -36,9 +37,10 @@ export function alvoDaRota(rota: string, params: unknown, body: unknown): AlvoCo
   const r = rota.replace(/^\/api\/crm/, '');
   const p = (params ?? {}) as Record<string, unknown>;
   const b = (body ?? {}) as Record<string, unknown>;
-  if (/^\/leads\/:id\/(mensagens|responder|agendar|agendadas|grupo|atendente)$/.test(r)) return { leadId: String(p.id ?? '') };
+  if (/^\/leads\/:id\/(mensagens|responder|agendar|agendadas|grupo|atendente|foto)$/.test(r)) return { leadId: String(p.id ?? '') };
   if (/^\/conversas\/:cid(\/|$)/.test(r)) return { conversationId: String(p.cid ?? '') };
-  if (r === '/arquivo' || r === '/audio') return { conversationId: String(b.cid ?? '') };
+  // rotas que recebem a conversa no corpo do pedido
+  if (r === '/arquivo' || r === '/audio' || r === '/rapidas/:id/enviar') return { conversationId: String(b.cid ?? '') };
   return null;
 }
 
@@ -49,8 +51,11 @@ export function alvoDaRota(rota: string, params: unknown, body: unknown): AlvoCo
 export async function conversaComOutro(u: CrmUsuario, alvo: AlvoConversa): Promise<boolean> {
   if (ehAdmin(u)) return false;
   const id = alvo.leadId ?? alvo.conversationId ?? '';
-  if (!UUID_RE.test(id)) return false; // id torto: a própria rota responde 400/404
+  if (!id) return false; // sem alvo: a própria rota responde 400
   if (!(await temAtendente())) return false;
+  // O banco aceita o mesmo id escrito de outros jeitos (sem hífens, entre chaves). Se não está na forma
+  // de sempre, não dá pra conferir de quem é a conversa: barra, em vez de deixar passar.
+  if (!UUID_RE.test(id)) return true;
   const { data, error } = await db
     .from('leads')
     .select('atendente_id')

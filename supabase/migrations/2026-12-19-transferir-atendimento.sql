@@ -10,4 +10,4 @@
 alter table leads add column if not exists atendente_id uuid references crm_usuarios(id) on delete set null;
 alter table leads add column if not exists atendente_desde timestamptz;
 alter table leads add column if not exists atendente_por text;
-create index if not exists idx_leads_atendente on leads (tenant_id) where atendente_id is not null;
+create index if not exists idx_leads_atendente on leads (tenant_id, atendente_id) where atendente_id is not null;

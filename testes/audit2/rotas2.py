@@ -1,6 +1,6 @@
 import re
 srv={}
-for f in ['src/routes/crmApi.ts','src/routes/crmFinanceiro.ts','src/routes/crmEquipe.ts','src/routes/crmAsaas.ts','src/routes/crmInpi.ts','src/routes/crmConversas.ts']:
+for f in ['src/routes/crmApi.ts','src/routes/crmFinanceiro.ts','src/routes/crmEquipe.ts','src/routes/crmAsaas.ts','src/routes/crmInpi.ts','src/routes/crmConversas.ts','src/routes/crmMensalidades.ts']:
     for m in re.finditer(r"app\.(get|post|patch|delete|put)\('(/api/crm/[^']*)'",open(f,encoding='utf8').read()):
         srv[(m.group(1).upper(),m.group(2))]=f.split('/')[-1]
 ui=open('src/routes/crmApp.ts',encoding='utf8').read()

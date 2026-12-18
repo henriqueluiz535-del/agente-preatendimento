@@ -290,6 +290,13 @@ body.claro .wvoltar{color:#54656f}
 .modal h3{margin:0 0 4px;font-size:16.5px;font-weight:600}
 .modal .fechar{float:right;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);line-height:1;width:32px;height:32px;border-radius:8px;margin:-6px -8px 0 0}
 .modal .fechar:hover{background:rgba(244,242,236,.07);color:var(--texto)}
+.menscard{margin-bottom:14px}
+.msrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--linha2);flex-wrap:wrap}
+.menscard h3+.msrow{border-top:none}
+.msval{font-weight:600;font-size:15px;white-space:nowrap}
+.msval small{font-weight:500;font-size:11.5px;color:var(--muted);margin-left:2px}
+.msbts{display:flex;gap:6px}
+.msaviso{color:var(--erro);margin-top:3px}
 @media(max-width:700px){.modal>.fechar{position:sticky;top:-10px;z-index:3;background:var(--sup3)}}
 .duo{display:flex;gap:8px}.duo>*{flex:1}
 /* ícones / novidades / login extra / status agenda */
@@ -4599,7 +4606,7 @@ function renderFinanceiro(){
   var bts='';
   if(FIN.aba==='despesa')bts='<button class="btn sm" onclick="modalLanc(\\'despesa\\')">+ Nova despesa</button>';
   else if(FIN.aba==='receita')bts='<button class="btn sm" onclick="modalLanc(\\'receita\\')">+ Nova receita</button>';
-  else if(FIN.aba==='honorarios')bts='<button class="btn sm" onclick="modalParcela()">+ Nova parcela</button>';
+  else if(FIN.aba==='honorarios')bts=(MENS&&MENS.disponivel&&podeFinEd()?'<button class="btn ghost sm" id="mensNova" onclick="modalMensalidade()">+ Cobrança mensal</button>':'')+'<button class="btn sm" onclick="modalParcela()">+ Nova parcela</button>';
   else if(FIN.aba==='asaas')bts='';
   else bts='<button class="btn ghost sm" onclick="FIN.aba=\\'despesa\\';renderFinanceiro();modalLanc(\\'despesa\\')">+ Despesa</button><button class="btn sm" onclick="FIN.aba=\\'honorarios\\';renderFinanceiro();modalParcela()">+ Parcela de honorários</button>';
   var h='<div class="row"><h2 class="finh2"><span>'+ic('bars',20)+'</span>Financeiro</h2><div style="display:flex;gap:8px;flex-wrap:wrap">'+bts+'</div></div>'+
@@ -4967,9 +4974,106 @@ function salvarLanc(tipo,id){
     .then(function(){fecharModal();toast(id?'Lançamento atualizado':(body.recorrente?'Conta fixa criada — os próximos 12 meses já estão lançados':'Lançamento salvo'));FIN.mes=body.vencimento.slice(0,7);carregarLanc()})
     .catch(function(e){bt.disabled=false;bt.textContent='Salvar';er.textContent=e.message});
 }
+// =============== COBRANÇA MENSAL (mensalidade / taxa de manutenção do processo) ===============
+// MENS=null: ainda não perguntou ao servidor. disponivel=false: o escritório ainda não tem o recurso (nada aparece).
+var MENS=null;
+function carregarMensalidades(){
+  if(MENS&&MENS.carregando)return;
+  MENS={carregando:true,disponivel:false,lista:[],antecedencia:10};
+  api('/api/crm/fin/mensalidades').then(function(d){MENS={disponivel:!!d.disponivel,lista:d.mensalidades||[],antecedencia:d.antecedencia||10};if(FIN.aba==='honorarios')renderFinanceiro()})
+    .catch(function(){MENS={disponivel:false,lista:[],antecedencia:10}});
+}
+function mensHtml(){
+  if(!MENS||!MENS.disponivel)return '';
+  var ed=podeFinEd(),at=MENS.lista.filter(function(m){return m.ativo}),enc=MENS.lista.length-at.length;
+  var h='<div class="card menscard" id="mensBox"><h3 class="cth">'+ic('rfs',16)+'Cobranças mensais <small class="mini" style="font-weight:500">'+(at.length?at.length+(at.length===1?' ativa':' ativas'):'nenhuma ativa')+'</small></h3>';
+  if(!at.length)h+='<p class="mini" style="margin:2px 0 0">Para o que se repete todo mês, como a taxa de manutenção do processo: você cadastra uma vez e a parcela de cada mês aparece aqui sozinha, '+MENS.antecedencia+' dias antes do vencimento'+(asaasPronto()?', já com a cobrança no Asaas se você quiser':'')+'.</p>';
+  at.forEach(function(m){
+    var nome=(m.leads&&m.leads.nome)||'(cliente)';
+    h+='<div class="msrow"><div style="flex:1;min-width:0"><b>'+esc(nome)+'</b> <span class="mini">· '+esc(m.descricao)+'</span>'+
+      '<div class="mini">Todo dia '+Number(m.dia)+' · próxima: '+fhData(String(m.proximo).slice(0,10))+' · '+(m.fim?'até '+fhData(String(m.fim).slice(0,10)):'sem data pra terminar')+(m.cobrar_asaas?' · cobrança pelo Asaas':'')+'</div>'+
+      (m.ultimo_aviso?'<div class="mini msaviso">'+ic('alerta',12)+' A cobrança do último mês não saiu sozinha: '+esc(m.ultimo_aviso)+'. A parcela está na lista abaixo — gere a cobrança por lá.</div>':'')+
+      '</div><div class="msval din">'+brl(m.valor)+'<small>/mês</small></div>'+
+      (ed?'<div class="msbts"><button class="btn ghost sm" onclick="modalMensalidade(\\''+m.id+'\\')">Editar</button><button class="btn ghost sm" onclick="encerrarMensalidade(\\''+m.id+'\\')">Encerrar</button></div>':'')+'</div>';
+  });
+  if(enc)h+='<p class="mini" style="margin:8px 0 0">'+enc+(enc===1?' cobrança mensal encerrada':' cobranças mensais encerradas')+' (as parcelas que já saíram continuam na lista).</p>';
+  return h+'</div>';
+}
+function modalMensalidade(id){
+  var m=id?MENS.lista.find(function(x){return x.id===id}):null;
+  if(id&&!m)return;
+  var asOk=asaasPronto()&&ASA.podeEditar;
+  var ops='<option value="">— escolha o cliente —</option>';
+  LEADS.slice().sort(function(a,b){return String(a.nome||'').localeCompare(String(b.nome||''))}).forEach(function(l){
+    if(l.nome)ops+='<option value="'+l.id+'">'+esc(l.nome)+(l.etapa==='fechado'?' · cliente':'')+'</option>';
+  });
+  var comAs=m?!!m.cobrar_asaas:false;
+  abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+(m?'Editar cobrança mensal':'Nova cobrança mensal')+'</h3>'+
+   '<p class="mini">Um valor que se repete todo mês para o mesmo cliente (ex.: taxa de manutenção do processo).</p>'+
+   (m?'<label>Cliente</label><div class="pqro">'+esc((m.leads&&m.leads.nome)||'(cliente)')+'</div>':'<label>Cliente</label><select id="ms_lead">'+ops+'</select>')+
+   '<label>Descrição</label><input id="ms_desc" maxlength="120" value="'+esc(m?m.descricao:'Taxa de manutenção do processo')+'"/>'+
+   '<div class="duo"><div><label>Valor por mês (R$)</label><input id="ms_valor" type="number" min="0" step="0.01" placeholder="Ex.: 150" value="'+(m?Number(m.valor).toFixed(2):'')+'" oninput="msMudou()"/></div>'+
+   (m?'<div><label>Próximo vencimento</label><div class="pqro">'+fhData(String(m.proximo).slice(0,10))+'</div></div>':'<div><label>1º vencimento</label><input id="ms_venc" type="date" onchange="msMudou()"/></div>')+'</div>'+
+   '<label>Até quando</label><select id="ms_ate" onchange="msMudou()"><option value="sempre"'+(m&&m.fim?'':' selected')+'>Sem data pra terminar (até eu encerrar)</option><option value="data"'+(m&&m.fim?' selected':'')+'>Até uma data</option></select>'+
+   '<div id="ms_fimL" class="'+(m&&m.fim?'':'hidden')+'"><label>Último vencimento</label><input id="ms_fim" type="date" value="'+(m&&m.fim?String(m.fim).slice(0,10):'')+'" onchange="msMudou()"/></div>'+
+   (asOk?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="ms_asaas"'+(comAs?' checked':'')+' onchange="msMudou()"/> Gerar a cobrança no Asaas todo mês, sozinho</label>'+
+     '<div id="ms_formaL" class="'+(comAs?'':'hidden')+'">'+asFormaHtml('ms',m&&m.forma)+'</div>'+
+     '<div id="ms_cpfL" class="hidden"><label>CPF ou CNPJ do cliente</label><input id="ms_cpf" inputmode="numeric" placeholder="Só números" maxlength="18"/></div>':
+     (m&&m.cobrar_asaas?'<p class="mini" style="margin-top:10px">Esta cobrança mensal sai pelo Asaas. Só quem cuida do Asaas no escritório muda isso.</p>':''))+
+   '<div class="pop fhres hidden" id="ms_res"></div>'+
+   '<div class="erroMsg" id="ms_erro"></div>'+
+   '<button class="btn" style="width:100%;margin-top:10px" id="ms_bt" onclick="salvarMensalidade(\\''+(m?m.id:'')+'\\')">'+(m?'Salvar alterações':'Criar cobrança mensal')+'</button>');
+  if(asOk)asFormaMudou('ms');
+  msMudou();modalBase();
+}
+function msMudou(){
+  var g=function(i){return document.getElementById(i)};
+  var ate=g('ms_ate'),fl=g('ms_fimL');if(!ate)return;
+  var e0=g('ms_erro');if(e0)e0.textContent='';
+  if(fl)fl.classList.toggle('hidden',ate.value!=='data');
+  var ck=g('ms_asaas'),fm=g('ms_formaL');if(fm)fm.classList.toggle('hidden',!(ck&&ck.checked));
+  var v=numF('ms_valor'),venc=(g('ms_venc')||{}).value||'',fim=ate.value==='data'?((g('ms_fim')||{}).value||''):'',res=g('ms_res');
+  var t='';
+  if(v>0&&(!g('ms_venc')||/^\\d{4}-\\d{2}-\\d{2}$/.test(venc))){
+    t='<b>'+brl(v)+' por mês</b>'+(venc?', todo dia '+Number(venc.slice(8,10))+', a partir de '+fhData(venc):'')+(fim&&/^\\d{4}-\\d{2}-\\d{2}$/.test(fim)?', até '+fhData(fim):(ate.value==='data'?'':', sem data pra terminar'))+'.'+
+      '<div class="mini" style="margin-top:4px">A parcela de cada mês aparece em Honorários '+((MENS&&MENS.antecedencia)||10)+' dias antes do vencimento'+(ck&&ck.checked?', e a cobrança é gerada no Asaas na mesma hora':'')+'. Mudança de valor vale para as próximas parcelas; as que já saíram não mudam.</div>';
+  }
+  if(res){res.innerHTML=t;res.classList.toggle('hidden',!t)}
+}
+function salvarMensalidade(id){
+  var g=function(i){return document.getElementById(i)};
+  var er=g('ms_erro'),bt=g('ms_bt');er.textContent='';
+  var v=numF('ms_valor'),desc=(g('ms_desc').value||'').trim(),ate=g('ms_ate').value,fim=ate==='data'?(g('ms_fim').value||''):'';
+  if(!(v>0)){er.textContent='Informe o valor por mês.';return}
+  if(!desc){er.textContent='Informe a descrição.';return}
+  if(ate==='data'&&!/^(20\\d{2}|2100)-\\d{2}-\\d{2}$/.test(fim)){er.textContent='Informe o último vencimento (o ano com 4 números).';return}
+  var ck=g('ms_asaas');var body={descricao:desc,valor:v,fim:fim||null};
+  if(ck){body.cobrar_asaas=!!ck.checked;if(ck.checked){body.forma=asFormaVal('ms');if(!body.forma){er.textContent='Ligue pelo menos uma forma de pagamento.';return}}}
+  if(!id){
+    body.lead_id=g('ms_lead').value;body.primeiro_vencimento=g('ms_venc').value;
+    if(!body.lead_id){er.textContent='Escolha o cliente.';return}
+    if(!/^(20\\d{2}|2100)-\\d{2}-\\d{2}$/.test(body.primeiro_vencimento)){er.textContent='Informe o 1º vencimento (o ano com 4 números).';return}
+    if(body.primeiro_vencimento<hojeISOf()){er.textContent='O 1º vencimento não pode estar no passado.';return}
+    if(fim&&fim<body.primeiro_vencimento){er.textContent='O último vencimento vem antes do primeiro.';return}
+    var cpf=g('ms_cpf');if(cpf&&cpf.value.trim())body.cpf=cpf.value.trim();
+  }
+  if(bt.disabled)return;bt.disabled=true;var rot=bt.textContent;bt.textContent='Salvando…';
+  api(id?'/api/crm/fin/mensalidades/'+id:'/api/crm/fin/mensalidades',{method:id?'PATCH':'POST',body:JSON.stringify(body)})
+    .then(function(d){fecharModal();MENS=null;
+      toast(id?'Cobrança mensal atualizada':(d&&d.lancada?'Cobrança mensal criada — a primeira parcela já está em Honorários':'Cobrança mensal criada'));
+      carregarFinanceiro()})
+    .catch(function(e){bt.disabled=false;bt.textContent=rot;er.textContent=e.message;
+      if(e.dados&&e.dados.precisaCpf){var l=g('ms_cpfL');if(l){l.classList.remove('hidden');var c=g('ms_cpf');if(c)c.focus()}}});
+}
+function encerrarMensalidade(id){
+  var m=MENS&&MENS.lista.find(function(x){return x.id===id});if(!m)return;
+  if(!confirm('Encerrar a cobrança mensal de '+((m.leads&&m.leads.nome)||'este cliente')+'?\\n\\nNenhuma parcela nova será lançada. As que já saíram continuam em Honorários.'))return;
+  api('/api/crm/fin/mensalidades/'+id+'/encerrar',{method:'POST'}).then(function(){MENS=null;toast('Cobrança mensal encerrada');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')});
+}
 function renderHonorarios(){
   var el=document.getElementById('finConteudo');if(!el)return;
   if(MODS.asaas&&ASA===null){ASA={};carregarAsaas().then(function(){if(FIN.aba==='honorarios')renderHonorarios()})}
+  if(MENS===null)carregarMensalidades();
   var asOk=asaasPronto()&&ASA.podeEditar;
   var mes=hojeISOf().slice(0,7);
   var recMes=0,atr=0,pagoMes=0,pend=0;
@@ -4988,6 +5092,7 @@ function renderHonorarios(){
     '<div class="kpi fk" style="--kc:var(--fin-in)"><div class="n din">'+brl(pagoMes)+'</div><div class="l"><i class="fdot" style="background:var(--fin-in)"></i>Recebido no mês</div></div>'+
     '<div class="kpi fk"><div class="n din">'+brl(pend)+'</div><div class="l">Pendente (total)</div></div></div>';
   if(PARC_MIG){h+='<div class="card">O financeiro ainda está sendo preparado pra este escritório — avise a HENRIQUECER.</div>';el.innerHTML=h;return}
+  h+=mensHtml();
   if(!PARC.length){
     h+='<div class="card" style="text-align:center;color:var(--muted);padding:30px">Nenhuma parcela ainda.<br/>Clique em <b>+ Nova parcela</b> pra cadastrar os honorários parcelados de um cliente.</div>';
     h+='<div id="fechBox" style="margin-top:16px"></div>';

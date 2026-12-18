@@ -11,6 +11,8 @@ import { crmFinanceiroRoutes, iniciarRecorrencias } from './routes/crmFinanceiro
 import { crmEquipeRoutes } from './routes/crmEquipe.js';
 import { crmAsaasRoutes } from './routes/crmAsaas.js';
 import { crmInpiRoutes } from './routes/crmInpi.js';
+import { crmMensalidadesRoutes } from './routes/crmMensalidades.js';
+import { iniciarMensalidades } from './core/mensalidades.js';
 import { iniciarInpi } from './core/inpi.js';
 import { crmConversasRoutes } from './routes/crmConversas.js';
 import { iniciarRegua } from './asaas/regua.js';
@@ -35,6 +37,7 @@ async function main(): Promise<void> {
   await app.register(crmEquipeRoutes);
   await app.register(crmAsaasRoutes);
   await app.register(crmInpiRoutes);
+  await app.register(crmMensalidadesRoutes);
   await app.register(crmConversasRoutes);
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
@@ -48,6 +51,7 @@ async function main(): Promise<void> {
   iniciarRecorrencias();
   iniciarRegua();
   iniciarInpi();
+  iniciarMensalidades();
 }
 
 main().catch((err) => {

@@ -12,9 +12,10 @@ const H = 'https://juria.henriquecerdigital.com';
   ok(html.includes('modalAcessoCriado') && html.includes('paraConferir') && html.includes('renderIntimPg'), 'código novo presente (equipe, demandas, intimações)');
   ok(await st('/crm/print.js') === 200, 'print da tela (Reportar problema) carrega');
   ok(await st('/health') === 200, 'servidor saudável (/health)');
-  for (const p of ['/api/crm/eu', '/api/crm/fin/relatorio', '/api/crm/time', '/api/crm/demandas', '/api/crm/equipe', '/api/crm/grupos', '/api/crm/intimacoes', '/api/crm/leads', '/api/crm/inpi', '/api/crm/asaas'])
+  for (const p of ['/api/crm/eu', '/api/crm/fin/relatorio', '/api/crm/time', '/api/crm/demandas', '/api/crm/equipe', '/api/crm/grupos', '/api/crm/intimacoes', '/api/crm/leads', '/api/crm/inpi', '/api/crm/asaas', '/api/crm/fin/mensalidades'])
     ok(await st(p) === 401, 'sem login não entra: ' + p);
   ok(await st('/api/crm/demandas', { headers: { Authorization: 'Bearer token-invalido-123' } }) === 401, 'token inventado não entra');
+  ok(await st('/api/crm/fin/mensalidades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"valor":150}' }) === 401, 'sem login não cria cobrança mensal');
   ok(await st('/api/crm/inpi/marcas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"valor":"946011230"}' }) === 401, 'sem login não cadastra marca no INPI');
   ok(await st('/admin/tenants') === 401, 'painel admin fechado sem chave');
   ok(await st('/admin/suporte/x/arquivo?path=../../etc/passwd') === 401, 'download do suporte fechado sem chave');

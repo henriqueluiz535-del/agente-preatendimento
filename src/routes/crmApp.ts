@@ -1818,7 +1818,7 @@ document.addEventListener('keydown',function(ev){
     if(app&&!app.classList.contains('hidden')){ev.preventDefault();if(BUSCA.aberta)fecharBusca();else abrirBusca()}
   }
   // Esc fecha a janela aberta (sem atrapalhar a busca, que trata o próprio Esc)
-  if(ev.key==='Escape'&&!(typeof BUSCA!=='undefined'&&BUSCA.aberta)){var md=document.getElementById('modal');if(md&&md.innerHTML)fecharModal()}
+  if(ev.key==='Escape'&&!(typeof BUSCA!=='undefined'&&BUSCA.aberta)){var md=document.getElementById('modal');if(md&&md.innerHTML)fecharModalX()}
 });
 // Mensagem com anexo salvo: extrai o [arquivo:...] e vira botão de download
 function renderMsg(content){
@@ -1951,8 +1951,35 @@ function toast(msg,tipo){
   c.appendChild(t);
   setTimeout(function(){t.classList.add('some');setTimeout(function(){t.remove()},260)},tipo==='erro'?4500:2600);
 }
-function fecharModal(){document.getElementById('modal').innerHTML=''}
-function abrirModal(html){document.getElementById('modal').innerHTML='<div class="overlay" onclick="if(event.target===this)fecharModal()"><div class="modal">'+html+'</div></div>'}
+// Janelas: formulário só fecha no X (ou Esc). Clicar fora não fecha mais janela com campo pra preencher —
+// era fácil perder uma tarefa pela metade com um clique sem querer. Se a pessoa já mexeu em algum campo,
+// o X pergunta antes de jogar fora. Janela só de consulta ou de menu (sem campo) continua fechando ao clicar fora.
+var MODAL_SUJO=false;
+function modalTemCampo(){
+  var m=document.querySelector('#modal .modal');
+  return !!(m&&m.querySelector('input:not([readonly]):not([type=hidden]):not([disabled]),textarea:not([readonly]):not([disabled]),select:not([disabled])'));
+}
+function fecharModal(){document.getElementById('modal').innerHTML='';MODAL_SUJO=false}
+// fechar pedido pela pessoa (X ou Esc)
+function fecharModalX(){
+  if(MODAL_SUJO&&modalTemCampo()&&!confirm('Fechar sem salvar? O que você preencheu aqui será perdido.'))return;
+  fecharModal();
+}
+function abrirModal(html){
+  var box=document.getElementById('modal');
+  box.innerHTML='<div class="overlay"><div class="modal">'+html+'</div></div>';
+  MODAL_SUJO=false;
+  var ov=box.firstChild,comecouFora=false;
+  ov.addEventListener('mousedown',function(ev){comecouFora=ev.target===ov});
+  ov.addEventListener('click',function(ev){
+    // o X da janela passa pela conferência de "fechar sem salvar"
+    var x=ev.target.closest?ev.target.closest('.fechar'):null;
+    if(x&&x.parentNode&&x.parentNode.classList&&x.parentNode.classList.contains('modal')){ev.stopPropagation();ev.preventDefault();fecharModalX();return}
+    if(ev.target===ov&&comecouFora&&!modalTemCampo())fecharModal();
+  },true);
+  ov.addEventListener('input',function(){MODAL_SUJO=true});
+  ov.addEventListener('change',function(){MODAL_SUJO=true});
+}
 
 // =============== PAINEL ===============
 function saudacao(){var h=new Date().getHours();return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'}

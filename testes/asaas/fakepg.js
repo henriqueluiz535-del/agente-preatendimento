@@ -28,7 +28,7 @@ function passa(r, f) { return f.every(([k, neg, op, v]) => { const x = r[k]; let
   if (op === 'eq') ok = String(x) === v; else if (op === 'neq') ok = String(x) !== v; else if (op === 'in') ok = v.replace(/[()"]/g, '').split(',').includes(String(x));
   else if (op === 'is') ok = v === 'null' ? x == null : String(x) === v; else if (op === 'lte') ok = x != null && String(x) <= v; else if (op === 'gte') ok = x != null && String(x) >= v;
   else if (op === 'lt') ok = x != null && String(x) < v; else ok = x != null && String(x) > v; return neg ? !ok : ok; }); }
-const unico = { crm_parcelas: (r) => [r.asaas_id ? 't:' + r.tenant_id + ':' + r.asaas_id : null, r.mensalidade_id ? 'm:' + r.mensalidade_id + ':' + String(r.vencimento).slice(0, 10) : null].filter(Boolean), crm_cobranca_avisos: (r) => r.parcela_id + ':' + r.etapa, crm_asaas_config: (r) => r.tenant_id };
+const unico = { crm_parcelas: (r) => [r.asaas_id ? 't:' + r.tenant_id + ':' + r.asaas_id : null, r.mensalidade_id ? 'm:' + r.mensalidade_id + ':' + String(r.mensalidade_ref).slice(0, 10) : null].filter(Boolean), crm_cobranca_avisos: (r) => r.parcela_id + ':' + r.etapa, crm_asaas_config: (r) => r.tenant_id };
 http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => {
   const url = new URL(req.url, 'http://x'); const tab = url.pathname.split('/').pop(); const q = url.searchParams;
   fs.appendFileSync(process.argv[2], req.method + ' ' + decodeURIComponent(req.url) + (b ? ' BODY ' + b.slice(0, 300) : '') + '\n');

@@ -427,6 +427,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!path || path.includes('..') || path.includes('%') || path.includes('\\') || !path.startsWith(`${u.tenant_id}/`)) {
       return reply.code(400).send({ error: 'anexo inválido' });
     }
+    // anexo de comentário de demanda tem regra própria de quem vê: só sai pela rota do comentário
+    if (path.startsWith(`${u.tenant_id}/demandas/`)) return reply.code(400).send({ error: 'anexo inválido' });
     const arq = await baixarAnexoStorage(path);
     if (!arq) return reply.code(404).send({ error: 'anexo não encontrado' });
     return reply
@@ -2252,11 +2254,47 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return linhas.map((l) => String(l.user_id));
   };
 
-  app.post('/api/crm/comentarios', async (req, reply) => {
+  // ---------- Anexo em comentário de demanda ----------
+  // Até 3 arquivos por comentário, 8 MB cada. O arquivo fica no bucket privado, embaixo do
+  // escritório e da demanda, e só sai pela rota do comentário (que confere quem vê a demanda).
+  const MIMES_CMT: Record<string, RegExp> = {
+    'image/jpeg': /^\/9j\//, // FF D8 FF
+    'image/png': /^iVBORw0KGg/, // 89 50 4E 47 0D 0A 1A
+    'image/webp': /^UklGR/, // RIFF
+    'application/pdf': /^JVBERi/, // %PDF
+    'application/msword': /^0M8R4KGx/, // D0 CF 11 E0
+    'application/vnd.ms-excel': /^0M8R4KGx/,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': /^UEsDB/, // PK..
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': /^UEsDB/,
+  };
+  const MAX_ANEXO_CMT = 8 * 1024 * 1024;
+  let anexosCmtCache: { ok: boolean; em: number } | null = null;
+  /** O banco já tem a coluna dos anexos de comentário? (antes do SQL novo: tudo segue como era) */
+  async function temAnexosCmt(): Promise<boolean> {
+    if (anexosCmtCache && (anexosCmtCache.ok || Date.now() - anexosCmtCache.em < 60_000)) return anexosCmtCache.ok;
+    const { error } = await db.from('crm_comentarios').select('anexos').limit(1);
+    anexosCmtCache = { ok: !error, em: Date.now() };
+    return !error;
+  }
+  const nomeDeArquivo = (v: unknown): string =>
+    String(v ?? '')
+      .replace(/[\u0000-\u001f\u007f"\\/<>:|?*]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120) || 'arquivo';
+  const apagarArquivosCmt = async (anexos: unknown, tenantId: string): Promise<void> => {
+    for (const a of Array.isArray(anexos) ? anexos : []) {
+      const p = String((a as any)?.path ?? '');
+      if (p.startsWith(`${tenantId}/demandas/`)) await removerAnexoStorage(p).catch(() => undefined);
+    }
+  };
+
+  app.post('/api/crm/comentarios', { bodyLimit: 36 * 1024 * 1024 }, async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
     const b = (req.body ?? {}) as any;
-    if (!b.texto?.trim()) return reply.code(400).send({ error: 'escreva o comentário' });
+    const arquivos: any[] = Array.isArray(b.anexos) ? b.anexos : [];
+    if (!b.texto?.trim() && !arquivos.length) return reply.code(400).send({ error: 'escreva o comentário' });
     if (!b.demanda_id && !b.lead_id) return reply.code(400).send({ error: 'informe demanda_id ou lead_id' });
     if (!(await leadDoTenant(u, b.lead_id)) || !(await demandaDoTenant(u, b.demanda_id))) {
       return reply.code(400).send({ error: 'vínculo inválido' });
@@ -2266,20 +2304,54 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       ({ data: demanda } = await db.from('crm_demandas').select('*').eq('id', b.demanda_id).eq('tenant_id', u.tenant_id).maybeSingle());
       if (!podeVerDemanda(u, demanda)) return reply.code(404).send({ error: 'demanda não encontrada' });
     }
-    const texto = String(b.texto).trim().slice(0, 2000);
+    // anexos: só em comentário de demanda, e só depois do SQL novo
+    const anexos: { path: string; nome: string; mime: string; tamanho: number }[] = [];
+    if (arquivos.length) {
+      if (!demanda) return reply.code(400).send({ error: 'anexo só em comentário de demanda' });
+      if (!(await temAnexosCmt())) return reply.code(409).send({ error: 'anexo em comentário ainda está sendo preparado neste escritório — avise o suporte' });
+      if (arquivos.length > 3) return reply.code(400).send({ error: 'no máximo 3 arquivos por comentário' });
+      const prontos: { b64: string; mime: string; nome: string; tamanho: number }[] = [];
+      for (const a of arquivos) {
+        const mime = String(a?.mime ?? '');
+        const b64 = typeof a?.b64 === 'string' ? a.b64 : '';
+        const assinatura = Object.hasOwn(MIMES_CMT, mime) ? MIMES_CMT[mime] : null;
+        if (!assinatura) return reply.code(400).send({ error: 'tipo de arquivo não aceito — envie PDF, imagem, Word ou Excel' });
+        const tamanho = Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+        if (!b64 || tamanho > MAX_ANEXO_CMT) return reply.code(400).send({ error: 'arquivo vazio ou maior que 8 MB' });
+        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || !assinatura.test(b64)) return reply.code(400).send({ error: 'o arquivo não confere com o tipo informado' });
+        prontos.push({ b64, mime, nome: nomeDeArquivo(a?.nome), tamanho });
+      }
+      const base = `${u.tenant_id}/demandas/${demanda.id}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      try {
+        for (let i = 0; i < prontos.length; i++) {
+          const path = `${base}-${i}.${extensaoDoMime(prontos[i].mime)}`;
+          await uploadAnexo(path, prontos[i].b64, prontos[i].mime);
+          anexos.push({ path, nome: prontos[i].nome, mime: prontos[i].mime, tamanho: prontos[i].tamanho });
+        }
+      } catch (err) {
+        await apagarArquivosCmt(anexos, u.tenant_id);
+        logger.error({ err: (err as Error).message, tenant: u.tenant_id }, 'Comentário: falha ao guardar o anexo');
+        return reply.code(500).send({ error: 'não consegui guardar o arquivo agora — tente de novo' });
+      }
+    }
+    const texto = (String(b.texto ?? '').trim() || `Anexo: ${anexos.map((a) => a.nome).join(', ')}`).slice(0, 2000);
     const linha = {
       tenant_id: u.tenant_id,
       demanda_id: b.demanda_id || null,
       lead_id: b.lead_id || null,
       autor: u.nome || u.email,
       texto,
+      ...(anexos.length ? { anexos } : {}),
     };
     // autor_id permite apagar só o próprio comentário (migração da equipe); sem ela, grava como antes
     let { data, error } = await db.from('crm_comentarios').insert({ ...linha, autor_id: u.id }).select('*').single();
-    if (error && /autor_id|column/i.test(error.message)) {
+    if (error && !anexos.length && /autor_id|column/i.test(error.message)) {
       ({ data, error } = await db.from('crm_comentarios').insert(linha).select('*').single());
     }
-    if (error) return reply.code(500).send({ error: error.message });
+    if (error) {
+      await apagarArquivosCmt(anexos, u.tenant_id); // não deixa arquivo órfão
+      return reply.code(500).send({ error: anexos.length ? 'não consegui gravar o comentário com o anexo — tente de novo' : error.message });
+    }
     const posComentario = async () => {
       const citados = await notificarMencoes(u, texto, b.lead_id || null, b.demanda_id || null);
       if (!demanda || !(await temDemandas3())) return;
@@ -2441,6 +2513,30 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  app.get('/api/crm/comentarios/:id/anexo/:n', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id, n } = req.params as { id: string; n: string };
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-2]$/.test(n)) return reply.code(400).send({ error: 'anexo inválido' });
+    const { data: c } = await db.from('crm_comentarios').select('*').eq('id', id).eq('tenant_id', u.tenant_id).maybeSingle();
+    const a = c && Array.isArray((c as any).anexos) ? (c as any).anexos[Number(n)] : null;
+    if (!c || !a || !(c as any).demanda_id) return reply.code(404).send({ error: 'anexo não encontrado' });
+    const { data: dem } = await db.from('crm_demandas').select('*').eq('id', (c as any).demanda_id).eq('tenant_id', u.tenant_id).maybeSingle();
+    if (!podeVerDemanda(u, dem)) return reply.code(404).send({ error: 'anexo não encontrado' });
+    const path = String(a.path ?? '');
+    if (!path.startsWith(`${u.tenant_id}/demandas/${(c as any).demanda_id}/`) || path.includes('..')) return reply.code(404).send({ error: 'anexo não encontrado' });
+    const arq = await baixarAnexoStorage(path);
+    if (!arq) return reply.code(404).send({ error: 'anexo não encontrado' });
+    const mime = Object.hasOwn(MIMES_CMT, String(a.mime)) ? String(a.mime) : 'application/octet-stream';
+    // sempre como download, com o tipo que o servidor conferiu na entrada (nunca abre como página)
+    return reply
+      .header('Content-Type', mime)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Disposition', `attachment; filename="arquivo.${extensaoDoMime(mime)}"; filename*=UTF-8''${encodeURIComponent(nomeDeArquivo(a.nome))}`)
+      .header('Cache-Control', 'private, no-store')
+      .send(arq.bytes);
+  });
+
   app.delete('/api/crm/comentarios/:id', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;
@@ -2452,6 +2548,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (!meu && !ehAdmin(u)) return reply.code(403).send({ error: 'só quem escreveu (ou o administrador) apaga este comentário' });
     const { error } = await db.from('crm_comentarios').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
+    await apagarArquivosCmt((c as any).anexos, u.tenant_id); // o arquivo vai junto com o comentário
     return reply.send({ ok: true });
   });
 
@@ -2751,7 +2848,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       db.from('crm_demanda_eventos').select('*').eq('tenant_id', u.tenant_id).eq('demanda_id', id).order('created_at').limit(300),
       db.from('crm_comentarios').select('*').eq('tenant_id', u.tenant_id).eq('demanda_id', id).order('created_at').limit(300),
     ]);
-    return reply.send({ demanda: d, eventos: ev.error ? [] : ev.data ?? [], comentarios: cm.data ?? [], d3: !ev.error });
+    return reply.send({ demanda: d, eventos: ev.error ? [] : ev.data ?? [], comentarios: cm.data ?? [], d3: !ev.error, anexos: await temAnexosCmt().catch(() => false) });
   });
 
   /** Próximo prazo de uma demanda recorrente (a partir do prazo atual ou de hoje). */
@@ -2979,8 +3076,13 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     if (atual.criado_por && atual.criado_por !== u.id && !ehAdmin(u)) {
       return reply.code(403).send({ error: 'só quem passou a demanda (ou o administrador) pode excluir' });
     }
+    // os arquivos anexados nos comentários saem do Storage junto (lidos antes: os comentários somem com a demanda)
+    const cmAnx = (await temAnexosCmt().catch(() => false))
+      ? await db.from('crm_comentarios').select('anexos').eq('tenant_id', u.tenant_id).eq('demanda_id', id).limit(300)
+      : { data: [] as any[] };
     const { error } = await db.from('crm_demandas').delete().eq('id', id).eq('tenant_id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
+    for (const c of (cmAnx.data ?? []) as any[]) await apagarArquivosCmt(c.anexos, u.tenant_id);
     return reply.send({ ok: true });
   });
 

@@ -35,7 +35,7 @@ PY
   servidor_estatico
   echo "[http8099] $(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8099/crm-43.html)"
   cd "$S/n1"
-  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia teste-ficha-conversa teste-mensal; do
+  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia teste-ficha-conversa teste-mensal teste-anexo; do
     servidor_estatico
     roda $t node "$S/n1/$t.js"
   done
@@ -49,7 +49,7 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   ./subir.sh migrado > "$O/subir4.txt" 2>&1; roda fechar-migrado node t-fechar.mjs migrado
   VIGIA_WEBHOOK=consertar VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4b.txt" 2>&1; roda vigia node t-vigia.mjs
   VIGIA_WEBHOOK_MS=2000 REGUA_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4c.txt" 2>&1; roda vigia-obs node t-vigia-obs.mjs
-  MENSALIDADES_CICLO_MS=2000 ./subir.sh migrado > "$O/subir4d.txt" 2>&1; roda mensal-migrado node t-mensal.mjs migrado
+  MENSALIDADES_CICLO_MS=2000 MENSALIDADE_REPETIR_MS=2000 ./subir.sh migrado > "$O/subir4d.txt" 2>&1; roda mensal-migrado node t-mensal.mjs migrado
   MENSALIDADES_CICLO_MS=2000 ./subir.sh semmensal > "$O/subir4e.txt" 2>&1; roda mensal-pendente node t-mensal.mjs semmensal
   cd "$S/inpi"; ./subir-inpi.sh migrado > "$O/subir-inpi1.txt" 2>&1; roda inpi-migrado node t-inpi.mjs migrado
   ./subir-inpi.sh pendente > "$O/subir-inpi2.txt" 2>&1; roda inpi-pendente node t-inpi.mjs pendente
@@ -69,6 +69,8 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   cd "$S/n1"
   ./subir-dem.sh migrado > "$O/subir8.txt" 2>&1; roda tarefas-migrado node teste-dem-servidor.mjs migrado
   ./subir-dem.sh pendente > "$O/subir9.txt" 2>&1; roda tarefas-pendente node teste-dem-servidor.mjs pendente
+  ./subir-dem.sh migrado > "$O/subir10.txt" 2>&1; roda anexo-migrado node teste-anexo-servidor.mjs migrado
+  ./subir-dem.sh semanexo > "$O/subir11.txt" 2>&1; roda anexo-pendente node teste-anexo-servidor.mjs semanexo
   # desliga o que subiu
   pkill -f "$S/asaas/fake" 2>/dev/null; pkill -f fake-llm.js 2>/dev/null; pkill -f "$S/n1/fake" 2>/dev/null
   for f in "$S/asaas/app.pid" "$S/n1/dem-app.pid" "$S/n1/dem-pg.pid" "$S/n1/dem-evo.pid"; do [ -f "$f" ] && kill $(cat "$f") 2>/dev/null; done

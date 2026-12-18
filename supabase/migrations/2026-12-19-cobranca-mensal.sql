@@ -18,7 +18,7 @@ create table if not exists crm_mensalidades (
   fim date,                               -- último vencimento (vazio = até o escritório encerrar)
   ativo boolean not null default true,
   cobrar_asaas boolean not null default false,
-  forma text,                             -- BOLETO (Pix ou boleto) | PIX
+  forma text check (forma is null or forma in ('BOLETO', 'PIX')),  -- BOLETO (Pix ou boleto) | PIX
   ultimo_aviso text,                      -- por que a cobrança do mês não saiu sozinha (ex.: falta o CPF)
   criado_por text,
   encerrada_em timestamptz,
@@ -28,6 +28,8 @@ create index if not exists idx_mens_tenant on crm_mensalidades (tenant_id, ativo
 create index if not exists idx_mens_ativas on crm_mensalidades (proximo) where ativo;
 alter table crm_mensalidades enable row level security;
 
--- a parcela sabe de qual cobrança mensal veio; uma parcela por mês em cada uma (nunca duplica o mês)
+-- a parcela sabe de qual cobrança mensal veio e a que mês se refere. O mês de referência nunca muda
+-- (o vencimento pode ser adiado depois), e é ele que garante uma parcela só por mês em cada cobrança.
 alter table crm_parcelas add column if not exists mensalidade_id uuid references crm_mensalidades(id) on delete set null;
-create unique index if not exists uq_parc_mensalidade_venc on crm_parcelas (mensalidade_id, vencimento) where mensalidade_id is not null;
+alter table crm_parcelas add column if not exists mensalidade_ref date;
+create unique index if not exists uq_parc_mensalidade_ref on crm_parcelas (mensalidade_id, mensalidade_ref) where mensalidade_id is not null;

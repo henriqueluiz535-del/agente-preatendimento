@@ -57,7 +57,7 @@ async function abrir(b, quem, vp) {
   ok(hist.includes('Feita 10 dias depois do prazo'), 'histórico mostra "Feita 10 dias depois do prazo"');
   ok(await pg.locator('#d_pq .pq.on', { hasText: 'João' }).count() === 1, 'Pra quem: João marcado');
   await pg.screenshot({ path: S + '/n1/dm2-historico.png' });
-  await pg.fill('#cmtTxt', '@João ficou bom'); await pg.click('.cmtform button'); await pg.waitForTimeout(300);
+  await pg.fill('#cmtTxt', '@João ficou bom'); await pg.click('.cmtform button:not(.cmtclip)'); await pg.waitForTimeout(300);
   ok(posts.some(p => p[1] === '/api/crm/comentarios' && p[2].demanda_id === 'd1' && p[2].texto === '@João ficou bom'), 'comentário na demanda');
   await pg.locator('button', { hasText: 'Devolver' }).click(); await pg.waitForTimeout(300);
   ok(posts.some(p => p[0] === 'PATCH' && p[1] === '/api/crm/demandas/d1' && p[2].status === 'em_andamento' && p[2].motivo === 'Faltou o cálculo atualizado'), 'Devolver manda o recado');

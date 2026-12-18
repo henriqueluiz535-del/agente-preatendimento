@@ -17,6 +17,7 @@ import { ANTECEDENCIA_DIAS, lancarProxima, mensalidadesNoAr, semTabelaMens, soma
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ATIVAS = 300;
+const MAX_POR_CLIENTE = 5;
 const limpa = (v: unknown, max: number): string =>
   String(v ?? '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -112,6 +113,20 @@ export async function crmMensalidadesRoutes(app: FastifyInstance): Promise<void>
     if (eLead) return reply.code(500).send({ error: 'não consegui conferir o cliente agora' });
     if (!lead) return reply.code(400).send({ error: 'cliente inválido' });
 
+    // tudo que pode recusar o pedido vem ANTES de gravar qualquer coisa (inclusive o CPF do cliente)
+    const ativas = await db.from('crm_mensalidades').select('id, lead_id, valor, dia, descricao').eq('tenant_id', u.tenant_id).eq('ativo', true).limit(MAX_ATIVAS + 1);
+    if (ativas.error) {
+      if (semTabelaMens(ativas.error)) return reply.code(409).send({ error: 'a cobrança mensal ainda está sendo preparada neste escritório — avise o suporte' });
+      return reply.code(500).send({ error: 'não consegui gravar agora — tente de novo' });
+    }
+    const lista = (ativas.data ?? []) as { lead_id: string; valor: number; dia: number; descricao: string }[];
+    if (lista.length >= MAX_ATIVAS) return reply.code(400).send({ error: `limite de ${MAX_ATIVAS} cobranças mensais ativas — encerre alguma antes` });
+    const doCliente = lista.filter((x) => x.lead_id === leadId);
+    // clique repetido (ou conexão que caiu no meio): a mesma cobrança não entra duas vezes
+    if (doCliente.some((x) => Math.round(Number(x.valor) * 100) === Math.round(valor * 100) && Number(x.dia) === Number(primeiro.slice(8, 10)) && x.descricao === descricao))
+      return reply.code(409).send({ error: 'este cliente já tem uma cobrança mensal igual a esta (mesmo valor, dia e descrição)', duplicada: true });
+    if (doCliente.length >= MAX_POR_CLIENTE) return reply.code(400).send({ error: `este cliente já tem ${MAX_POR_CLIENTE} cobranças mensais ativas — encerre alguma antes` });
+
     if (cobrar) {
       const motivo = await asaasPronto(u);
       if (motivo) return reply.code(400).send({ error: motivo });
@@ -124,13 +139,6 @@ export async function crmMensalidadesRoutes(app: FastifyInstance): Promise<void>
         if (eCpf) return reply.code(500).send({ error: 'não consegui gravar o CPF do cliente' });
       }
     }
-
-    const cont = await db.from('crm_mensalidades').select('id', { count: 'exact', head: false }).eq('tenant_id', u.tenant_id).eq('ativo', true).limit(1);
-    if (cont.error) {
-      if (semTabelaMens(cont.error)) return reply.code(409).send({ error: 'a cobrança mensal ainda está sendo preparada neste escritório — avise o suporte' });
-      return reply.code(500).send({ error: 'não consegui gravar agora — tente de novo' });
-    }
-    if ((cont.count ?? 0) >= MAX_ATIVAS) return reply.code(400).send({ error: `limite de ${MAX_ATIVAS} cobranças mensais ativas — encerre alguma antes` });
 
     const { data, error } = await db
       .from('crm_mensalidades')

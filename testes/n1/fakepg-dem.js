@@ -18,8 +18,20 @@ function passa(r, f) { return f.every(([k, neg, op, v]) => { const x = r[k]; let
   if (op === 'eq') ok = String(x) === v; else if (op === 'neq') ok = String(x) !== v; else if (op === 'in') ok = v.replace(/[()]/g, '').split(',').includes(String(x));
   else if (op === 'is') ok = v === 'null' ? x == null : String(x) === v; else if (op === 'lte') ok = x != null && String(x) <= v; else if (op === 'gte') ok = x != null && String(x) >= v;
   else if (op === 'lt') ok = x != null && String(x) < v; else ok = x != null && String(x) > v; return neg ? !ok : ok; }); }
-http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => {
-  const url = new URL(req.url, 'http://x'); const tab = url.pathname.split('/').pop(); const q = url.searchParams;
+// semanexo = tudo migrado, menos a coluna dos anexos de comentário (como o banco fica até o SQL novo rodar)
+const SEM_ANEXO = process.argv[3] === 'pendente' || process.argv[3] === 'semanexo';
+const ARQ = {}; // Storage de mentira: caminho → { bytes, tipo }
+http.createServer((req, res) => { const pedacos = []; req.on('data', c => pedacos.push(c)); req.on('end', () => {
+  const cru = Buffer.concat(pedacos); const url = new URL(req.url, 'http://x'); const q = url.searchParams;
+  if (url.pathname.startsWith('/storage/v1/object/')) { const cam = decodeURIComponent(url.pathname.slice('/storage/v1/object/anexos/'.length));
+    fs.appendFileSync(process.argv[2], req.method + ' STORAGE ' + cam + ' (' + cru.length + ' bytes)\n');
+    if (req.method === 'POST') { ARQ[cam] = { bytes: cru, tipo: req.headers['content-type'] || '' }; res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"Key":"ok"}'); }
+    if (req.method === 'DELETE') { delete ARQ[cam]; res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{}'); }
+    if (!ARQ[cam]) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"error":"not found"}'); }
+    res.writeHead(200, { 'Content-Type': ARQ[cam].tipo }); return res.end(ARQ[cam].bytes); }
+  if (url.pathname === '/_storage') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Object.keys(ARQ).map(k => ({ path: k, tipo: ARQ[k].tipo, tamanho: ARQ[k].bytes.length })))); }
+  if (url.pathname === '/_db') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(DB)); }
+  const b = cru.toString('utf8'); const tab = url.pathname.split('/').pop();
   fs.appendFileSync(process.argv[2], req.method + ' ' + decodeURIComponent(req.url) + (b ? ' BODY ' + b.slice(0, 400) : '') + '\n');
   const obj = String(req.headers.accept || '').includes('object+json');
   const send = (x, st) => { if (obj && Array.isArray(x)) { if (!x.length) { res.writeHead(406, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ code: 'PGRST116', message: 'no rows' })); } x = x[0]; }
@@ -33,6 +45,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   if (!DB[tab]) return send([]);
   if (!MIGRADO && (tab === 'crm_demanda_eventos' || tab === 'crm_grupos_equipe')) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ code: '42P01', message: 'relation does not exist' })); }
   const sel = q.get('select') || '';
+  if (SEM_ANEXO && tab === 'crm_comentarios' && (/\banexos\b/.test(sel) || b.includes('"anexos"'))) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ code: '42703', message: 'column crm_comentarios.anexos does not exist' })); }
   if (!MIGRADO && tab === 'crm_demandas') { const c = COLS_D3.find(c => sel.includes(c) || b.includes('"' + c + '"')); if (c) return erroCol(c); }
   const f = filtros(q);
   if (req.method === 'GET') { let rows = DB[tab].filter(r => passa(r, f)); if (sel.includes('leads(')) rows = rows.map(r => ({ ...r, leads: null })); const lim = +(q.get('limit') || 1000); return send(rows.slice(0, lim)); }

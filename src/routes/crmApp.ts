@@ -291,6 +291,21 @@ body.claro .wvoltar{color:#54656f}
 .modal .fechar{float:right;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);line-height:1;width:32px;height:32px;border-radius:8px;margin:-6px -8px 0 0}
 .modal .fechar:hover{background:rgba(244,242,236,.07);color:var(--texto)}
 .menscard{margin-bottom:14px}
+.cmtclip{flex-shrink:0;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.cmtclip:hover{color:var(--dourado)}
+.cmtarqs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.cmtchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 4px 4px 9px;border:1px solid var(--linha2);border-radius:999px;font-size:12px;color:var(--texto)}
+.cmtchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+.cmtchip button{background:none;border:none;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;width:22px;height:22px;border-radius:50%}
+.cmtchip button:hover{color:var(--texto);background:rgba(244,242,236,.08)}
+.dhi>div{min-width:0}
+.cmtanxs{display:flex;flex-direction:column;gap:5px;margin-top:6px;align-items:flex-start;min-width:0;max-width:100%}
+.cmtanx{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 10px;background:none;border:1px solid var(--linha2);border-radius:8px;color:var(--texto);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.cmtanx:hover{border-color:var(--dourado)}
+.cmtanx:disabled{opacity:.6;cursor:wait}
+.cmtanx svg{color:var(--dourado);flex-shrink:0}
+.cmtanx span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cmtanx small{color:var(--muted);flex-shrink:0}
 .msrow{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--linha2);flex-wrap:wrap}
 .menscard h3+.msrow{border-top:none}
 .msval{font-weight:600;font-size:15px;white-space:nowrap}
@@ -1363,6 +1378,7 @@ function fazerLogin(){
     .catch(function(e){document.getElementById('lErro').textContent=e.message});
 }
 function sair(){
+  MENS=null;
   // invalida a sessão também no servidor (não só neste navegador)
   try{if(tk())api('/api/crm/sair',{method:'POST'}).catch(function(){})}catch(e){}
   localStorage.removeItem(TK);
@@ -2019,7 +2035,7 @@ function modalBase(){
   });
 }
 // MODAL_MEXEU: mudança feita por botão (ex.: marcar pra quem vai a demanda), que não altera nenhum campo
-function modalSujo(){return modalTemCampo()&&(MODAL_MEXEU||(MODAL_SUJO&&modalMudou()))}
+function modalSujo(){return modalTemCampo()&&(MODAL_MEXEU||(MODAL_SUJO&&modalMudou())||(!!document.getElementById('cmtArqs')&&CMT_ARQ.length>0))}
 function modalTemCampo(){
   var m=document.querySelector('#modal .modal');
   return !!(m&&m.querySelector('input:not([readonly]):not([type=hidden]):not([disabled]),textarea:not([readonly]):not([disabled]),select:not([disabled])'));
@@ -4195,6 +4211,7 @@ function hojeISOf(){var d=new Date();var p=function(n){return(n<10?'0':'')+n};re
 function stParc(p){if(p.status==='pago')return 'pago';return String(p.vencimento)<hojeISOf()?'atrasado':'pendente'}
 function brl(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
 function carregarFinanceiro(){
+  if(MENS&&!MENS.carregando)MENS.recarregar=true; // a rotina pode ter lançado a parcela do mês: relê as cobranças mensais junto
   api('/api/crm/parcelas').then(function(d){PARC=d.parcelas||[];PARC_MIG=!!d.pendenteMigracao;renderFinanceiro()})
    .catch(function(){PARC=[];PARC_MIG=false;renderFinanceiro()});
 }
@@ -4979,9 +4996,11 @@ function salvarLanc(tipo,id){
 var MENS=null;
 function carregarMensalidades(){
   if(MENS&&MENS.carregando)return;
-  MENS={carregando:true,disponivel:false,lista:[],antecedencia:10};
+  // enquanto a lista nova não chega, a que está na tela continua (sem piscar)
+  var ant=MENS||{disponivel:false,lista:[],antecedencia:10};
+  MENS={carregando:true,recarregar:false,disponivel:ant.disponivel,lista:ant.lista,antecedencia:ant.antecedencia};
   api('/api/crm/fin/mensalidades').then(function(d){MENS={disponivel:!!d.disponivel,lista:d.mensalidades||[],antecedencia:d.antecedencia||10};if(FIN.aba==='honorarios')renderFinanceiro()})
-    .catch(function(){MENS={disponivel:false,lista:[],antecedencia:10}});
+    .catch(function(){MENS={disponivel:ant.disponivel,lista:ant.lista,antecedencia:ant.antecedencia,recarregar:true}});
 }
 function mensHtml(){
   if(!MENS||!MENS.disponivel)return '';
@@ -5059,8 +5078,8 @@ function salvarMensalidade(id){
   }
   if(bt.disabled)return;bt.disabled=true;var rot=bt.textContent;bt.textContent='Salvando…';
   api(id?'/api/crm/fin/mensalidades/'+id:'/api/crm/fin/mensalidades',{method:id?'PATCH':'POST',body:JSON.stringify(body)})
-    .then(function(d){fecharModal();MENS=null;
-      toast(id?'Cobrança mensal atualizada':(d&&d.lancada?'Cobrança mensal criada — a primeira parcela já está em Honorários':'Cobrança mensal criada'));
+    .then(function(d){fecharModal();
+      toast(id?(d&&d.mensalidade&&d.mensalidade.ativo===false?'Cobrança mensal encerrada: a data final já passou da próxima parcela':'Cobrança mensal atualizada'):(d&&d.lancada?'Cobrança mensal criada — a primeira parcela já está em Honorários':'Cobrança mensal criada'));
       carregarFinanceiro()})
     .catch(function(e){bt.disabled=false;bt.textContent=rot;er.textContent=e.message;
       if(e.dados&&e.dados.precisaCpf){var l=g('ms_cpfL');if(l){l.classList.remove('hidden');var c=g('ms_cpf');if(c)c.focus()}}});
@@ -5068,12 +5087,12 @@ function salvarMensalidade(id){
 function encerrarMensalidade(id){
   var m=MENS&&MENS.lista.find(function(x){return x.id===id});if(!m)return;
   if(!confirm('Encerrar a cobrança mensal de '+((m.leads&&m.leads.nome)||'este cliente')+'?\\n\\nNenhuma parcela nova será lançada. As que já saíram continuam em Honorários.'))return;
-  api('/api/crm/fin/mensalidades/'+id+'/encerrar',{method:'POST'}).then(function(){MENS=null;toast('Cobrança mensal encerrada');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')});
+  api('/api/crm/fin/mensalidades/'+id+'/encerrar',{method:'POST'}).then(function(){toast('Cobrança mensal encerrada');carregarFinanceiro()}).catch(function(e){toast(e.message,'erro')});
 }
 function renderHonorarios(){
   var el=document.getElementById('finConteudo');if(!el)return;
   if(MODS.asaas&&ASA===null){ASA={};carregarAsaas().then(function(){if(FIN.aba==='honorarios')renderHonorarios()})}
-  if(MENS===null)carregarMensalidades();
+  if(MENS===null||MENS.recarregar)carregarMensalidades();
   var asOk=asaasPronto()&&ASA.podeEditar;
   var mes=hojeISOf().slice(0,7);
   var recMes=0,atr=0,pagoMes=0,pend=0;
@@ -5948,12 +5967,54 @@ function escolherLeadDem(id){
   document.getElementById('d_lead').value=id;document.getElementById('d_leadq').value=l.nome||'';
   document.getElementById('d_leadr').innerHTML='';
 }
+// ---- anexo em comentário de demanda (PDF, imagem, Word, Excel — até 3 por comentário, 8 MB cada) ----
+var CMT_ARQ=[],CMT_ENVIANDO=false;
+var CMT_TIPOS={'image/jpeg':1,'image/png':1,'image/webp':1,'application/pdf':1,'application/msword':1,'application/vnd.ms-excel':1,'application/vnd.openxmlformats-officedocument.wordprocessingml.document':1,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':1};
+function tamArq(n){n=Number(n)||0;return n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB'}
+function pintarCmtArq(){
+  var el=document.getElementById('cmtArqs');if(!el)return;
+  el.innerHTML=CMT_ARQ.map(function(a,i){return '<span class="cmtchip">'+ic('clip',12)+'<span>'+esc(a.nome)+' · '+tamArq(a.tamanho)+'</span><button type="button" title="Tirar este arquivo" aria-label="Tirar este arquivo" onclick="CMT_ARQ.splice('+i+',1);pintarCmtArq()">×</button></span>'}).join('');
+  el.classList.toggle('hidden',!CMT_ARQ.length);
+}
+function escolherCmtArq(inp){
+  var fs=Array.prototype.slice.call(inp.files||[]);inp.value='';
+  var ler=function(f){return new Promise(function(ok,falha){var r=new FileReader();r.onload=function(){ok({nome:f.name,mime:f.type,tamanho:f.size,b64:String(r.result).split(',')[1]||''})};r.onerror=function(){falha(new Error('não consegui ler o arquivo'))};r.readAsDataURL(f)})};
+  var fila=Promise.resolve();
+  fs.forEach(function(f){fila=fila.then(function(){
+    if(CMT_ARQ.length>=3){toast('No máximo 3 arquivos por comentário','erro');return}
+    if(!CMT_TIPOS[f.type]){toast('"'+f.name+'": tipo não aceito. Envie PDF, imagem, Word ou Excel','erro');return}
+    if(f.size>8*1024*1024){toast('"'+f.name+'" passa de 8 MB','erro');return}
+    if(!f.size){toast('"'+f.name+'" está vazio','erro');return}
+    return ler(f).then(function(a){CMT_ARQ.push(a);pintarCmtArq()});
+  })});
+  fila.catch(function(e){toast(e.message,'erro')});
+}
+function baixarAnexoCmt(cid,n,bt){
+  if(bt){if(bt.disabled)return;bt.disabled=true}
+  fetch('/api/crm/comentarios/'+encodeURIComponent(cid)+'/anexo/'+n,{headers:{'Authorization':'Bearer '+tk()}})
+    .then(function(r){if(!r.ok)throw new Error(r.status===404?'arquivo não encontrado':'erro '+r.status);return r.blob()})
+    .then(function(b){
+      var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(bt&&bt.dataset.nome)||'arquivo';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
+    })
+    .catch(function(e){toast('Não consegui baixar: '+e.message,'erro')})
+    .then(function(){if(bt)bt.disabled=false});
+}
+function anexosCmtHtml(c){
+  if(!c.anexos||!c.anexos.length)return '';
+  return '<div class="cmtanxs">'+c.anexos.slice(0,3).map(function(a,i){
+    return '<button type="button" class="cmtanx" data-nome="'+esc(a.nome||'arquivo')+'" title="Baixar" onclick="baixarAnexoCmt(\\''+c.id+'\\','+i+',this)">'+ic('clip',13)+'<span>'+esc(a.nome||'arquivo')+'</span><small>'+tamArq(a.tamanho)+'</small></button>'}).join('')+'</div>';
+}
 // ---- histórico (linha do tempo) ----
 function dtHist(iso){return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}
 function histHtml(id){
+  CMT_ARQ=[];CMT_ENVIANDO=false;
   return '<h3 class="dhtit">Histórico</h3><div id="dHist" class="mini">Carregando…</div>'+
-    '<div class="cmtform"><input id="cmtTxt" placeholder="Comente aqui… quem está na demanda é avisado. Use @nome pra chamar mais alguém" onkeydown="if(event.key===\\'Enter\\')comentarDem(\\''+id+'\\')"/>'+
-    '<button class="btn sm" onclick="comentarDem(\\''+id+'\\')">Enviar</button></div>';
+    '<div id="cmtArqs" class="cmtarqs hidden"></div>'+
+    '<div class="cmtform"><button type="button" class="bic cmtclip hidden" id="cmtClip" title="Anexar arquivo: PDF, imagem, Word ou Excel (até 3, 8 MB cada)" aria-label="Anexar arquivo" onclick="document.getElementById(\\'cmtFile\\').click()">'+ic('clip',16)+'</button>'+
+    '<input type="file" id="cmtFile" class="hidden" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,application/pdf,image/jpeg,image/png,image/webp" onchange="escolherCmtArq(this)"/>'+
+    '<input id="cmtTxt" placeholder="Comente aqui… quem está na demanda é avisado. Use @nome pra chamar mais alguém" onkeydown="if(event.key===\\'Enter\\')comentarDem(\\''+id+'\\')"/>'+
+    '<button class="btn sm" id="cmtBt" onclick="comentarDem(\\''+id+'\\')">Enviar</button></div>';
 }
 function carregarHist(id){
   api('/api/crm/demandas/'+id+'/historico').then(function(r){
@@ -5962,7 +6023,8 @@ function carregarHist(id){
     if(!r.d3||!(r.eventos||[]).some(function(e){return e.tipo==='criada'}))
       it.push({em:d.created_at,tipo:'criada',autor:d.criado_por_nome||'',texto:'Demanda criada'+(d.responsavel?' · responsável: '+d.responsavel:'')});
     (r.eventos||[]).forEach(function(e){it.push({em:e.created_at,tipo:e.tipo,autor:e.autor_nome,texto:e.texto})});
-    (r.comentarios||[]).forEach(function(c){it.push({em:c.created_at,tipo:'comentario',autor:c.autor,texto:c.texto,id:c.id,autor_id:c.autor_id})});
+    (r.comentarios||[]).forEach(function(c){it.push({em:c.created_at,tipo:'comentario',autor:c.autor,texto:c.texto,id:c.id,autor_id:c.autor_id,anexos:c.anexos})});
+    var clip=document.getElementById('cmtClip');if(clip)clip.classList.toggle('hidden',!r.anexos);
     var fim=d.feita_em||d.concluida_em;
     if(d.prazo){
       var pz=String(d.prazo).slice(0,10);
@@ -5981,7 +6043,7 @@ function carregarHist(id){
       if(x.tipo==='comentario'){
         var meu=x.autor_id?x.autor_id===euId():false;
         var apaga=(meu||DM.admin)?'<button class="bico cmtx" title="Apagar comentário" onclick="apagarCmtDem(\\''+x.id+'\\',\\''+id+'\\')">'+ic('x',12)+'</button>':'';
-        return '<div class="dhi c">'+apaga+'<i></i><div><b>'+esc(x.autor||'—')+'</b> <small>'+dtHist(x.em)+'</small><p>'+esc(x.texto)+'</p></div></div>';
+        return '<div class="dhi c">'+apaga+'<i></i><div><b>'+esc(x.autor||'—')+'</b> <small>'+dtHist(x.em)+'</small><p>'+esc(x.texto)+'</p>'+anexosCmtHtml(x)+'</div></div>';
       }
       var cls=x.tipo==='prazo_venceu'?' v':(x.tipo==='feita'||x.tipo==='conferida'||x.tipo==='concluida'?' ok':(x.tipo==='devolvida'?' dv':''));
       var qdo=x.tipo==='prazo_venceu'?String(x.em).slice(8,10)+'/'+String(x.em).slice(5,7):dtHist(x.em);
@@ -5990,10 +6052,17 @@ function carregarHist(id){
   }).catch(function(e){var box=document.getElementById('dHist');if(box)box.innerHTML='<i>'+esc(e.message)+'</i>'});
 }
 function comentarDem(id){
-  var inp=document.getElementById('cmtTxt');var t=(inp.value||'').trim();if(!t)return;
-  inp.value='';
-  api('/api/crm/comentarios',{method:'POST',body:JSON.stringify({texto:t,demanda_id:id})})
-    .then(function(){carregarHist(id)}).catch(function(e){toast(e.message,'erro')});
+  var inp=document.getElementById('cmtTxt');var t=(inp.value||'').trim();
+  if((!t&&!CMT_ARQ.length)||CMT_ENVIANDO)return;
+  var arqs=CMT_ARQ.map(function(a){return {nome:a.nome,mime:a.mime,b64:a.b64}});
+  var bt=document.getElementById('cmtBt');
+  // com arquivo o envio demora: trava o botão e só limpa o que foi digitado depois que o servidor confirmar
+  if(arqs.length){CMT_ENVIANDO=true;if(bt){bt.disabled=true;bt.textContent='Enviando…'}}else inp.value='';
+  var corpo={texto:t,demanda_id:id};if(arqs.length)corpo.anexos=arqs;
+  api('/api/crm/comentarios',{method:'POST',body:JSON.stringify(corpo)})
+    .then(function(){if(arqs.length){var i2=document.getElementById('cmtTxt');if(i2)i2.value='';CMT_ARQ=[];pintarCmtArq()}carregarHist(id)})
+    .catch(function(e){toast(e.message,'erro')})
+    .then(function(){CMT_ENVIANDO=false;var b2=document.getElementById('cmtBt');if(b2){b2.disabled=false;b2.textContent='Enviar'}});
 }
 function apagarCmtDem(cid,id){
   if(!confirm('Apagar este comentário?'))return;

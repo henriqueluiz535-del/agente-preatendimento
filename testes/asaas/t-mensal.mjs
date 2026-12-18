@@ -56,8 +56,18 @@ r = await call('fran', 'GET', R); ok(r.j.mensalidades.length === 1 && r.j.mensal
 r = await call('intruso', 'GET', R); ok(r.st === 200 && r.j.mensalidades.length === 0, 'outro escritório não enxerga');
 r = await call('intruso', 'PATCH', R + '/' + M1, { valor: 1 }); ok(r.st === 404 && (await mens(M1)).valor === 150.46, 'outro escritório não altera (404)', r);
 r = await call('intruso', 'POST', R + '/' + M1 + '/encerrar'); ok(r.st === 404 && (await mens(M1)).ativo === true, 'outro escritório não encerra (404)', r);
+r = await call('fran', 'POST', R, { lead_id: SAULO, descricao: 'TMP processo 123', valor: 150.46, primeiro_vencimento: dia(5) });
+ok(r.st === 409 && r.j.duplicada === true && (await db()).crm_mensalidades.length === 1, 'pedido repetido (mesmo cliente, valor, dia e descrição): 409, não cria a gêmea que cobraria em dobro', r);
 await espera(5500);
 ok((await parcelasDe(M1)).length === 1, 'dois ciclos da rotina depois: continua UMA parcela (o próximo mês ainda está longe)');
+// adiar a parcela do mês não pode fazer o sistema pular o mês seguinte
+const P1 = (await parcelasDe(M1))[0]; const proxM1 = (await mens(M1)).proximo;
+r = await call('fran', 'PATCH', '/parcelas/' + P1.id, { vencimento: proxM1 }); ok(r.st === 200 && (await parcelasDe(M1))[0].vencimento === proxM1, 'o escritório adia a parcela deste mês pra data do mês que vem', r);
+await set('crm_mensalidades', M1, { proximo: dia(9), dia: Number(dia(9).slice(8)) }); await set('crm_parcelas', P1.id, { vencimento: dia(9) }); await espera(3500);
+ps = await parcelasDe(M1);
+ok(ps.length === 2 && ps.filter(p => p.vencimento === dia(9)).length === 2 && new Set(ps.map(p => p.mensalidade_ref)).size === 2, 'parcela adiada pra mesma data do mês seguinte: o mês seguinte é lançado do mesmo jeito (nenhum mês pulado)', ps.map(p => [p.vencimento, p.mensalidade_ref]));
+r = await call('fran', 'DELETE', '/parcelas/' + ps.find(p => p.id !== P1.id).id); await set('crm_mensalidades', M1, { proximo: proxM1, dia: Number(dia(5).slice(8)) });
+ok(r.st === 200 && (await parcelasDe(M1)).length === 1, '(arruma a casa pro resto do teste)');
 
 // ---------- vencimento distante: nada sai agora; sai quando faltar 10 dias ----------
 r = await call('fran', 'POST', R, { lead_id: CARLA, valor: 200, primeiro_vencimento: dia(30) });
@@ -90,6 +100,16 @@ ok(r.j.lancada === true && (await parcelasDe(M3)).length === 1 && m.ativo === fa
 r = await call('fran', 'POST', R + '/' + M1 + '/encerrar'); ok(r.st === 200 && (await mens(M1)).ativo === false && (await parcelasDe(M1)).length === 1, 'encerrar: para de lançar; a parcela que já saiu continua');
 r = await call('fran', 'POST', R + '/' + M1 + '/encerrar'); ok(r.st === 200, 'encerrar duas vezes não dá erro');
 
+// limite por cliente
+for (let i = 0; i < 5; i++) r = await call('fran', 'POST', R, { lead_id: 'cccccccc-0000-4000-8000-000000000004', descricao: 'Lote ' + i, valor: 10 + i, primeiro_vencimento: dia(60) });
+ok(r.st === 200, 'até 5 cobranças mensais ativas pro mesmo cliente', r);
+r = await call('fran', 'POST', R, { lead_id: 'cccccccc-0000-4000-8000-000000000004', descricao: 'Lote 6', valor: 99, primeiro_vencimento: dia(60) }); ok(r.st === 400 && /já tem 5/.test(r.j.error), 'a 6ª pro mesmo cliente é recusada', r);
+// servidor parado por semanas: a parcela atrasada entra, mas uma por ciclo
+r = await call('fran', 'POST', R, { lead_id: CARLA, descricao: 'Atrasada', valor: 70, primeiro_vencimento: dia(40) }); const M5 = r.j.mensalidade.id;
+await set('crm_mensalidades', M5, { proximo: dia(-70) }); await espera(2600);
+ok((await parcelasDe(M5)).length >= 1 && (await parcelasDe(M5)).length <= 2, 'rotina parada por 70 dias: os meses atrasados entram um por ciclo, não todos de uma vez', (await parcelasDe(M5)).length);
+await call('fran', 'POST', R + '/' + M5 + '/encerrar');
+
 // ---------- com cobrança no Asaas ----------
 r = await call('fran', 'POST', R, { lead_id: MARIA, valor: 150, primeiro_vencimento: dia(4), cobrar_asaas: true }); ok(r.st === 400 && /conecte a conta/.test(r.j.error), 'pedir Asaas sem conta conectada: explica', r);
 r = await call('fran', 'POST', '/asaas/conectar', { chave: CHAVE }); ok(r.st === 200, 'conecta a conta do Asaas (de mentira)', r);
@@ -121,7 +141,32 @@ await set('tenants', T, { modulos: { asaas: true } });
 r = await call('fran', 'PATCH', R + '/' + M4, { cobrar_asaas: false }); m = await mens(M4); ok(r.st === 200 && m.cobrar_asaas === false && m.forma === null && m.ultimo_aviso === null, 'desligar a cobrança automática limpa o aviso');
 await set('crm_mensalidades', M4, { proximo: dia(5) }); await espera(4000); a = await asaas();
 ok((await parcelasDe(M4)).length === 5 && a.contas[CHAVE].pagamentos.filter(x => !x.deleted).length === 2, 'com a cobrança automática desligada: só a parcela, nada no Asaas');
+// Asaas ligado + parcela com mais de 3 dias de atraso: lança, mas NÃO manda cobrança sozinho
+r = await call('fran', 'POST', R, { lead_id: MARIA, descricao: 'Atrasada com Asaas', valor: 80, primeiro_vencimento: dia(40), cobrar_asaas: true }); const M6 = r.j.mensalidade.id;
+const conta = async () => (await asaas()).contas[CHAVE].pagamentos.filter(x => !x.deleted).length;
+let nPg = await conta();
+await set('crm_mensalidades', M6, { proximo: dia(-20), fim: dia(-20) }); await espera(2600);
+m = await mens(M6); ps = await parcelasDe(M6);
+ok(ps.length === 1 && ps[0].mensalidade_ref === dia(-20) && !ps[0].asaas_id && await conta() === nPg && /atraso/.test(m.ultimo_aviso || '') && m.ativo === false, 'parcela atrasada 20 dias: entra em Honorários, mas a cobrança não vai pro cliente sem alguém conferir', [m.ultimo_aviso, ps.length]);
+await espera(5000);
+ok(await conta() === nPg && /atraso/.test((await mens(M6)).ultimo_aviso || ''), 'e os ciclos seguintes não tentam cobrar a atrasada por conta própria');
+await call('fran', 'PATCH', '/parcelas/' + ps[0].id, { status: 'pago' }); await espera(2600);
+ok((await mens(M6)).ultimo_aviso === null, 'alguém deu baixa na parcela: o aviso some sozinho', (await mens(M6)).ultimo_aviso);
+// falha passageira (módulo desligado) e depois volta: a rotina tenta de novo sozinha, só a do último mês
+r = await call('fran', 'PATCH', R + '/' + M4, { cobrar_asaas: true, forma: 'BOLETO' }); ok(r.st === 200, 'religa a cobrança automática');
+const semCob = (await parcelasDe(M4)).filter(p => p.status === 'pendente' && !p.asaas_id).length;
+await set('tenants', T, { modulos: { asaas: false } }); await set('crm_mensalidades', M4, { proximo: dia(8) }); await espera(3500);
+m = await mens(M4); ok(/desligado/.test(m.ultimo_aviso || '') && (await parcelasDe(M4)).some(p => p.mensalidade_ref === dia(8) && !p.asaas_id), 'falhou por causa do módulo desligado: aviso na tela', m.ultimo_aviso);
+nPg = await conta(); await set('tenants', T, { modulos: { asaas: true } }); await espera(6000);
+m = await mens(M4);
+ok(m.ultimo_aviso === null && !!(await parcelasDe(M4)).find(p => p.mensalidade_ref === dia(8)).asaas_id && await conta() === nPg + 1, 'voltou a funcionar: a rotina gera a cobrança que faltava (uma só) e limpa o aviso', [m.ultimo_aviso, await conta(), nPg]);
+ok((await parcelasDe(M4)).filter(p => p.status === 'pendente' && !p.asaas_id).length === semCob, 'as parcelas antigas que ficaram sem cobrança (de quando o Asaas estava desligado) NÃO são cobradas por conta própria');
+await espera(4500); ok(await conta() === nPg + 1, 'e não gera de novo nos ciclos seguintes');
+// escritório desativado não recebe parcela nova
+await set('tenants', T, { ativo: false }); const nAntes = (await parcelasDe(M4)).length; await set('crm_mensalidades', M4, { proximo: dia(7) }); await espera(3500);
+ok((await parcelasDe(M4)).length === nAntes, 'escritório desativado: a rotina não lança parcela');
+await set('tenants', T, { ativo: true }); await call('fran', 'PATCH', R + '/' + M4, { cobrar_asaas: false }); await espera(3000);
 // parcela da mensalidade é uma parcela comum: dá baixa, e o cliente apagado leva a cobrança mensal junto
-r = await call('fran', 'PATCH', '/parcelas/' + ps[0].id, { status: 'pago' }); ok(r.st === 200, 'a parcela do mês recebe baixa como qualquer outra', r);
+ps = await parcelasDe(M4); r = await call('fran', 'PATCH', '/parcelas/' + ps[0].id, { status: 'pago' }); ok(r.st === 200, 'a parcela do mês recebe baixa como qualquer outra', r);
 r = await fetch(B + '/health'); ok(r.status === 200, 'servidor no ar no fim');
 console.log(falhas ? falhas + ' FALHA(S)' : 'TUDO OK'); process.exit(falhas ? 1 : 0);

@@ -35,6 +35,25 @@ let r;
   console.log('     tamanhos da tela do CRM — sem compressão: ' + puro.corpo.length + ' · gzip: ' + gz.corpo.length + ' · brotli: ' + br.corpo.length);
 }
 
+// o texto do aviso: uma publicação que cita dois advogados do escritório = UM aviso, dizendo em nome de quem
+{
+  const { textoAvisoNovas, juntarNomes } = await import('../../dist/core/intimacoesTexto.js');
+  const O2 = [{ ref: '11111/AL', nome: 'Dr. Francisco' }, { ref: '22222/AL', nome: 'Dr. João' }];
+  let a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '0700001-11.2026.8.02.0001', oabs: ['11111/AL', '22222/AL'] }], 1, O2);
+  ok(a.titulo === '⚖️ Intimação nova no Diário' && /TJAL · 0700001-11\.2026\.8\.02\.0001 — em nome de Dr\. Francisco e Dr\. João — menu Intimações$/.test(a.corpo), 'aviso de publicação que cita os dois: um texto só, "em nome de Dr. Francisco e Dr. João"', a);
+  a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '1', oabs: ['22222/AL'] }], 1, O2);
+  ok(/em nome de Dr\. João —/.test(a.corpo) && !/Francisco/.test(a.corpo), 'publicação só do João: o aviso diz só o nome dele', a);
+  a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '1', oabs: ['11111/AL'] }], 1, [{ ref: '11111/AL', nome: null }, { ref: '22222/AL', nome: null }]);
+  ok(/em nome de OAB 11111\/AL —/.test(a.corpo), 'OAB sem nome cadastrado: o aviso mostra o número', a);
+  a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '0700001', oabs: ['11111/AL'] }], 1, [{ ref: '11111/AL', nome: 'Dr. Francisco' }]);
+  ok(a.corpo === 'TJAL · 0700001 — menu Intimações', 'escritório de uma OAB só: o aviso não fala em nome de quem (como sempre foi)', a);
+  a = textoAvisoNovas([{ oabs: ['11111/AL', '22222/AL'] }, { oabs: ['22222/AL', '11111/AL'] }, { oabs: ['22222/AL'] }], 3, O2);
+  ok(a.titulo === '⚖️ 3 intimações novas no Diário' && a.corpo === '2 em nome de Dr. Francisco e Dr. João · 1 em nome de Dr. João — menu Intimações', 'várias de uma vez: um aviso só, com a conta por pessoa', a);
+  a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '1', oabs: ['99999/SP', '11111/AL'] }], 1, [{ ref: '11111/AL', nome: 'Dr.\n  Francisco  ' + 'x'.repeat(80) }, { ref: '22222/AL', nome: null }]);
+  ok(!/99999/.test(a.corpo) && !/\n/.test(a.corpo) && a.corpo.length < 140, 'OAB que não é do escritório não entra no texto; nome comprido ou com quebra de linha é aparado', a);
+  ok(juntarNomes(['A']) === 'A' && juntarNomes(['A', 'B']) === 'A e B' && juntarNomes(['A', 'B', 'C']) === 'A, B e C', 'lista de nomes: "A", "A e B", "A, B e C"');
+}
+
 // O Diário de mentira: P1 só da principal; P2 cita os dois advogados; P3 só da Dra. Ana; P4 da suplementar em SP; PT2 do outro escritório
 await pub('P1', 2, ['11111/AL']); await pub('P2', 1, ['11111/AL', '22222/AL']); await pub('P3', 3, ['22222/AL']); await pub('P4', 10, ['33333/SP']); await pub('PT2', 1, ['77777/SP']);
 // publicação antiga da principal, gravada ANTES do SQL (sem marca de OAB)
@@ -52,6 +71,7 @@ if (MODO === 'pendente') {
   r = await call('fran', 'GET', '/intimacoes?status=todas&oab=11111/AL'); ok(r.st === 200 && r.j.intimacoes.length === 3, 'ANTES do SQL: o filtro por OAB é ignorado (não dá erro)', r.st);
   r = await call('fran', 'POST', '/intimacoes/oabs', { oab: '22222', uf: 'AL' }); ok(r.st === 400 && r.j.pendenteMigracao === true, 'ANTES do SQL: cadastrar outra OAB avisa que falta ativar (400) e não grava nada', r);
   r = await call('fran', 'DELETE', '/intimacoes/oabs/aaaaaaaa-0000-4000-8000-000000000099'); ok(r.st === 400, 'ANTES do SQL: remover OAB adicional responde 400', r);
+  r = await call('fran', 'PATCH', '/intimacoes/oabs/principal', { nome: 'Dr. Francisco' }); ok(r.st === 400, 'ANTES do SQL: dar nome à OAB principal responde 400', r);
   r = await call('fran', 'POST', '/intimacoes/sync'); ok(r.st === 429 && /aguarde/.test(r.j.error), '"Verificar agora" duas vezes seguidas: a segunda é recusada (429) em vez de consultar o Diário de novo', r);
   r = await call('fran', 'POST', '/intimacoes/historico', { meses: 3 }); ok(r.st === 200 && r.j.historico.oabs === 1 && r.j.historico.janelas === 4, 'ANTES do SQL: o histórico busca só a principal (4 janelas pra 3 meses)', r);
   await ate(async () => !(await call('fran', 'GET', '/intimacoes/historico')).j.historico.rodando);
@@ -105,6 +125,19 @@ await ate(async () => (await avisos()) > avisos2, 4000);
 ok((await avisos()) > avisos2, 'publicação nova da OAB adicional dispara o aviso do escritório');
 ok((await ints(T2)).length === 1 && !(await ints()).some(p => p.djen_id === 'PT2'), 'nada de um escritório vaza pro outro');
 
+// publicação nova que cita os DOIS advogados: entra uma vez, com as duas marcas, e dispara UM aviso (não dois)
+const avisosSh = await avisos();
+await pub('PSH', 0, ['11111/AL', '22222/AL']);
+await ate(async () => ((await umaInt('PSH')) || {}).oabs?.length === 2);
+await espera(2600);
+ok((await ints()).filter(p => p.djen_id === 'PSH').length === 1 && JSON.stringify((await umaInt('PSH')).oabs) === '["11111/AL","22222/AL"]' && (await avisos()) === avisosSh + 1, 'publicação que cita os dois advogados: uma linha só, as duas marcas e UM aviso no celular (não um pra cada)', [(await umaInt('PSH') || {}).oabs, (await avisos()) - avisosSh]);
+
+// dar nome à OAB principal ("de quem é")
+r = await call('leo', 'PATCH', '/intimacoes/oabs/principal', { nome: 'x' }); ok(r.st === 403, 'dar nome à principal: só o administrador (403 pro advogado)', r.st);
+r = await call('fran', 'PATCH', '/intimacoes/oabs/principal', { nome: '  Dr.  Francisco\n Mendes ' });
+ok(r.st === 200 && (await db()).tenants.find(t => t.id === T).oab_nome === 'Dr. Francisco Mendes' && (await db()).tenants.find(t => t.id === T2).oab_nome === undefined, 'administrador dá nome à OAB principal (só no escritório dele)', r);
+r = await call('leo', 'GET', '/intimacoes?limite=1'); ok(r.j.oabs[0].principal === true && r.j.oabs[0].nome === 'Dr. Francisco Mendes', 'o nome da principal vai pra tela (etiqueta e filtro)', r.j && r.j.oabs);
+
 // renomear
 r = await call('leo', 'PATCH', '/intimacoes/oabs/' + ANA, { nome: 'x' }); ok(r.st === 403, 'renomear: só o administrador (403 pro advogado)', r.st);
 r = await call('intruso', 'PATCH', '/intimacoes/oabs/' + ANA, { nome: 'hack' }); ok(r.st === 404 && (await extras())[0].nome === 'Dra. Ana Lima', 'administrador de OUTRO escritório não renomeia a OAB daqui (404)', r);
@@ -151,12 +184,12 @@ ok(JSON.stringify(((await umaInt('P8')) || {}).oabs) === '["11111/AL","33333/SP"
 
 // remover a OAB da Dra. Ana
 r = await call('leo', 'DELETE', '/intimacoes/oabs/' + ANA); ok(r.st === 403, 'remover: só o administrador (403 pro advogado)', r.st);
-r = await call('intruso', 'DELETE', '/intimacoes/oabs/' + ANA); ok(r.st === 404 && (await extras()).length === 2 && (await ints()).length === 10, 'administrador de OUTRO escritório não remove a OAB daqui (404, nada apagado)', [r.st, (await ints()).length]);
+r = await call('intruso', 'DELETE', '/intimacoes/oabs/' + ANA); ok(r.st === 404 && (await extras()).length === 2 && (await ints()).length === 11, 'administrador de OUTRO escritório não remove a OAB daqui (404, nada apagado)', [r.st, (await ints()).length]);
 r = await call('fran', 'DELETE', '/intimacoes/oabs/' + ANA);
 ok(r.st === 200 && !r.j.aviso && (await extras()).length === 1, 'administrador remove a OAB adicional', r);
-ok(ids(await ints()) === 'ANTIGA,P1,P2,P4,P6,P8,PX2' && JSON.stringify((await umaInt('P2')).oabs) === '["11111/AL"]', 'saem as publicações que só ela encontrou (P3, P5, P7); a compartilhada (P2) fica, só com a marca da principal', [ids(await ints()), (await umaInt('P2')).oabs]);
+ok(ids(await ints()) === 'ANTIGA,P1,P2,P4,P6,P8,PSH,PX2' && JSON.stringify((await umaInt('P2')).oabs) === '["11111/AL"]', 'saem as publicações que só ela encontrou (P3, P5, P7); a compartilhada (P2) fica, só com a marca da principal', [ids(await ints()), (await umaInt('P2')).oabs]);
 r = await call('fran', 'DELETE', '/intimacoes/oabs/' + ANA); ok(r.st === 404, 'remover de novo: 404', r.st);
-r = await call('fran', 'GET', '/intimacoes?status=todas&oab=22222/AL'); ok(r.j.intimacoes.length === 7 && r.j.oabs.length === 2, 'a OAB removida some da lista e o filtro por ela deixa de valer', r.j && r.j.oabs);
+r = await call('fran', 'GET', '/intimacoes?status=todas&oab=22222/AL'); ok(r.j.intimacoes.length === 8 && r.j.oabs.length === 2, 'a OAB removida some da lista e o filtro por ela deixa de valer', r.j && r.j.oabs);
 
 // limite: 3 OABs por escritório — a principal e 2 adicionais (no outro escritório, pra não sujar este)
 for (let i = 0; i < 2; i++) await call('intruso', 'POST', '/intimacoes/oabs', { oab: String(50000 + i), uf: 'RJ' });
@@ -180,6 +213,7 @@ await ate(async () => await umaInt('P9'));
 ok(r.st === 200 && ids(await ints()) === 'P4,P8,P9,PX2' && JSON.stringify((await umaInt('P8')).oabs) === '["33333/SP"]', 'trocar a principal: saem as publicações dela (P1, P2, P6, a antiga); as da suplementar ficam (P4) e a compartilhada perde só a marca (P8)', [r, ids(await ints()), (await umaInt('P8') || {}).oabs]);
 ok(ids(await ints()) === 'P4,P8,P9,PX2', 'conferindo a lista depois da troca', ids(await ints()));
 ok(JSON.stringify(((await umaInt('P9')) || {}).oabs) === '["44444/AL"]' && (await extras()).length === 1, 'a nova principal já busca as publicações dela; a OAB adicional continua cadastrada', await umaInt('P9'));
+ok((await db()).tenants.find(t => t.id === T).oab_nome === null, 'OAB principal nova começa sem nome (o nome era da anterior)', (await db()).tenants.find(t => t.id === T).oab_nome);
 
 // banco oscilando na remoção: avisa em vez de dizer que deu certo
 await post(PG + '/_falha', { tabs: ['DELETE crm_oabs'] });
@@ -196,6 +230,7 @@ await call('fran', 'POST', '/intimacoes/' + (await umaInt('P4')).id + '/tratar')
 // (dois pedidos iguais ao mesmo tempo, como duas abas abertas: o segundo não pode apagar o que o primeiro preservou)
 const [c1, c2] = await Promise.all([call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' }), call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' })]); await espera(600); r = c1;
 ok(c1.st === 200 && c2.st === 200 && (await db()).tenants.find(t => t.id === T).oab_numero === '33333' && (await extras()).length === 0, 'tornar principal uma OAB que era adicional (pedido duplicado ao mesmo tempo): ela muda de lugar e sai da lista de adicionais', [c1, c2, await extras()]);
+ok((await db()).tenants.find(t => t.id === T).oab_nome === 'Suplementar SP', 'a OAB promovida leva o nome dela pra principal', (await db()).tenants.find(t => t.id === T).oab_nome);
 ok(ids(await ints()) === 'P4,P8,PX2' && (await umaInt('P4')).tratada === true, 'as publicações dela continuam, inclusive a que já estava tratada; só as da principal antiga saem (P9)', [ids(await ints()), await umaInt('P4')]);
 
 // no outro escritório: um administrador promove a OAB adicional a principal e, no mesmo instante, outro manda removê-la

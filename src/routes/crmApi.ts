@@ -14,6 +14,7 @@ import {
   removerPublicacoesDaOabNaFila,
   naFilaDoEscritorio,
   esquecerConferidas,
+  nomeDaPrincipal,
   MAX_OABS_EXTRAS,
   UFS_OAB,
 } from '../core/intimacoes.js';
@@ -924,7 +925,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const comOabs = await temOabsExtras();
     const extras = comOabs ? await oabsExtras(u.tenant_id) : [];
     const refPrincipal = refOab(config.oab, config.uf);
-    const oabs = [{ id: null as string | null, ref: refPrincipal, oab: String(config.oab), uf: String(config.uf ?? ''), nome: null as string | null, principal: true, buscando: false, semResposta: false }].concat(
+    const oabs = [{ id: null as string | null, ref: refPrincipal, oab: String(config.oab), uf: String(config.uf ?? ''), nome: comOabs ? await nomeDaPrincipal(u.tenant_id) : null, principal: true, buscando: false, semResposta: false }].concat(
       extras.map((e) => {
         // a primeira busca leva segundos; se passou de 10 min sem concluir, o Diário não respondeu pra essa OAB
         const recente = Date.now() - (Date.parse(String(e.created_at ?? '')) || 0) < 10 * 60_000;
@@ -1194,7 +1195,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(409).send({ error: 'a busca do histórico está em andamento — espere terminar pra trocar a OAB' });
     // tudo na fila do escritório: nenhuma conferência grava publicação no meio da troca
     const troca = await naFilaDoEscritorio(u.tenant_id, async (): Promise<{ code: number; error?: string }> => {
-      let promovida: { id: string } | null = null;
+      let promovida: { id: string; nome?: string | null } | null = null;
       // relê a OAB atual já dentro da fila: outra troca pode ter acontecido enquanto este pedido esperava
       const { data: antes, error: eAgora } = await db.from('tenants').select('oab_numero, oab_uf').eq('id', u.tenant_id).maybeSingle();
       if (eAgora) return { code: 503, error: 'não consegui conferir a OAB atual agora — tente de novo em instantes' };
@@ -1231,6 +1232,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         return faltaNoBanco(error)
           ? { code: 400, error: 'rode a migração das intimações no Supabase primeiro' }
           : { code: 500, error: 'não consegui salvar a OAB nova — tente de novo em instantes' };
+      // o nome ("de quem é") acompanha a OAB: a promovida leva o dela; uma OAB nova começa sem nome.
+      // (coluna opcional — se ainda não existir, o banco recusa e segue sem nome, como antes)
+      if (mudou) await db.from('tenants').update({ oab_nome: promovida?.nome ?? null }).eq('id', u.tenant_id);
       if (promovida) {
         const { error: eP } = await db.from('crm_oabs').delete().eq('id', promovida.id).eq('tenant_id', u.tenant_id);
         if (eP) logger.warn({ error: eP, tenant: u.tenant_id }, 'OAB promovida a principal continuou também como adicional (remover depois não apaga publicação)');
@@ -1268,6 +1272,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
         .from('tenants')
         .update({ oab_numero: null, oab_uf: null })
         .eq('id', u.tenant_id);
+      if (!error) await db.from('tenants').update({ oab_nome: null }).eq('id', u.tenant_id); // coluna opcional
       return error ? { code: 500, error: error.message } : { code: 200 };
     });
     if (fim.code !== 200) return reply.code(fim.code).send({ error: fim.error });
@@ -1332,6 +1337,25 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     // primeira busca em segundo plano (30 dias, sem aviso no celular) — a tela mostra "buscando"
     if (nova) sincronizarIntimacoes({ ...t, id: u.tenant_id }, nova as any, true).catch(() => {});
     return reply.send({ ok: true, oab: nova ? { id: (nova as any).id, ref, oab: numero, uf, nome: (nova as any).nome ?? null, principal: false, buscando: true } : null });
+  });
+
+  // "De quem é" a OAB principal (ex.: "Dr. Francisco") — aparece na etiqueta das publicações e no aviso do celular
+  app.patch('/api/crm/intimacoes/oabs/principal', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    if (!(await temOabsExtras())) return reply.code(400).send({ error: 'cadastro de mais de uma OAB ainda não ativado' });
+    const { data, error } = await db
+      .from('tenants')
+      .update({ oab_nome: nomeOabCurto(((req.body ?? {}) as any).nome) })
+      .eq('id', u.tenant_id)
+      .not('oab_numero', 'is', null)
+      .select('id');
+    if (error)
+      return ['42703', 'PGRST204'].includes(String((error as any).code))
+        ? reply.code(400).send({ error: 'falta uma atualização do banco pra dar nome à OAB principal — peça pra HENRIQUECER' })
+        : reply.code(500).send({ error: 'não consegui salvar — tente de novo em instantes' });
+    if (!(data ?? []).length) return reply.code(400).send({ error: 'cadastre primeiro a OAB principal do escritório' });
+    return reply.send({ ok: true });
   });
 
   app.patch('/api/crm/intimacoes/oabs/:id', async (req, reply) => {

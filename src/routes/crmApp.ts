@@ -1064,7 +1064,8 @@ var NOVIDADES=[
   'Intimações: o administrador pode cadastrar mais de uma OAB no botão "OABs do escritório" — a de outro advogado do escritório ou a inscrição em outro estado. O radar confere o Diário pra todas',
   'Cada publicação mostra de qual OAB é. Se ela cita mais de um advogado do escritório, aparece uma vez só, com as duas marcas',
   'Filtro novo na lista: veja só as publicações de uma OAB',
-  'O aviso no celular diz de qual OAB é a publicação nova, e "Buscar histórico" passa a percorrer todas as OABs'
+  'Sem aviso repetido: a publicação que cita dois advogados do escritório gera um aviso só no celular, dizendo em nome de quem está (ex.: "em nome de Dr. Francisco e Dr. João"). Dê nome a cada OAB em "OABs do escritório"',
+  '"Buscar histórico" passa a percorrer todas as OABs do escritório'
  ]},
  {v:'2.7.14',data:'19/12/2026',titulo:'Parcelas com o valor já na lista',itens:[
   'Honorários: com o valor total informado, a lista "Em quantas vezes" já mostra quanto fica cada parcela (ex.: 2x de R$ 2.500,00, 5x de R$ 1.000,00), sem campo pra preencher. Pra digitar o valor de cada parcela direto, deixe o valor total em branco',
@@ -6633,8 +6634,8 @@ function oabsListaHtml(){
   return oabsDoEscritorio().map(function(o){
     return '<div class="oabrow"><div class="oabid"><b>'+esc(o.oab)+'/'+esc(o.uf)+'</b>'+
       (o.principal?' <span class="chip ipc">principal</span>':(o.buscando?' <span class="chip ipc am">buscando…</span>':(o.semResposta?' <span class="chip ipc am" title="O Diário ainda não respondeu pra esta OAB. O radar tenta de novo sozinho; confira se o número e a UF estão certos.">sem resposta do Diário</span>':'')))+
-      '<div class="mini">'+(o.principal?'É ela que liga o radar':esc(o.nome||'Sem nome'))+'</div></div>'+
-      (o.principal?'<button class="btn ghost sm" onclick="fecharModal();editarOabIntim()">Trocar</button>':
+      '<div class="mini">'+(o.principal?(o.nome?esc(o.nome)+' · ':'')+'é ela que liga o radar':esc(o.nome||'Sem nome'))+'</div></div>'+
+      (o.principal?'<button class="btn ghost sm" onclick="renomearOab(\\'principal\\')">Renomear</button><button class="btn ghost sm" onclick="fecharModal();editarOabIntim()">Trocar</button>':
         '<button class="btn ghost sm" onclick="renomearOab(\\''+esc(o.id)+'\\')">Renomear</button><button class="btn ghost sm" style="color:var(--erro)" onclick="removerOab(\\''+esc(o.id)+'\\',this)">Remover</button>')+
       '</div>';
   }).join('');
@@ -6643,7 +6644,7 @@ function oabsRepintar(){var l=document.getElementById('oabLista');if(l)l.innerHT
 function abrirOabs(){
   var max=INTIM.maxOabs||3,cheio=oabsDoEscritorio().length>=max;
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' OABs do escritório</h3>'+
-    '<p class="mini" style="margin:6px 0 10px;line-height:1.55">O radar confere o Diário pra cada OAB daqui: a de outro advogado do escritório ou a inscrição em outro estado. Publicação que cita mais de uma aparece uma vez só, marcada com todas.</p>'+
+    '<p class="mini" style="margin:6px 0 10px;line-height:1.55">O radar confere o Diário pra cada OAB daqui: a de outro advogado do escritório ou a inscrição em outro estado. Publicação que cita mais de uma aparece uma vez só e gera um aviso só, dizendo em nome de quem está. Dê um nome a cada OAB pra isso ficar claro.</p>'+
     '<div id="oabLista">'+oabsListaHtml()+'</div>';
   if(cheio)h+='<div class="mini" style="margin-top:12px">O escritório chegou ao limite de '+max+' OABs. Se precisar de mais, chame a gente no menu Suporte.</div>';
   else h+='<div class="fhsec" style="margin-top:16px">Adicionar outra OAB</div>'+
@@ -6675,7 +6676,7 @@ function adicionarOab(){
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Adicionar OAB'}if(er)er.textContent=e.message});
 }
 function renomearOab(id){
-  var o=oabsDoEscritorio().filter(function(x){return x.id===id})[0];if(!o)return;
+  var o=oabsDoEscritorio().filter(function(x){return id==='principal'?x.principal:x.id===id})[0];if(!o)return;
   var nome=prompt('De quem é a OAB '+o.oab+'/'+o.uf+'? (ex.: Dra. Ana Lima)',o.nome||'');
   if(nome===null)return;
   nome=String(nome).replace(/\\s+/g,' ').trim().slice(0,60);

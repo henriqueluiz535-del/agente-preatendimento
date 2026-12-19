@@ -8,7 +8,7 @@ const USERS = { fran: U('0f', 'admin', 'Francisco Mendes', 'fran@x.com'), leo: U
 const DB = { tenants: [{ id: T, ativo: true, nome_escritorio: 'Mendes Advocacia', modulos: {}, oab_numero: '11111', oab_uf: 'AL' }, { id: T2, ativo: true, nome_escritorio: 'Outro Escritório', modulos: {}, oab_numero: '77777', oab_uf: 'SP' }],
   crm_usuarios: Object.values(USERS), crm_intimacoes: [], crm_oabs: [], crm_processos_ignorados: [] };
 const SO_MIGRADO = ['crm_oabs'];
-const COL_MIGRADA = { crm_intimacoes: ['oabs'] };
+const COL_MIGRADA = { crm_intimacoes: ['oabs'], tenants: ['oab_nome'] };
 const UNICO = { crm_intimacoes: ['tenant_id', 'djen_id'], crm_oabs: ['tenant_id', 'numero', 'uf'] };
 const PADRAO = { crm_intimacoes: { lida: false, tratada: false, tratada_em: null, ignorada: false, ...(MIGRADO ? { oabs: null } : {}) }, crm_oabs: { nome: null, sincronizada_em: null } };
 const LOG = []; let FALHA = []; const pushes = [];

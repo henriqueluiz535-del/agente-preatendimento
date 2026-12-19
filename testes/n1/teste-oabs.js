@@ -40,6 +40,7 @@ async function abrir(b, o) {
       st.oabs.push(nova); return J(r, { ok: true, oab: nova });
     }
     const mm = u.match(/^\/api\/crm\/intimacoes\/oabs\/([^/]+)$/);
+    if (mm && m === 'PATCH' && mm[1] === 'principal') { st.oabs[0] = Object.assign({}, st.oabs[0], { nome: body.nome || null }); return J(r, { ok: true }); }
     if (mm && m === 'PATCH') { const x = st.oabs.find(y => y.id === mm[1]); if (x) x.nome = body.nome || null; return J(r, { ok: true }); }
     if (mm && m === 'DELETE') { st.oabs = st.oabs.filter(y => y.id !== mm[1]); return J(r, { ok: true }); }
     return J(r, { ok: true });
@@ -95,6 +96,10 @@ const linhas = (pg) => pg.locator('.iprow').count();
   st.responder = 'Dra. Ana'; await pg.locator('.oabrow').nth(1).locator('button', { hasText: 'Renomear' }).click(); await pg.waitForTimeout(500);
   p = st.posts.find(x => x[0] === 'PATCH');
   ok(p && p[2].nome === 'Dra. Ana' && /Dra\. Ana$/m.test(await pg.locator('.oabrow').nth(1).locator('.mini').innerText()), 'renomear: pergunta o nome, grava e a janela já mostra o novo', p);
+  // a principal também ganha nome ("de quem é"): é ele que vai na etiqueta e no aviso do celular
+  st.responder = 'Dr. Francisco'; await pg.locator('.oabrow').first().locator('button', { hasText: 'Renomear' }).click(); await pg.waitForTimeout(600);
+  const pp = st.posts.find(x => x[0] === 'PATCH' && /oabs\/principal$/.test(x[1]));
+  ok(pp && pp[2].nome === 'Dr. Francisco' && /Dr\. Francisco · é ela que liga o radar/.test(await pg.locator('.oabrow').first().locator('.mini').innerText()) && await pg.locator('.iprow .oabtag', { hasText: 'Dr. Francisco' }).count() >= 1, 'dar nome à OAB principal: grava, aparece na janela e vira a etiqueta das publicações dela', [pp, await pg.locator('.oabrow').first().locator('.mini').innerText()]);
   st.responder = false; await pg.locator('.oabrow').nth(1).locator('button', { hasText: 'Remover' }).click(); await pg.waitForTimeout(400);
   ok(!st.posts.some(x => x[0] === 'DELETE') && /só ela encontrou/.test(st.dialogos[st.dialogos.length - 1]) && /ficam/.test(st.dialogos[st.dialogos.length - 1]), 'remover pergunta antes, explicando o que sai e o que fica; "Cancelar" não remove nada', st.dialogos[st.dialogos.length - 1]);
   await pg.locator('#modal .fechar').click(); await pg.waitForTimeout(200);

@@ -20,6 +20,9 @@ alter table crm_oabs enable row level security;
 
 alter table crm_intimacoes add column if not exists oabs text[];
 
+-- "De quem é" a OAB principal (ex.: "Dr. Francisco"): aparece na etiqueta e no aviso do celular.
+alter table tenants add column if not exists oab_nome text;
+
 -- As publicações que já existem são todas da OAB principal de cada escritório.
 update crm_intimacoes i
    set oabs = array[regexp_replace(t.oab_numero, '\D', '', 'g') || '/' || upper(t.oab_uf)]

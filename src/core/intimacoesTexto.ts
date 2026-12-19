@@ -1,0 +1,58 @@
+// Texto do aviso de publicação nova no Diário. Fica separado (sem banco, sem rede) pra poder ser testado
+// sozinho. Uma publicação que cita mais de um advogado do escritório gera UM aviso só, dizendo em nome de quem.
+
+export interface OabNome {
+  ref: string; // "12345/AL"
+  nome: string | null; // como o escritório chamou essa OAB ("Dr. Francisco"); sem nome, vai o número
+}
+export interface LinhaAviso {
+  tribunal?: string | null;
+  processo?: string | null;
+  oabs?: string[] | null;
+}
+
+/** "A" · "A e B" · "A, B e C" */
+export function juntarNomes(nomes: string[]): string {
+  if (nomes.length <= 1) return nomes[0] ?? '';
+  return nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+}
+
+// nome dado pelo escritório: sem quebra de linha e curto (vai pra tela de bloqueio do celular)
+const limpo = (v: unknown): string => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/**
+ * `linhas`: as publicações novas (até onde foram lidas); `total`: quantas entraram ao todo;
+ * `oabs`: as OABs do escritório, a principal primeiro. Com uma OAB só, o texto não fala em nome de quem.
+ */
+export function textoAvisoNovas(linhas: LinhaAviso[], total: number, oabs: OabNome[]): { titulo: string; corpo: string } {
+  const n = Math.max(total, linhas.length, 1);
+  const titulo = `⚖️ ${n > 1 ? n + ' intimações novas' : 'Intimação nova'} no Diário`;
+  const varias = oabs.length > 1;
+  const rotulo = (ref: string): string => limpo(oabs.find((o) => o.ref === ref)?.nome) || `OAB ${ref}`;
+  // só as OABs que são do escritório, na ordem do cadastro (a principal primeiro)
+  const donos = (l: LinhaAviso): string[] => oabs.map((o) => o.ref).filter((r) => (l.oabs ?? []).includes(r));
+  const ex = linhas[0];
+  const onde = ex ? `${ex.tribunal ? limpo(ex.tribunal) + ' · ' : ''}${limpo(ex.processo) || 'veja no CRM'}` : 'veja no CRM';
+  let corpo: string;
+  if (n === 1) {
+    const d = ex ? donos(ex) : [];
+    corpo = onde + (varias && d.length ? ` — em nome de ${juntarNomes(d.map(rotulo))}` : '');
+  } else if (!varias) {
+    corpo = `${onde} e mais ${n - 1}`;
+  } else {
+    // agrupa por "em nome de quem": "2 em nome de Francisco e João · 1 em nome de João"
+    const grupos = new Map<string, { refs: string[]; q: number }>();
+    for (const l of linhas) {
+      const d = donos(l);
+      const k = d.join(',');
+      if (!grupos.has(k)) grupos.set(k, { refs: d, q: 0 });
+      grupos.get(k)!.q++;
+    }
+    const partes = [...grupos.values()]
+      .sort((a, b) => b.q - a.q)
+      .map((g) => (g.refs.length ? `${g.q} em nome de ${juntarNomes(g.refs.map(rotulo))}` : `${g.q} do escritório`));
+    corpo = partes.slice(0, 3).join(' · ') + (partes.length > 3 || linhas.length < n ? ' …' : '');
+  }
+  corpo = corpo.slice(0, 220) + ' — menu Intimações';
+  return { titulo, corpo };
+}

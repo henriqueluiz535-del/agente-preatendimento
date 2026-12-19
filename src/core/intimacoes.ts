@@ -14,6 +14,7 @@
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { enviarPushTenant } from './push.js';
+import { textoAvisoNovas, type OabNome } from './intimacoesTexto.js';
 
 // (DJEN_URL_BASE e DJEN_CICLO_MS só existem pros testes — um Diário de mentira e uma varredura sem
 // esperar horas. Em produção são ignorados, pra uma variável esquecida não desligar o radar de ninguém.)
@@ -407,6 +408,7 @@ export async function sincronizarIntimacoes(
   },
   extra?: OabExtra | null,
   rotular = false,
+  coletar?: string[],
 ): Promise<number> {
   const oab = String((extra ? extra.numero : tenant.oab_numero) ?? '').replace(/\D/g, '');
   const uf = String((extra ? extra.uf : tenant.oab_uf) ?? '').toUpperCase();
@@ -493,18 +495,53 @@ export async function sincronizarIntimacoes(
   const novas = valem.length;
 
   if (novas > 0 && !primeiraSync) {
-    const ex = valem[0];
-    // nome dado pelo escritório: sem quebra de linha e curto (vai pra tela de bloqueio do celular)
-    const dono = extra?.nome ? String(extra.nome).replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    const deQuem = rotular && ref ? `OAB ${ref}${dono ? ' (' + dono + ')' : ''} · ` : '';
-    enviarPushTenant(
-      tenant.id,
-      'intimacao',
-      `⚖️ ${novas > 1 ? novas + ' intimações novas' : 'Intimação nova'} no Diário`,
-      `${deQuem}${ex.tribunal ? ex.tribunal + ' · ' : ''}${ex.processo ?? 'veja no CRM'} — aba Casos ▸ Intimações`,
-    ).catch(() => {});
+    // Quem confere o escritório inteiro junta as novas de todas as OABs e manda UM aviso no fim
+    // (sincronizarEscritorio). Chamada avulsa, de uma OAB só, avisa aqui mesmo.
+    if (coletar) coletar.push(...valem.map((x: any) => String(x.id)));
+    else {
+      const oabsAviso: OabNome[] = ref ? [{ ref, nome: extra?.nome ?? null }] : [];
+      const { titulo, corpo } = textoAvisoNovas(valem.map((x: any) => ({ tribunal: x.tribunal, processo: x.processo, oabs: ref ? [ref] : [] })), novas, rotular && ref ? [...oabsAviso, { ref: '', nome: null }] : oabsAviso);
+      enviarPushTenant(tenant.id, 'intimacao', titulo, corpo).catch(() => {});
+    }
   }
   return novas;
+}
+
+/** Nome que o escritório deu à OAB principal (coluna opcional: se não existir ou o banco oscilar, fica sem nome). */
+export async function nomeDaPrincipal(tenantId: string): Promise<string | null> {
+  const { data, error } = await db.from('tenants').select('oab_nome').eq('id', tenantId).maybeSingle();
+  if (error) return null;
+  const n = String((data as any)?.oab_nome ?? '').trim();
+  return n || null;
+}
+
+/**
+ * UM aviso pelas publicações novas do escritório nesta conferência, dizendo em nome de quem cada uma está.
+ * A publicação que cita dois advogados do escritório conta uma vez só. Nunca lança.
+ */
+async function avisarNovasDoEscritorio(
+  tenant: { id: string; oab_numero?: string | null; oab_uf?: string | null },
+  ids: string[],
+  extras: OabExtra[],
+): Promise<void> {
+  try {
+    const unicos = [...new Set(ids)];
+    if (!unicos.length) return;
+    // relê do banco: a esta altura cada publicação já tem a marca de TODAS as OABs que a encontraram
+    const { data } = await db
+      .from('crm_intimacoes')
+      .select('id, processo, tribunal, oabs')
+      .eq('tenant_id', tenant.id)
+      .in('id', unicos.slice(0, 150))
+      .order('data', { ascending: false });
+    const oabs: OabNome[] = [{ ref: refOab(tenant.oab_numero, tenant.oab_uf), nome: extras.length ? await nomeDaPrincipal(tenant.id) : null }].concat(
+      extras.map((e) => ({ ref: refOab(e.numero, e.uf), nome: e.nome ?? null })),
+    );
+    const { titulo, corpo } = textoAvisoNovas((data ?? []) as any[], unicos.length, oabs);
+    await enviarPushTenant(tenant.id, 'intimacao', titulo, corpo);
+  } catch (err) {
+    logger.warn({ err, tenant: tenant.id }, 'Falha ao avisar das publicações novas (seguindo normalmente)');
+  }
 }
 
 /**
@@ -522,15 +559,17 @@ export async function sincronizarEscritorio(tenant: {
   const extras = comOabs ? await oabsExtrasEstrito(tenant.id) : [];
   const falharam: string[] = [];
   let novas = 0;
-  const principal = await sincronizarIntimacoes(tenant, null, (extras ?? []).length > 0);
+  const paraAvisar: string[] = []; // as novas de todas as OABs: um aviso só, no fim
+  const principal = await sincronizarIntimacoes(tenant, null, (extras ?? []).length > 0, paraAvisar);
   if (principal > 0) novas += principal;
   if (!extras) falharam.push('?');
   for (const e of extras ?? []) {
     await pausa();
-    const n = await sincronizarIntimacoes(tenant, e, true);
+    const n = await sincronizarIntimacoes(tenant, e, true, paraAvisar);
     if (n < 0) falharam.push(refOab(e.numero, e.uf));
     else novas += n;
   }
+  if (paraAvisar.length) await avisarNovasDoEscritorio(tenant, paraAvisar, extras ?? []);
   return { novas, principal, falharam };
 }
 

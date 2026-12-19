@@ -20,7 +20,7 @@ import { enviarPushTenant } from './push.js';
 const EM_TESTE = process.env.NODE_ENV !== 'production';
 const BASE = (EM_TESTE && String(process.env.DJEN_URL_BASE ?? '').trim()) || 'https://comunicaapi.pje.jus.br/api/v1/comunicacao';
 /** Pausa entre consultas ao Diário (educação com a API pública). */
-const ENTRE_MS = Number(process.env.DJEN_ENTRE_MS) || 1500;
+const ENTRE_MS = (EM_TESTE && Number(process.env.DJEN_ENTRE_MS)) || 1500;
 const pausa = (ms = ENTRE_MS): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export interface IntimacaoNormalizada {
@@ -166,7 +166,7 @@ export async function estadoOabs(): Promise<'sim' | 'nao' | 'incerto'> {
     cacheOabs = { ok: true, em: Date.now() };
     return 'sim';
   }
-  const falta = (e: any): boolean => !!e && (FALTA_NO_BANCO.includes(String(e.code)) || /does not exist|could not find/i.test(String(e.message ?? '')));
+  const falta = (e: any): boolean => !!e && FALTA_NO_BANCO.includes(String(e.code));
   if ((a.error && !falta(a.error)) || (b.error && !falta(b.error))) return 'incerto';
   cacheOabs = { ok: false, em: Date.now() };
   return 'nao';
@@ -193,34 +193,66 @@ export async function oabsExtras(tenantId: string): Promise<OabExtra[]> {
   return (await oabsExtrasEstrito(tenantId)) ?? [];
 }
 
-/** Literal de array do Postgres pra comparar a coluna inteira ("{11111/AL,22222/AL}"). */
-const literalOabs = (refs: string[]): string => '{' + refs.join(',') + '}';
+// ---------- uma gravação por vez em cada escritório ----------
+// Conferência automática, "Verificar agora", histórico, cadastro/remoção de OAB e troca da principal
+// mexem nas mesmas publicações. Cada escritório tem uma fila: só um desses blocos roda por vez
+// (o servidor é um processo só). A consulta ao Diário fica FORA da fila; só a gravação entra.
+const filas = new Map<string, Promise<unknown>>();
+export function naFilaDoEscritorio<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
+  const antes = filas.get(tenantId) ?? Promise.resolve();
+  const minha = antes.then(fn, fn);
+  // quem vem depois espera esta terminar — ou 2 minutos, pra um banco travado não parar o radar do escritório
+  const livre = Promise.race([minha.then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, 120_000).unref?.())]);
+  filas.set(tenantId, livre);
+  livre.then(() => {
+    if (filas.get(tenantId) === livre) filas.delete(tenantId);
+  });
+  return minha;
+}
+
+/** OABs (escritório|ref) já conferidas com sucesso desde que o servidor subiu. */
+const jaConferidas = new Set<string>();
+/** As publicações de uma OAB (ou de todas do escritório) saíram: a próxima busca dela volta a ser "a primeira". */
+export function esquecerConferidas(tenantId: string, ref?: string): void {
+  if (ref) jaConferidas.delete(`${tenantId}|${ref}`);
+  else for (const k of [...jaConferidas]) if (k.startsWith(tenantId + '|')) jaConferidas.delete(k);
+}
 
 /**
  * Publicações sem marca nenhuma só existem da OAB principal (de antes da migração, ou gravadas enquanto o
  * servidor ainda não tinha visto a coluna nova): ganham a marca dela ANTES de qualquer outra OAB mexer.
+ * Devolve false se o banco recusou (quem chama não segue: sem isso a publicação viraria "só da outra OAB").
  */
-async function marcarAntigasDaPrincipal(tenant: { id: string; oab_numero?: string | null; oab_uf?: string | null }): Promise<void> {
-  const refP = refOab(tenant.oab_numero, tenant.oab_uf);
-  if (!refOabValida(refP)) return;
-  await db.from('crm_intimacoes').update({ oabs: [refP] }).eq('tenant_id', tenant.id).is('oabs', null);
+async function marcarAntigasDaPrincipal(tenantId: string): Promise<boolean> {
+  const { data: tn, error: eT } = await db.from('tenants').select('oab_numero, oab_uf').eq('id', tenantId).maybeSingle();
+  if (eT) return false;
+  const refP = refOab(tn?.oab_numero, tn?.oab_uf);
+  if (!refOabValida(refP)) return true;
+  const { error } = await db.from('crm_intimacoes').update({ oabs: [refP] }).eq('tenant_id', tenantId).is('oabs', null);
+  return !error;
 }
 
-/** `ref` ainda é uma OAB deste escritório (a principal ou uma adicional)? `null` = não deu pra saber. */
-async function oabAindaVale(tenantId: string, ref: string): Promise<boolean | null> {
+/**
+ * A OAB que acabou de ser consultada AINDA é deste escritório? (ela pode ter sido removida, ou a principal
+ * trocada, enquanto o Diário respondia). `null` = o banco não respondeu: na dúvida, não grava nada.
+ */
+async function oabValeAgora(tenantId: string, numero: string, uf: string, extraId?: string | null): Promise<boolean | null> {
   const { data: tn, error } = await db.from('tenants').select('oab_numero, oab_uf').eq('id', tenantId).maybeSingle();
   if (error) return null;
-  if (tn?.oab_numero && refOab(tn.oab_numero, tn.oab_uf) === ref) return true;
-  const extras = await oabsExtrasEstrito(tenantId);
-  if (!extras) return null;
-  return extras.some((e) => refOab(e.numero, e.uf) === ref);
+  const ehPrincipal = !!tn?.oab_numero && soDig(tn.oab_numero) === numero && String(tn.oab_uf ?? '').toUpperCase() === uf;
+  if (!extraId) return ehPrincipal;
+  if (ehPrincipal) return true; // a adicional foi promovida a principal no meio do caminho: continua valendo
+  const { data: o, error: eO } = await db.from('crm_oabs').select('id').eq('id', extraId).eq('tenant_id', tenantId).maybeSingle();
+  if (eO) return null;
+  return !!o;
 }
 
 /**
  * Acrescenta `ref` nas publicações (por djen_id) que já estavam no banco sem ela: a mesma publicação
- * achada por duas OABs do escritório fica marcada com as duas. Nunca lança.
+ * achada por duas OABs do escritório fica marcada com as duas. Devolve false se o banco recusou.
+ * (Chamar sempre de dentro da fila do escritório.)
  */
-async function marcarOab(tenantId: string, djenIds: string[], ref: string): Promise<void> {
+async function marcarOab(tenantId: string, djenIds: string[], ref: string): Promise<boolean> {
   try {
     for (let i = 0; i < djenIds.length; i += 150) {
       const { data, error } = await db
@@ -228,7 +260,7 @@ async function marcarOab(tenantId: string, djenIds: string[], ref: string): Prom
         .select('id, oabs')
         .eq('tenant_id', tenantId)
         .in('djen_id', djenIds.slice(i, i + 150));
-      if (error) return;
+      if (error) return false;
       // agrupa por conteúdo atual: poucas combinações, poucas gravações
       const grupos = new Map<string, { atual: string[]; ids: string[] }>();
       for (const r of (data ?? []) as any[]) {
@@ -239,15 +271,18 @@ async function marcarOab(tenantId: string, djenIds: string[], ref: string): Prom
         grupos.get(k)!.ids.push(String(r.id));
       }
       for (const g of grupos.values()) {
-        await db
+        const { error: eU } = await db
           .from('crm_intimacoes')
           .update({ oabs: [...g.atual, ref] })
           .eq('tenant_id', tenantId)
           .in('id', g.ids);
+        if (eU) return false;
       }
     }
+    return true;
   } catch (err) {
-    logger.warn({ err, tenant: tenantId }, 'Falha ao marcar a OAB nas publicações já gravadas (segue)');
+    logger.warn({ err, tenant: tenantId }, 'Falha ao marcar a OAB nas publicações já gravadas');
+    return false;
   }
 }
 
@@ -255,11 +290,13 @@ async function marcarOab(tenantId: string, djenIds: string[], ref: string): Prom
  * Tira `ref` das publicações do escritório: as que só ela encontrou são apagadas; as que outra OAB do
  * escritório também encontrou continuam, sem a marca. `comSemMarca` apaga também as antigas sem marca
  * nenhuma (só existem da OAB principal, de antes da migração). Devolve false se algo falhou.
+ * Esta versão é pra quem JÁ está dentro da fila do escritório; de fora, use removerPublicacoesDaOab.
  */
-export async function removerPublicacoesDaOab(tenantId: string, ref: string, comSemMarca = false): Promise<boolean> {
+export async function removerPublicacoesDaOabNaFila(tenantId: string, ref: string, comSemMarca = false): Promise<boolean> {
   if (!refOabValida(ref)) return false;
-  let repeticoes = 0;
-  for (let volta = 0; volta < 400; volta++) {
+  esquecerConferidas(tenantId, ref);
+  let acabou = false;
+  for (let volta = 0; volta < 400 && !acabou; volta++) {
     const { data, error } = await db
       .from('crm_intimacoes')
       .select('id, oabs')
@@ -269,40 +306,42 @@ export async function removerPublicacoesDaOab(tenantId: string, ref: string, com
       .limit(500);
     if (error) return false;
     const linhas = (data ?? []) as any[];
-    if (!linhas.length) break;
-    // agrupa pelo conteúdo ATUAL da coluna: cada gravação só vale se a linha continuar como foi lida
-    // (outra rotina pode ter acabado de acrescentar a marca de outra OAB — aí ela não é mais exclusiva)
-    const grupos = new Map<string, { atual: string[]; resto: string[]; ids: string[] }>();
-    for (const r of linhas) {
-      const atual: string[] = (Array.isArray(r.oabs) ? r.oabs : []).map(String);
-      const k = atual.join(',');
-      if (!grupos.has(k)) grupos.set(k, { atual, resto: atual.filter((x) => refOabValida(x) && x !== ref), ids: [] });
-      grupos.get(k)!.ids.push(String(r.id));
+    if (!linhas.length) {
+      acabou = true;
+      break;
     }
-    let mexeu = 0;
-    for (const g of grupos.values()) {
-      for (let i = 0; i < g.ids.length; i += 150) {
-        const lote = g.ids.slice(i, i + 150);
-        const base = g.resto.length
-          ? db.from('crm_intimacoes').update({ oabs: g.resto })
-          : db.from('crm_intimacoes').delete();
-        const { data: feitas, error: eG } = await base
-          .eq('tenant_id', tenantId)
-          .in('id', lote)
-          .eq('oabs', literalOabs(g.atual))
-          .select('id');
-        if (eG) return false; // não fica rodando em círculo se o banco está recusando
-        mexeu += (feitas ?? []).length;
+    const exclusivas: string[] = [];
+    const grupos = new Map<string, { resto: string[]; ids: string[] }>();
+    for (const r of linhas) {
+      const resto: string[] = (Array.isArray(r.oabs) ? r.oabs : []).filter((x: unknown) => refOabValida(x) && x !== ref);
+      if (!resto.length) exclusivas.push(String(r.id));
+      else {
+        const k = resto.join(',');
+        if (!grupos.has(k)) grupos.set(k, { resto, ids: [] });
+        grupos.get(k)!.ids.push(String(r.id));
       }
     }
-    // nada mudou nesta volta (as linhas mudaram de mão no meio): tenta mais um pouco e desiste
-    if (!mexeu && ++repeticoes > 3) return false;
+    // lotes de 150 ids: lista maior que isso não cabe no endereço da chamada ao banco
+    for (const g of grupos.values()) {
+      for (let i = 0; i < g.ids.length; i += 150) {
+        const { error: eU } = await db.from('crm_intimacoes').update({ oabs: g.resto }).eq('tenant_id', tenantId).in('id', g.ids.slice(i, i + 150));
+        if (eU) return false; // não fica rodando em círculo se o banco está recusando
+      }
+    }
+    for (let i = 0; i < exclusivas.length; i += 150) {
+      const { error: eD } = await db.from('crm_intimacoes').delete().eq('tenant_id', tenantId).in('id', exclusivas.slice(i, i + 150));
+      if (eD) return false;
+    }
   }
+  if (!acabou) return false; // ainda sobrou publicação com a marca: quem chamou avisa em vez de dizer que deu certo
   if (comSemMarca) {
     const { error } = await db.from('crm_intimacoes').delete().eq('tenant_id', tenantId).is('oabs', null);
     if (error) return false;
   }
   return true;
+}
+export function removerPublicacoesDaOab(tenantId: string, ref: string, comSemMarca = false): Promise<boolean> {
+  return naFilaDoEscritorio(tenantId, () => removerPublicacoesDaOabNaFila(tenantId, ref, comSemMarca));
 }
 
 /** Monta as linhas pro banco: marca ignoradas e, no histórico, já tratadas. */
@@ -335,9 +374,6 @@ function diasAtras(n: number): string {
   return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 }
 
-/** OABs (escritório|ref) já conferidas com sucesso desde que o servidor subiu. */
-const jaConferidas = new Set<string>();
-
 /**
  * Sincroniza as intimações de UMA OAB do escritório: a principal (sem `extra`) ou uma adicional.
  * Retorna quantas NOVAS entraram, -1 em erro do Diário, -2 em erro do banco. Push só depois da
@@ -360,9 +396,6 @@ export async function sincronizarIntimacoes(
   const comOabs = await temOabsExtras();
   const ref = comOabs ? refOab(oab, uf) : null;
   if (extra && !ref) return -1; // OAB adicional só existe depois da migração
-
-  // publicações antigas da principal, sem marca: ganham a dela antes de qualquer OAB mexer nelas
-  if (ref) await marcarAntigasDaPrincipal(tenant);
 
   // Primeira busca desta OAB = carga inicial (30 dias, sem aviso). Pra principal, "primeira" é não ter
   // nenhuma publicação dela E ainda não ter sido conferida desde que o servidor subiu: OAB que publica
@@ -390,51 +423,45 @@ export async function sincronizarIntimacoes(
     logger.warn({ err, tenant: tenant.id }, 'DJEN indisponível nesta consulta (tenta no próximo ciclo)');
     return -1;
   }
-  // Devolve false se a OAB foi tirada do escritório enquanto o Diário respondia (removida, ou a principal
-  // foi trocada): o que esta busca gravou tem que sair, senão ficaria publicação de OAB que não é daqui.
-  const fechar = async (): Promise<boolean> => {
-    if (extra) {
-      const { data: upd, error: eU } = await db
-        .from('crm_oabs')
-        .update({ sincronizada_em: new Date().toISOString() })
-        .eq('id', extra.id)
-        .eq('tenant_id', tenant.id)
-        .select('id');
-      if (eU || (upd ?? []).length) return true;
-    } else if (!ref) {
-      return true; // antes da migração não há marca pra desfazer (comportamento de sempre)
-    }
-    const vale = ref ? await oabAindaVale(tenant.id, ref) : true;
-    if (vale !== false) return true;
-    await removerPublicacoesDaOab(tenant.id, ref!);
-    return false;
-  };
-  if (!itens.length) {
-    await fechar();
-    jaConferidas.add(chave);
-    return 0;
-  }
 
-  const linhas = await montarLinhas(tenant.id, itens, { ref });
-  const { data: inseridas, error } = await db
-    .from('crm_intimacoes')
-    .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
-    .select('id, djen_id, processo, tribunal');
-  if (error) {
-    logger.warn({ error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
-    return -2;
-  }
-  // as que já estavam no banco (achadas antes por outra OAB do escritório) ganham a marca desta
-  if (ref) {
-    const novasIds = new Set((inseridas ?? []).map((x: any) => String(x.djen_id)));
-    const jaTinha = itens.map((x) => x.djen_id).filter((id) => !novasIds.has(id));
-    if (jaTinha.length) await marcarOab(tenant.id, jaTinha, ref);
-  }
-  if (!(await fechar())) return 0;
-  jaConferidas.add(chave);
+  // Daqui pra baixo é gravação: entra na fila do escritório (uma por vez).
+  const res = await naFilaDoEscritorio(tenant.id, async (): Promise<{ n: number; novas?: any[] }> => {
+    // a OAB saiu do escritório enquanto o Diário respondia (removida, ou a principal foi trocada)? não grava nada
+    const vale = await oabValeAgora(tenant.id, oab, uf, extra?.id);
+    if (vale === false) return { n: 0 };
+    if (vale === null) return { n: -2 };
+    // publicações antigas da principal, sem marca: ganham a dela antes de qualquer OAB mexer nelas
+    if (ref && !(await marcarAntigasDaPrincipal(tenant.id))) return { n: -2 };
+    let inseridas: any[] = [];
+    if (itens.length) {
+      const linhas = await montarLinhas(tenant.id, itens, { ref });
+      const up = await db
+        .from('crm_intimacoes')
+        .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
+        .select('id, djen_id, processo, tribunal');
+      if (up.error) {
+        logger.warn({ error: up.error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
+        return { n: -2 };
+      }
+      inseridas = up.data ?? [];
+      // as que já estavam no banco (achadas antes por outra OAB do escritório) ganham a marca desta
+      if (ref) {
+        const novasIds = new Set(inseridas.map((x: any) => String(x.djen_id)));
+        const jaTinha = itens.map((x) => x.djen_id).filter((id) => !novasIds.has(id));
+        if (jaTinha.length && !(await marcarOab(tenant.id, jaTinha, ref))) return { n: -2 };
+      }
+    }
+    if (extra) {
+      await db.from('crm_oabs').update({ sincronizada_em: new Date().toISOString() }).eq('id', extra.id).eq('tenant_id', tenant.id);
+    }
+    jaConferidas.add(chave);
+    return { n: inseridas.length, novas: inseridas };
+  });
+  if (res.n <= 0) return res.n;
+
   // processo marcado "não é meu" entra no banco (dá pra desfazer), mas não avisa ninguém
   const ign = (await temColunaIgnorada()) ? await processosIgnorados(tenant.id) : new Set<string>();
-  const valem = (inseridas ?? []).filter((x: any) => !ign.has(soDig(x.processo)));
+  const valem = (res.novas ?? []).filter((x: any) => !ign.has(soDig(x.processo)));
   const novas = valem.length;
 
   if (novas > 0 && !primeiraSync) {
@@ -506,7 +533,7 @@ export function statusHistorico(tenantId: string): StatusHistorico | null {
 export function iniciarHistorico(
   tenant: { id: string; oab_numero?: string | null; oab_uf?: string | null },
   meses = 12,
-  extras: { numero: string; uf: string }[] = [],
+  extras: { id?: string | null; numero: string; uf: string }[] = [],
   comMarca = false,
 ): StatusHistorico | null {
   const atual = historicos.get(tenant.id);
@@ -515,10 +542,10 @@ export function iniciarHistorico(
   const uf = String(tenant.oab_uf ?? '').toUpperCase();
   if (!oab || !/^[A-Z]{2}$/.test(uf)) return null;
   // a principal e, se houver, as adicionais: cada uma percorre o período inteiro
-  const lista = [{ oab, uf }].concat(
+  const lista: { oab: string; uf: string; id: string | null }[] = [{ oab, uf, id: null as string | null }].concat(
     extras
-      .map((e) => ({ oab: soDig(e.numero), uf: String(e.uf ?? '').toUpperCase() }))
-      .filter((e) => e.oab && /^[A-Z]{2}$/.test(e.uf))
+      .map((e) => ({ oab: soDig(e.numero), uf: String(e.uf ?? '').toUpperCase(), id: e.id ? String(e.id) : null }))
+      .filter((e) => e.oab && /^[A-Z]{2}$/.test(e.uf) && !!e.id)
       .slice(0, MAX_OABS_EXTRAS),
   );
   const porOab = Math.max(1, Math.min(37, Math.ceil((meses * 30.5) / 30)));
@@ -527,29 +554,40 @@ export function iniciarHistorico(
   historicos.set(tenant.id, st);
   const corteTratadas = diasAtras(30);
   (async () => {
-    if (comMarca) await marcarAntigasDaPrincipal(tenant);
     for (const o of lista) {
       const ref = comMarca ? refOab(o.oab, o.uf) : null;
+      let saiu = false; // a OAB deixou de ser do escritório no meio da busca: pula o resto dela
       for (let j = 0; j < porOab; j++) {
+        if (saiu) {
+          st.feitas++;
+          continue;
+        }
         const ate = diasAtras(j * 30);
         const desde = diasAtras(j * 30 + 29);
         try {
           const itens = await consultarDJEN(o.oab, o.uf, desde, ate, 10);
           if (itens.length) {
-            const linhas = await montarLinhas(tenant.id, itens, { historicoAntesDe: corteTratadas, ref });
-            const { data, error } = await db
-              .from('crm_intimacoes')
-              .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
-              .select('id, djen_id');
-            if (error) st.falhas++;
-            else {
-              st.novas += data?.length ?? 0;
+            const r = await naFilaDoEscritorio(tenant.id, async (): Promise<number> => {
+              const vale = await oabValeAgora(tenant.id, o.oab, o.uf, o.id);
+              if (vale === false) return -9;
+              if (vale === null) return -1;
+              if (ref && !(await marcarAntigasDaPrincipal(tenant.id))) return -1;
+              const linhas = await montarLinhas(tenant.id, itens, { historicoAntesDe: corteTratadas, ref });
+              const { data, error } = await db
+                .from('crm_intimacoes')
+                .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
+                .select('id, djen_id');
+              if (error) return -1;
               if (ref) {
                 const novasIds = new Set((data ?? []).map((x: any) => String(x.djen_id)));
                 const jaTinha = itens.map((x) => x.djen_id).filter((id) => !novasIds.has(id));
-                if (jaTinha.length) await marcarOab(tenant.id, jaTinha, ref);
+                if (jaTinha.length && !(await marcarOab(tenant.id, jaTinha, ref))) return -1;
               }
-            }
+              return data?.length ?? 0;
+            });
+            if (r === -9) saiu = true;
+            else if (r < 0) st.falhas++;
+            else st.novas += r;
           }
         } catch (err) {
           st.falhas++;

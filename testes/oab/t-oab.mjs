@@ -187,4 +187,10 @@ ok(r.st === 200 && (await ints()).length === 0 && (await extras()).length === 0 
 ok((await ints(T2)).length >= 1 && (await extras(T2)).length === 9 && (await db()).tenants.find(t => t.id === T2).oab_numero === '77777', 'o outro escritório continua com tudo dele');
 r = await call('fran', 'POST', '/intimacoes/oabs', { oab: '22222', uf: 'AL' }); ok(r.st === 400 && /principal/.test(r.j.error), 'sem OAB principal não dá pra cadastrar adicional (400)', r);
 
+// religar o radar com a mesma OAB: a recarga dos últimos 30 dias não pode virar aviso de "intimações novas"
+const avisos3 = await avisos();
+r = await call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' });
+await ate(async () => await umaInt('P4')); await espera(700);
+ok(r.st === 200 && !!(await umaInt('PX2')) && (await avisos()) === avisos3, 'desativar e religar com a mesma OAB: as publicações voltam (30 dias) sem disparar aviso de "novas"', [r.st, await avisos(), avisos3]);
+
 console.log(falhas ? 'FALHOU ' + falhas : 'TUDO OK'); process.exit(falhas ? 1 : 0);

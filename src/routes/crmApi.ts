@@ -11,7 +11,9 @@ import {
   oabsExtrasEstrito,
   refOab,
   refOabValida,
-  removerPublicacoesDaOab,
+  removerPublicacoesDaOabNaFila,
+  naFilaDoEscritorio,
+  esquecerConferidas,
   MAX_OABS_EXTRAS,
   UFS_OAB,
 } from '../core/intimacoes.js';
@@ -1136,7 +1138,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     // o escritório escolhe o período (o Diário nacional é recente: mais antigo que isso volta vazio)
     const meses = [3, 6, 12, 24, 36].includes(Number((req.body as any)?.meses)) ? Number((req.body as any).meses) : 12;
     const comOabsH = await temOabsExtras();
-    const st = iniciarHistorico({ ...t, id: u.tenant_id }, meses, comOabsH ? await oabsExtras(u.tenant_id) : [], comOabsH);
+    const extrasH = comOabsH ? await oabsExtrasEstrito(u.tenant_id) : [];
+    if (!extrasH) return reply.code(503).send({ error: 'não consegui conferir as OABs do escritório agora — tente de novo em instantes' });
+    const st = iniciarHistorico({ ...t, id: u.tenant_id }, meses, extrasH, comOabsH);
     if (!st) return reply.code(400).send({ error: 'OAB inválida' });
     return reply.send({ ok: true, historico: st });
   });
@@ -1175,40 +1179,59 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'número de OAB inválido' });
     if (!/^[A-Z]{2}$/.test(uf)) return reply.code(400).send({ error: 'escolha a UF da OAB' });
     // OAB mudou? Limpa as comunicações da anterior — senão os diários misturam.
-    const { data: antes } = await db
+    const faltaNoBanco = (e: any): boolean => ['42703', 'PGRST204', 'PGRST205', '42P01'].includes(String(e?.code));
+    const { data: antes, error: eAntes } = await db
       .from('tenants')
       .select('oab_numero, oab_uf')
       .eq('id', u.tenant_id)
       .maybeSingle();
-    let promovida: { id: string } | null = null;
-    if (antes && (antes.oab_numero !== oab || antes.oab_uf !== uf)) {
-      if (statusHistorico(u.tenant_id)?.rodando)
-        return reply.code(409).send({ error: 'a busca do histórico está em andamento — espere terminar pra trocar a OAB' });
-      // sem saber se o escritório tem outras OABs, não apaga nada (o banco pode só ter oscilado)
-      const est = await estadoOabs();
-      const extrasC = est === 'sim' ? await oabsExtrasEstrito(u.tenant_id) : [];
-      if (est === 'incerto' || !extrasC)
-        return reply.code(503).send({ error: 'não consegui conferir as OABs do escritório agora — tente de novo em instantes' });
-      // a nova principal já era uma adicional: ela só muda de lugar, as publicações dela ficam como estão
-      promovida = extrasC.find((e) => refOab(e.numero, e.uf) === refOab(oab, uf)) ?? null;
-      if (antes.oab_numero && extrasC.length) {
-        // com outras OABs no escritório, só as publicações da principal antiga saem (as das outras ficam)
-        const okLimpa = await removerPublicacoesDaOab(u.tenant_id, refOab(antes.oab_numero, antes.oab_uf), true);
-        if (!okLimpa) return reply.code(500).send({ error: 'não consegui limpar as publicações da OAB anterior — tente de novo em instantes' });
-      } else {
-        await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+    // sem saber qual é a OAB de hoje, não troca nada (trocaria sem limpar as publicações da anterior)
+    if (eAntes)
+      return faltaNoBanco(eAntes)
+        ? reply.code(400).send({ error: 'rode a migração das intimações no Supabase primeiro' })
+        : reply.code(503).send({ error: 'não consegui conferir a OAB atual agora — tente de novo em instantes' });
+    const mudou = !!antes && (antes.oab_numero !== oab || antes.oab_uf !== uf);
+    if (mudou && statusHistorico(u.tenant_id)?.rodando)
+      return reply.code(409).send({ error: 'a busca do histórico está em andamento — espere terminar pra trocar a OAB' });
+    // tudo na fila do escritório: nenhuma conferência grava publicação no meio da troca
+    const troca = await naFilaDoEscritorio(u.tenant_id, async (): Promise<{ code: number; error?: string }> => {
+      let promovida: { id: string } | null = null;
+      if (antes && mudou) {
+        // sem saber se o escritório tem outras OABs, não apaga nada (o banco pode só ter oscilado)
+        const est = await estadoOabs();
+        const extrasC = est === 'sim' ? await oabsExtrasEstrito(u.tenant_id) : [];
+        if (est === 'incerto' || !extrasC)
+          return { code: 503, error: 'não consegui conferir as OABs do escritório agora — tente de novo em instantes' };
+        // a nova principal já era uma adicional: ela só muda de lugar, as publicações dela ficam como estão
+        promovida = extrasC.find((e) => refOab(e.numero, e.uf) === refOab(oab, uf)) ?? null;
+        const refAntiga = antes.oab_numero ? refOab(antes.oab_numero, antes.oab_uf) : null;
+        if (refAntiga && extrasC.length) {
+          // com outras OABs no escritório, só as publicações da principal antiga saem (as das outras ficam).
+          // Se a antiga também está na lista de adicionais, ela continua no escritório: não apaga nada dela.
+          if (!extrasC.some((e) => refOab(e.numero, e.uf) === refAntiga)) {
+            const okLimpa = await removerPublicacoesDaOabNaFila(u.tenant_id, refAntiga, true);
+            if (!okLimpa) return { code: 500, error: 'não consegui limpar as publicações da OAB anterior — tente de novo em instantes' };
+          }
+        } else {
+          await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+          esquecerConferidas(u.tenant_id);
+        }
       }
-    }
-    const { error } = await db
-      .from('tenants')
-      .update({ oab_numero: oab, oab_uf: uf })
-      .eq('id', u.tenant_id);
-    if (error)
-      return reply.code(400).send({ error: 'rode a migração das intimações no Supabase primeiro' });
-    if (promovida) {
-      const { error: eP } = await db.from('crm_oabs').delete().eq('id', promovida.id).eq('tenant_id', u.tenant_id);
-      if (eP) logger.warn({ error: eP, tenant: u.tenant_id }, 'OAB promovida a principal continuou também como adicional (remover depois não apaga publicação)');
-    }
+      const { error } = await db
+        .from('tenants')
+        .update({ oab_numero: oab, oab_uf: uf })
+        .eq('id', u.tenant_id);
+      if (error)
+        return faltaNoBanco(error)
+          ? { code: 400, error: 'rode a migração das intimações no Supabase primeiro' }
+          : { code: 500, error: 'não consegui salvar a OAB nova — tente de novo em instantes' };
+      if (promovida) {
+        const { error: eP } = await db.from('crm_oabs').delete().eq('id', promovida.id).eq('tenant_id', u.tenant_id);
+        if (eP) logger.warn({ error: eP, tenant: u.tenant_id }, 'OAB promovida a principal continuou também como adicional (remover depois não apaga publicação)');
+      }
+      return { code: 200 };
+    });
+    if (troca.code !== 200) return reply.code(troca.code).send({ error: troca.error });
     // primeira sincronização em background — a tela mostra "buscando"
     const { data: t } = await db
       .from('tenants')
@@ -1226,18 +1249,22 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(409).send({ error: 'a busca do histórico está em andamento — espere terminar pra desativar o radar' });
     // desligar o radar tira também as OABs adicionais (senão voltariam a buscar sozinhas ao religar).
     // Primeiro o cadastro delas, pra rotina parar de buscar; se o banco não responder, nada é apagado.
-    const estD = await estadoOabs();
-    if (estD === 'incerto') return reply.code(503).send({ error: 'não consegui conferir as OABs do escritório agora — tente de novo em instantes' });
-    if (estD === 'sim') {
-      const { error: eX } = await db.from('crm_oabs').delete().eq('tenant_id', u.tenant_id);
-      if (eX) return reply.code(500).send({ error: 'não consegui remover as OABs adicionais — tente de novo em instantes' });
-    }
-    await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
-    const { error } = await db
-      .from('tenants')
-      .update({ oab_numero: null, oab_uf: null })
-      .eq('id', u.tenant_id);
-    if (error) return reply.code(500).send({ error: error.message });
+    const fim = await naFilaDoEscritorio(u.tenant_id, async (): Promise<{ code: number; error?: string }> => {
+      const estD = await estadoOabs();
+      if (estD === 'incerto') return { code: 503, error: 'não consegui conferir as OABs do escritório agora — tente de novo em instantes' };
+      if (estD === 'sim') {
+        const { error: eX } = await db.from('crm_oabs').delete().eq('tenant_id', u.tenant_id);
+        if (eX) return { code: 500, error: 'não consegui remover as OABs adicionais — tente de novo em instantes' };
+      }
+      await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+      esquecerConferidas(u.tenant_id);
+      const { error } = await db
+        .from('tenants')
+        .update({ oab_numero: null, oab_uf: null })
+        .eq('id', u.tenant_id);
+      return error ? { code: 500, error: error.message } : { code: 200 };
+    });
+    if (fim.code !== 200) return reply.code(fim.code).send({ error: fim.error });
     return reply.send({ ok: true });
   });
 
@@ -1336,19 +1363,24 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(409).send({ error: 'a busca do histórico está em andamento — espere terminar pra remover a OAB' });
     const { data: tn, error: eTn } = await db.from('tenants').select('oab_numero, oab_uf').eq('id', u.tenant_id).maybeSingle();
     if (eTn) return reply.code(503).send({ error: 'não consegui conferir agora — tente de novo em instantes' });
-    // primeiro o cadastro (pra rotina parar de buscar), depois as publicações que só ela encontrou
-    const { error: eD } = await db.from('crm_oabs').delete().eq('id', id).eq('tenant_id', u.tenant_id);
-    if (eD) return reply.code(500).send({ error: 'não consegui remover a OAB — tente de novo em instantes' });
     const refDela = refOab((o as any).numero, (o as any).uf);
-    // se por acaso ela também é a principal do escritório, as publicações continuam valendo: não apaga nada
-    const limpou = tn?.oab_numero && refOab(tn.oab_numero, tn.oab_uf) === refDela ? true : await removerPublicacoesDaOab(u.tenant_id, refDela);
-    return reply.send({ ok: true, ...(limpou ? {} : { aviso: 'A OAB foi removida, mas algumas publicações dela podem ter ficado na lista.' }) });
+    // na fila do escritório: primeiro o cadastro (pra rotina parar de buscar), depois as publicações que só ela encontrou
+    const fimR = await naFilaDoEscritorio(u.tenant_id, async (): Promise<{ code: number; limpou?: boolean }> => {
+      const { error: eD } = await db.from('crm_oabs').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+      if (eD) return { code: 500 };
+      // se por acaso ela também é a principal do escritório, as publicações continuam valendo: não apaga nada
+      const limpou = tn?.oab_numero && refOab(tn.oab_numero, tn.oab_uf) === refDela ? true : await removerPublicacoesDaOabNaFila(u.tenant_id, refDela);
+      return { code: 200, limpou };
+    });
+    if (fimR.code !== 200) return reply.code(500).send({ error: 'não consegui remover a OAB — tente de novo em instantes' });
+    return reply.send({ ok: true, ...(fimR.limpou ? {} : { aviso: 'A OAB foi removida, mas algumas publicações dela podem ter ficado na lista.' }) });
   });
 
   // Conferência manual ("Verificar agora"): uma por vez por escritório e com intervalo mínimo — cada clique
   // consulta o Diário pra todas as OABs do escritório, e o servidor inteiro sai pelo mesmo endereço.
   const syncManual = new Map<string, { rodando: boolean; fim: number }>();
-  const SYNC_MIN_MS = Number.isFinite(Number(process.env.DJEN_SYNC_MIN_MS)) && process.env.DJEN_SYNC_MIN_MS !== undefined ? Math.max(0, Number(process.env.DJEN_SYNC_MIN_MS)) : 60_000;
+  const syncBruto = String(process.env.DJEN_SYNC_MIN_MS ?? '').trim(); // só os testes mexem nisso
+  const SYNC_MIN_MS = process.env.NODE_ENV !== 'production' && syncBruto !== '' && Number.isFinite(Number(syncBruto)) ? Math.max(0, Number(syncBruto)) : 60_000;
   app.post('/api/crm/intimacoes/sync', async (req, reply) => {
     const u = await auth(req, reply);
     if (!u) return;

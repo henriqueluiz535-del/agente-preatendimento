@@ -22,7 +22,7 @@ async function abrir(b, o) {
     if (/\/mensagens$/.test(u)) return J(r, { mensagens: [] });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => irPara('funil')); await pg.waitForTimeout(900);
   return { pg, st, ctx, leads };

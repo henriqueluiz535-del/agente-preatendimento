@@ -57,7 +57,7 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   ./subir-inpi.sh pendente > "$O/subir-inpi2.txt" 2>&1; roda inpi-pendente node t-inpi.mjs pendente
   pkill -f "$S/inpi/fake" 2>/dev/null; [ -f "$S/inpi/inpi-app.pid" ] && kill $(cat "$S/inpi/inpi-app.pid") 2>/dev/null
   cd "$S/oab"; DJEN_CICLO_MS=2000 ./subir-oab.sh migrado > "$O/subir-oab1.txt" 2>&1; roda oab-migrado node t-oab.mjs migrado
-  ./subir-oab.sh pendente > "$O/subir-oab2.txt" 2>&1; roda oab-pendente node t-oab.mjs pendente
+  DJEN_SYNC_MIN_MS=60000 ./subir-oab.sh pendente > "$O/subir-oab2.txt" 2>&1; roda oab-pendente node t-oab.mjs pendente
   pkill -f "$S/oab/fake" 2>/dev/null; [ -f "$S/oab/oab-app.pid" ] && kill $(cat "$S/oab/oab-app.pid") 2>/dev/null
   cd "$S/asaas"
   # a IA de mentira usa a porta 54600, que o sistema às vezes empresta por um instante a outra conexão:

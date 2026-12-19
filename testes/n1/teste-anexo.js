@@ -31,7 +31,7 @@ async function abrir(b, o) {
     if ((mm = u.match(/^\/api\/crm\/comentarios\/(\w+)\/anexo\/(\d)$/))) { st.baixou.push([mm[1], mm[2], r.request().headers()['authorization']]); return r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment; filename="arquivo.pdf"' }, body: PDF }); }
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => irPara('demandas')); await pg.waitForTimeout(900);
   await pg.evaluate(() => abrirDemanda('d1')); await pg.waitForTimeout(800);

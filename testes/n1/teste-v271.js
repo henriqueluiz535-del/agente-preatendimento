@@ -21,7 +21,7 @@ async function abrir(b, vp, eu) {
     if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
     if (u === '/api/crm/leads') o = { leads: [] };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Francisco Mendes'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'Francisco Mendes'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1500);
   return { pg, erros };
 }
@@ -82,7 +82,7 @@ async function abrir(b, vp, eu) {
   // nome comprido não empurra a engrenagem pra fora
   { const pg = await (await b.newContext({ viewport: { width: 1366, height: 700 } })).newPage();
     await pg.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(new URL(r.request().url()).pathname === '/api/crm/eu' ? { admin: true, papel: 'admin' } : { ok: true }) }));
-    await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'HENRIQUECER Assessoria Digital'); localStorage.setItem('crm_esc', 'HENRIQUECER Assessoria Digital para Advogados'); });
+    await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_nome', 'HENRIQUECER Assessoria Digital'); localStorage.setItem('crm_esc', 'HENRIQUECER Assessoria Digital para Advogados'); });
     await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
     const g = await pg.evaluate(() => { const r = document.querySelector('aside .pfgear').getBoundingClientRect(); const a = document.querySelector('aside').getBoundingClientRect(); return Math.round(a.right - r.right) });
     ok(g >= 12, 'nome comprido: engrenagem inteira, com ' + g + 'px de folga');

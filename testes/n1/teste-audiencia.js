@@ -33,7 +33,7 @@ async function abrir(b, o) {
     if (/\/demandas\/d1\/historico$/.test(u)) return J(r, { d3: true, eventos: [], comentarios: [] });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_esc', 'Mendes Advocacia'); localStorage.setItem('crm_cklok', '1'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_esc', 'Mendes Advocacia'); localStorage.setItem('crm_cklok', '1'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(2600);
   return { pg, st, ctx };
 }

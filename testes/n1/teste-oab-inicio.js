@@ -21,7 +21,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/intimacoes/config' && m === 'POST') { if (o.erro) return J(r, { error: o.erro }, 400); st.oab = { oab: body.oab, uf: body.uf }; return J(r, { ok: true }); }
     return J(r, { ok: true });
   });
-  await pg.addInitScript((a) => { if (a.tour) localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); (a.guardado || []).forEach(k => localStorage.setItem(k, '1')); }, { tour: o.tour, guardado: o.guardado });
+  await pg.addInitScript((a) => { if (a.tour) localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); (a.guardado || []).forEach(k => localStorage.setItem(k, '1')); }, { tour: o.tour, guardado: o.guardado });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(3200);
   return { pg, st, ctx };
 }

@@ -6631,7 +6631,7 @@ function oabsChips(i){
 function oabsListaHtml(){
   return oabsDoEscritorio().map(function(o){
     return '<div class="oabrow"><div class="oabid"><b>'+esc(o.oab)+'/'+esc(o.uf)+'</b>'+
-      (o.principal?' <span class="chip ipc">principal</span>':(o.buscando?' <span class="chip ipc am">buscando…</span>':''))+
+      (o.principal?' <span class="chip ipc">principal</span>':(o.buscando?' <span class="chip ipc am">buscando…</span>':(o.semResposta?' <span class="chip ipc am" title="O Diário ainda não respondeu pra esta OAB. O radar tenta de novo sozinho; confira se o número e a UF estão certos.">sem resposta do Diário</span>':'')))+
       '<div class="mini">'+(o.principal?'É ela que liga o radar':esc(o.nome||'Sem nome'))+'</div></div>'+
       (o.principal?'<button class="btn ghost sm" onclick="fecharModal();editarOabIntim()">Trocar</button>':
         '<button class="btn ghost sm" onclick="renomearOab(\\''+esc(o.id)+'\\')">Renomear</button><button class="btn ghost sm" style="color:var(--erro)" onclick="removerOab(\\''+esc(o.id)+'\\',this)">Remover</button>')+
@@ -6669,7 +6669,7 @@ function adicionarOab(){
       abrirOabs();
       if(INTIM_PG)desenhaIntimPg();
       // a busca roda em segundo plano: a lista se atualiza sozinha (sem atrapalhar quem está selecionando publicações)
-      [4000,10000,20000,40000].forEach(function(ms){setTimeout(function(){if(INTIM_PG&&!Object.keys(IP.sel).length&&!IP.offset)carregarIntimPg(false)},ms)});
+      [4000,10000,20000,40000].forEach(function(ms){setTimeout(function(){if(INTIM_PG&&!Object.keys(IP.sel).length&&!IP.offset&&!IP.trocando)carregarIntimPg(false)},ms)});
     })
     .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Adicionar OAB'}if(er)er.textContent=e.message});
 }
@@ -6708,8 +6708,8 @@ function desativarIntim(bt){
 function syncIntim(bt){
   if(bt){bt.disabled=true}
   api('/api/crm/intimacoes/sync',{method:'POST'})
-    .then(function(d){toast(d.novas?('⚖️ '+d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');carregarIntimacoes()})
-    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+    .then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');else toast(d.novas?('⚖️ '+d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');carregarIntimacoes()})
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro');carregarIntimacoes()});
 }
 function abrirIntimacao(ix){
   var i=listaIntim()[ix];if(!i)return;
@@ -6929,8 +6929,8 @@ function loteIntim(acao,bt){
 function syncIntimPg(bt){
   if(bt)bt.disabled=true;
   api('/api/crm/intimacoes/sync',{method:'POST'})
-    .then(function(d){toast(d.novas?(d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');renderIntimPg()})
-    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+    .then(function(d){if(d&&d.aviso)toast(d.aviso,'erro');else toast(d.novas?(d.novas+' intimação(ões) nova(s)!'):'Consulta feita — sem novidade');renderIntimPg()})
+    .catch(function(e){toast(e.message,'erro');renderIntimPg()});
 }
 // ----- "Não é meu" -----
 function naoEMeu(ix){

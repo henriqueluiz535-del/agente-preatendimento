@@ -51,7 +51,7 @@ const PAG = process.env.PAG || 'crm-43.html';
         st.cpfSalvo = true; body.parcelas.forEach(id => { const p = st.parc.find(x => x.id === id); if (p) Object.assign(p, { asaas_id: 'pay_' + id, asaas_url: 'https://sandbox.asaas.com/i/pay_' + id, asaas_status: 'PENDING' }); }); return J(r, { ok: true, feitas: body.parcelas.map(id => ({ id })), falhas: [] }); }
       return J(r, { ok: true });
     });
-    await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
+    await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
     await pg.goto('http://localhost:8099/' + PAG); await pg.waitForTimeout(900);
     await pg.evaluate(() => irPara('financeiro')); await pg.waitForTimeout(700);
     return { pg, st, ctx };

@@ -21,7 +21,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/fin/relatorio') return J(r, { hoje: '2026-12-18', temLancamentos: false, mesAMes: [], totais: {}, categoriasDespesa: [], categoriasReceita: [], inadimplencia: { total: 0, parcelas: 0, clientes: 0, idade: [], lista: [] }, fluxo: { semanas: [] } });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => { irPara('financeiro') }); await pg.waitForTimeout(900);
   await pg.evaluate(() => modalParcela()); await pg.waitForTimeout(400);

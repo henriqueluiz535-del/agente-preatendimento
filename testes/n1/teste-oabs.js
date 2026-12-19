@@ -45,7 +45,7 @@ async function abrir(b, o) {
     return J(r, { ok: true });
   });
   pg.on('dialog', async d => { st.dialogos.push(d.message()); const resp = st.responder; st.responder = undefined; if (resp === false) await d.dismiss(); else await d.accept(typeof resp === 'string' ? resp : undefined); });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_oab_visto_u1', '1'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_oab_visto_u1', '1'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(2600);
   await pg.evaluate(() => irPara('intimacoes')); await pg.waitForTimeout(900);
   if (await pg.locator('.ipabas button', { hasText: 'Todas' }).count()) { await pg.locator('.ipabas button', { hasText: 'Todas' }).click(); await pg.waitForTimeout(600); }
@@ -137,11 +137,12 @@ const linhas = (pg) => pg.locator('.iprow').count();
   ok(await pg.locator('button', { hasText: 'Trocar OAB' }).isVisible() && await linhas(pg) === 2 && st.erros.length === 0, 'servidor antigo (sem a lista de OABs na resposta): a página abre normal, sem erro de JS', st.erros); await ctx.close();
 
   // ===== 8) limite, nome comprido, nome malicioso, histórico =====
-  const muitas = [PRINC].concat(Array.from({ length: 10 }, (_, i) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000000c' + i, ref: (50000 + i) + '/RJ', oab: String(50000 + i), uf: 'RJ', nome: i === 0 ? '<img src=x onerror="window.__x=1">' : i === 1 ? 'Dr. Maximiliano Albuquerque de Vasconcelos Cavalcanti Neto' : null, principal: false, buscando: false })));
+  const muitas = [PRINC].concat(Array.from({ length: 10 }, (_, i) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000000c' + i, ref: (50000 + i) + '/RJ', oab: String(50000 + i), uf: 'RJ', nome: i === 0 ? '<img src=x onerror="window.__x=1">' : i === 1 ? 'Dr. Maximiliano Albuquerque de Vasconcelos Cavalcanti Neto' : null, principal: false, buscando: false, semResposta: i === 2 })));
   ({ pg, st, ctx } = await abrir(b, { oabs: muitas, hist: { rodando: true, oabs: 11, janelas: 44, feitas: 6, novas: 3, falhas: 0 } }));
   ok(/6 de 44 buscas \(11 OABs\)/.test(await pg.locator('.iphist').innerText()), 'histórico com várias OABs: o progresso fala em buscas, não em meses', await pg.locator('.iphist').innerText());
   await pg.click('#ipOabsBt'); await pg.waitForTimeout(300);
   ok(await pg.locator('.oabrow').count() === 11 && await pg.locator('#oxBt').count() === 0 && /limite de 11 OABs/.test(await pg.locator('.modal').innerText()) && /menu Suporte/.test(await pg.locator('.modal').innerText()), 'no limite: lista as 11, tira o formulário e manda pro menu Suporte');
+  ok(/sem resposta do Diário/.test(await pg.locator('.oabrow').nth(3).innerText()) && !/sem resposta/.test(await pg.locator('.oabrow').nth(2).innerText()), 'OAB cuja primeira busca não concluiu aparece como "sem resposta do Diário" (as outras, não)');
   ok(await pg.evaluate(() => window.__x) === undefined && /<img src=x/.test(await pg.locator('.oabrow').nth(1).innerText()), 'nome com código malicioso aparece como texto, não roda');
   ok(st.erros.length === 0, 'limite: sem erro de JS', st.erros); await ctx.close();
 

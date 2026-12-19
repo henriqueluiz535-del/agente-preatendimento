@@ -35,7 +35,7 @@ async function abrir(b, o) {
     if ((mm = u.match(/^\/api\/crm\/fin\/mensalidades\/(\w+)\/encerrar$/))) { st.lista.find(y => y.id === mm[1]).ativo = false; return J(r, { ok: true }); }
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => { FIN.aba = 'honorarios'; irPara('financeiro') }); await pg.waitForTimeout(1100);
   return { pg, st, ctx };

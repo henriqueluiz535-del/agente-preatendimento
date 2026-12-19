@@ -26,8 +26,5 @@ update crm_intimacoes i
   from tenants t
  where t.id = i.tenant_id
    and i.oabs is null
-   and t.oab_numero is not null
-   and t.oab_uf is not null;
-
--- Filtro "só as publicações desta OAB" na página de Intimações.
-create index if not exists idx_intimacoes_oabs on crm_intimacoes using gin (oabs);
+   and regexp_replace(t.oab_numero, '\D', '', 'g') ~ '^[0-9]{2,8}$'
+   and upper(t.oab_uf) ~ '^[A-Z]{2}$';

@@ -15,7 +15,7 @@ const LOG = []; let FALHA = []; const pushes = [];
 const lista = (v) => v.replace(/^\{|\}$/g, '').split(',').filter(Boolean).map(s => s.replace(/^"|"$/g, ''));
 const cond = (k, expr) => { const m = expr.match(/^(not\.)?(eq|neq|in|is|lt|lte|gt|gte|ilike|cs)\.(.*)$/s); if (!m) return () => true; const [, neg, op, v] = m;
   return (r) => { const x = r[k]; let ok;
-    if (op === 'eq') ok = String(x) === v; else if (op === 'neq') ok = String(x) !== v; else if (op === 'in') ok = v.replace(/[()"]/g, '').split(',').includes(String(x));
+    if (op === 'eq') ok = (Array.isArray(x) ? '{' + x.join(',') + '}' : String(x)) === v; else if (op === 'neq') ok = String(x) !== v; else if (op === 'in') ok = v.replace(/[()"]/g, '').split(',').includes(String(x));
     else if (op === 'is') ok = v === 'null' ? x == null : String(x) === v; else if (op === 'cs') ok = Array.isArray(x) && lista(v).every(e => x.includes(e));
     else if (op === 'ilike') ok = x != null && new RegExp('^' + v.split(/[%*]/).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i').test(String(x));
     else { const a = String(x), b = String(v); ok = x != null && (op === 'lt' ? a < b : op === 'lte' ? a <= b : op === 'gt' ? a > b : a >= b); }
@@ -31,7 +31,9 @@ http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.o
   if (tab === '_falha') { FALHA = JSON.parse(b).tabs || []; return j({}); }
   if (tab === '_semear') { const p = JSON.parse(b); DB[p.tab].push({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...(PADRAO[p.tab] || {}), ...p.linha }); return j({}); }
   LOG.push(req.method + ' ' + decodeURIComponent(req.url).slice(0, 300));
-  if (FALHA.includes(tab) || FALHA.includes(req.method + ' ' + tab)) return j({ code: '57014', message: 'canceling statement due to statement timeout' }, 503);
+  // como o banco de verdade: endereço grande demais (lista enorme de ids num filtro) é recusado
+  if (req.url.length > 8000) return j({ message: 'URI too long' }, 414);
+  if (FALHA.includes(tab) || FALHA.includes(req.method + ' ' + tab)) return j({ code: '57014', message: 'canceling statement due to statement timeout' }, 500);
   const obj = String(req.headers.accept || '').includes('object+json');
   const send = (x, st, extra) => { if (obj && Array.isArray(x)) { if (!x.length) return j({ code: 'PGRST116', message: 'no rows' }, 406); x = x[0]; } j(x, st, extra); };
   if (tab === 'crm_sessoes') { const us = USERS[(q.get('token') || '').replace('eq.', '')]; return send(us ? [{ expira_em: '2099-01-01T00:00:00Z', crm_usuarios: { ...us, tenants: { ativo: true } } }] : []); }

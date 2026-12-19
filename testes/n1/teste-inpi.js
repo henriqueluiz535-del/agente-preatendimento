@@ -43,7 +43,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/inpi/publicacoes/lote') { let n = 0; st.pubs.forEach(p => { if (body.ids.includes(p.id)) { n++; if (body.acao === 'tratar') { p.tratada = true; p.lida = true; } if (body.acao === 'reabrir') p.tratada = false; if (body.acao === 'lida') p.lida = true; } }); return J(r, { ok: true, alteradas: n }); }
     return J(r, { ok: true });
   });
-  await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
+  await pg.addInitScript((claro) => { localStorage.setItem('crm_tour_visto', '2.7.15'); localStorage.setItem('crm_nov_visto', '2.7.15'); localStorage.setItem('crm_token', 't'); if (claro) localStorage.setItem('crm_tema', 'claro'); }, o.claro);
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   return { pg, st, ctx };
 }

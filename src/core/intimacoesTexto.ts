@@ -24,7 +24,9 @@ const limpo = (v: unknown): string => String(v ?? '').replace(/\s+/g, ' ').trim(
  * `linhas`: as publicações novas (até onde foram lidas); `total`: quantas entraram ao todo;
  * `oabs`: as OABs do escritório, a principal primeiro. Com uma OAB só, o texto não fala em nome de quem.
  */
-export function textoAvisoNovas(linhas: LinhaAviso[], total: number, oabs: OabNome[]): { titulo: string; corpo: string } {
+export function textoAvisoNovas(linhas: LinhaAviso[], total: number, oabsDoEscritorio: OabNome[]): { titulo: string; corpo: string } {
+  // a mesma OAB nunca conta duas vezes (senão sairia "em nome de João e João")
+  const oabs = oabsDoEscritorio.filter((o, i) => oabsDoEscritorio.findIndex((x) => x.ref === o.ref) === i);
   const n = Math.max(total, linhas.length, 1);
   const titulo = `⚖️ ${n > 1 ? n + ' intimações novas' : 'Intimação nova'} no Diário`;
   const varias = oabs.length > 1;
@@ -55,4 +57,25 @@ export function textoAvisoNovas(linhas: LinhaAviso[], total: number, oabs: OabNo
   }
   corpo = corpo.slice(0, 220) + ' — menu Intimações';
   return { titulo, corpo };
+}
+
+// ---------- a mesma comunicação publicada duas vezes ----------
+// O próprio Diário às vezes manda a MESMA comunicação com dois números de registro (ex.: uma endereçada aos
+// dois advogados e outra só a um deles). Pro advogado é uma coisa só. Duas comunicações são "a mesma" quando
+// têm o mesmo tribunal, o mesmo processo, a mesma data e o texto idêntico. Texto diferente = ato diferente:
+// nunca junta (podem ser dois prazos).
+export interface ItemDiario {
+  data?: string | null;
+  tribunal?: string | null;
+  processo?: string | null;
+  teor?: string | null;
+}
+
+/** Chave de "mesma comunicação", ou null quando não dá pra afirmar (sem processo, sem data ou sem texto). */
+export function chaveMesmaComunicacao(i: ItemDiario): string | null {
+  const proc = String(i.processo ?? '').replace(/\D/g, '');
+  const data = String(i.data ?? '').slice(0, 10);
+  const teor = String(i.teor ?? '').replace(/\s+/g, ' ').trim();
+  if (proc.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(data) || teor.length < 40) return null;
+  return [String(i.tribunal ?? '').trim().toUpperCase(), proc, data, teor].join('\u0001');
 }

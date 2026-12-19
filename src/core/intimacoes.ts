@@ -14,7 +14,7 @@
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { enviarPushTenant } from './push.js';
-import { textoAvisoNovas, type OabNome } from './intimacoesTexto.js';
+import { textoAvisoNovas, chaveMesmaComunicacao, type OabNome, type LinhaAviso } from './intimacoesTexto.js';
 
 // (DJEN_URL_BASE e DJEN_CICLO_MS só existem pros testes — um Diário de mentira e uma varredura sem
 // esperar horas. Em produção são ignorados, pra uma variável esquecida não desligar o radar de ninguém.)
@@ -230,6 +230,8 @@ export function naFilaDoEscritorio<T>(tenantId: string, fn: () => Promise<T>): P
 
 /** OABs (escritório|ref) já conferidas com sucesso desde que o servidor subiu. */
 const jaConferidas = new Set<string>();
+/** Publicação nova à espera do aviso único do escritório (com o que já se sabe dela, caso a releitura falhe). */
+type NovaPraAvisar = LinhaAviso & { id: string };
 /** As publicações de uma OAB (ou de todas do escritório) saíram: a próxima busca dela volta a ser "a primeira". */
 export function esquecerConferidas(tenantId: string, ref?: string): void {
   if (ref) jaConferidas.delete(`${tenantId}|${ref}`);
@@ -363,6 +365,62 @@ export function removerPublicacoesDaOab(tenantId: string, ref: string, comSemMar
   return naFilaDoEscritorio(tenantId, () => removerPublicacoesDaOabNaFila(tenantId, ref, comSemMarca));
 }
 
+/**
+ * Tira do lote as comunicações que são "a mesma" de outra (mesmo tribunal, processo, data e texto idêntico —
+ * o Diário às vezes publica duas vezes, com números de registro diferentes). Devolve o que gravar e os
+ * djen_id das que JÁ ESTÃO no banco e correspondem às descartadas (pra ganharem a marca desta OAB).
+ * Na dúvida (banco não respondeu), não descarta nada: no máximo fica uma linha repetida, nunca uma a menos.
+ * (Chamar de dentro da fila do escritório.)
+ */
+async function separarRepetidas(
+  tenantId: string,
+  itens: IntimacaoNormalizada[],
+): Promise<{ gravar: IntimacaoNormalizada[]; jaNoBanco: string[] }> {
+  // 1) dentro do próprio lote: fica a primeira
+  const doLote = new Map<string, string>();
+  const semRepetir: IntimacaoNormalizada[] = [];
+  for (const i of itens) {
+    const k = chaveMesmaComunicacao(i);
+    if (k) {
+      const ja = doLote.get(k);
+      if (ja && ja !== i.djen_id) continue;
+      doLote.set(k, i.djen_id);
+    }
+    semRepetir.push(i);
+  }
+  // 2) contra o que já está gravado (mesmos processos, mesmas datas)
+  const comChave = semRepetir.filter((i) => chaveMesmaComunicacao(i));
+  if (!comChave.length) return { gravar: semRepetir, jaNoBanco: [] };
+  const procs = [...new Set(comChave.map((i) => String(i.processo)))];
+  const datas = comChave.map((i) => String(i.data)).sort();
+  const noBanco = new Map<string, string>();
+  for (let a = 0; a < procs.length; a += 100) {
+    const { data, error } = await db
+      .from('crm_intimacoes')
+      .select('djen_id, data, tribunal, processo, teor')
+      .eq('tenant_id', tenantId)
+      .in('processo', procs.slice(a, a + 100))
+      .gte('data', datas[0])
+      .lte('data', datas[datas.length - 1])
+      .order('created_at', { ascending: true })
+      .limit(1000);
+    if (error) return { gravar: semRepetir, jaNoBanco: [] };
+    for (const r of (data ?? []) as any[]) {
+      const k = chaveMesmaComunicacao(r);
+      if (k && !noBanco.has(k)) noBanco.set(k, String(r.djen_id));
+    }
+  }
+  const gravar: IntimacaoNormalizada[] = [];
+  const jaNoBanco: string[] = [];
+  for (const i of semRepetir) {
+    const k = chaveMesmaComunicacao(i);
+    const igual = k ? noBanco.get(k) : undefined;
+    if (igual && igual !== i.djen_id) jaNoBanco.push(igual);
+    else gravar.push(i);
+  }
+  return { gravar, jaNoBanco };
+}
+
 /** Monta as linhas pro banco: marca ignoradas e, no histórico, já tratadas. */
 async function montarLinhas(
   tenantId: string,
@@ -408,7 +466,7 @@ export async function sincronizarIntimacoes(
   },
   extra?: OabExtra | null,
   rotular = false,
-  coletar?: string[],
+  coletar?: NovaPraAvisar[],
 ): Promise<number> {
   const oab = String((extra ? extra.numero : tenant.oab_numero) ?? '').replace(/\D/g, '');
   const uf = String((extra ? extra.uf : tenant.oab_uf) ?? '').toUpperCase();
@@ -464,20 +522,25 @@ export async function sincronizarIntimacoes(
     }
     let inseridas: any[] = [];
     if (itens.length) {
-      const linhas = await montarLinhas(tenant.id, itens, { ref });
-      const up = await db
-        .from('crm_intimacoes')
-        .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
-        .select('id, djen_id, processo, tribunal');
-      if (up.error) {
-        logger.warn({ error: up.error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
-        return { n: -2 };
+      // a mesma comunicação publicada duas vezes pelo Diário entra uma vez só
+      const { gravar, jaNoBanco } = await separarRepetidas(tenant.id, itens);
+      if (gravar.length) {
+        const linhas = await montarLinhas(tenant.id, gravar, { ref });
+        const up = await db
+          .from('crm_intimacoes')
+          .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
+          .select('id, djen_id, processo, tribunal');
+        if (up.error) {
+          logger.warn({ error: up.error, tenant: tenant.id }, 'Falha ao gravar intimações (migração pendente?)');
+          return { n: -2 };
+        }
+        inseridas = up.data ?? [];
       }
-      inseridas = up.data ?? [];
-      // as que já estavam no banco (achadas antes por outra OAB do escritório) ganham a marca desta
+      // as que já estavam no banco (achadas antes por outra OAB do escritório, ou iguais a uma já gravada)
+      // ganham a marca desta
       if (ref) {
         const novasIds = new Set(inseridas.map((x: any) => String(x.djen_id)));
-        const jaTinha = itens.map((x) => x.djen_id).filter((id) => !novasIds.has(id));
+        const jaTinha = [...new Set(gravar.map((x) => x.djen_id).filter((id) => !novasIds.has(id)).concat(jaNoBanco))];
         if (jaTinha.length && !(await marcarOab(tenant.id, jaTinha, ref))) return { n: -2 };
       }
     }
@@ -497,7 +560,7 @@ export async function sincronizarIntimacoes(
   if (novas > 0 && !primeiraSync) {
     // Quem confere o escritório inteiro junta as novas de todas as OABs e manda UM aviso no fim
     // (sincronizarEscritorio). Chamada avulsa, de uma OAB só, avisa aqui mesmo.
-    if (coletar) coletar.push(...valem.map((x: any) => String(x.id)));
+    if (coletar) coletar.push(...valem.map((x: any) => ({ id: String(x.id), tribunal: x.tribunal ?? null, processo: x.processo ?? null, oabs: ref ? [ref] : [] })));
     else {
       const oabsAviso: OabNome[] = ref ? [{ ref, nome: extra?.nome ?? null }] : [];
       const { titulo, corpo } = textoAvisoNovas(valem.map((x: any) => ({ tribunal: x.tribunal, processo: x.processo, oabs: ref ? [ref] : [] })), novas, rotular && ref ? [...oabsAviso, { ref: '', nome: null }] : oabsAviso);
@@ -517,28 +580,41 @@ export async function nomeDaPrincipal(tenantId: string): Promise<string | null> 
 
 /**
  * UM aviso pelas publicações novas do escritório nesta conferência, dizendo em nome de quem cada uma está.
- * A publicação que cita dois advogados do escritório conta uma vez só. Nunca lança.
+ * A publicação que cita dois advogados do escritório conta uma vez só. Nunca lança nem segura quem chamou:
+ * o envio ao celular segue em segundo plano (um aparelho lento não pode parar o radar).
  */
 async function avisarNovasDoEscritorio(
   tenant: { id: string; oab_numero?: string | null; oab_uf?: string | null },
-  ids: string[],
+  novas: NovaPraAvisar[],
   extras: OabExtra[],
 ): Promise<void> {
   try {
-    const unicos = [...new Set(ids)];
-    if (!unicos.length) return;
-    // relê do banco: a esta altura cada publicação já tem a marca de TODAS as OABs que a encontraram
-    const { data } = await db
-      .from('crm_intimacoes')
-      .select('id, processo, tribunal, oabs')
-      .eq('tenant_id', tenant.id)
-      .in('id', unicos.slice(0, 150))
-      .order('data', { ascending: false });
+    const porId = new Map<string, NovaPraAvisar>();
+    for (const n of novas) if (!porId.has(n.id)) porId.set(n.id, n);
+    if (!porId.size) return;
+    let linhas: LinhaAviso[] = [...porId.values()];
+    let total = porId.size;
+    // depois da migração, relê do banco: a esta altura cada publicação já tem a marca de TODAS as OABs que a
+    // encontraram. Se a releitura falhar, vale o que foi coletado (o aviso sai do mesmo jeito).
+    if (await temOabsExtras()) {
+      const { data, error } = await db
+        .from('crm_intimacoes')
+        .select('id, processo, tribunal, oabs')
+        .eq('tenant_id', tenant.id)
+        .in('id', [...porId.keys()].slice(0, 150))
+        .order('data', { ascending: false });
+      if (!error) {
+        // publicação que saiu no meio do caminho (OAB removida, radar desligado) não é anunciada
+        if (porId.size <= 150) total = (data ?? []).length;
+        linhas = (data ?? []) as any[];
+        if (!linhas.length) return;
+      }
+    }
     const oabs: OabNome[] = [{ ref: refOab(tenant.oab_numero, tenant.oab_uf), nome: extras.length ? await nomeDaPrincipal(tenant.id) : null }].concat(
       extras.map((e) => ({ ref: refOab(e.numero, e.uf), nome: e.nome ?? null })),
     );
-    const { titulo, corpo } = textoAvisoNovas((data ?? []) as any[], unicos.length, oabs);
-    await enviarPushTenant(tenant.id, 'intimacao', titulo, corpo);
+    const { titulo, corpo } = textoAvisoNovas(linhas, total, oabs);
+    enviarPushTenant(tenant.id, 'intimacao', titulo, corpo).catch(() => {});
   } catch (err) {
     logger.warn({ err, tenant: tenant.id }, 'Falha ao avisar das publicações novas (seguindo normalmente)');
   }
@@ -559,17 +635,22 @@ export async function sincronizarEscritorio(tenant: {
   const extras = comOabs ? await oabsExtrasEstrito(tenant.id) : [];
   const falharam: string[] = [];
   let novas = 0;
-  const paraAvisar: string[] = []; // as novas de todas as OABs: um aviso só, no fim
-  const principal = await sincronizarIntimacoes(tenant, null, (extras ?? []).length > 0, paraAvisar);
-  if (principal > 0) novas += principal;
-  if (!extras) falharam.push('?');
-  for (const e of extras ?? []) {
-    await pausa();
-    const n = await sincronizarIntimacoes(tenant, e, true, paraAvisar);
-    if (n < 0) falharam.push(refOab(e.numero, e.uf));
-    else novas += n;
+  const paraAvisar: NovaPraAvisar[] = []; // as novas de todas as OABs: um aviso só, no fim
+  let principal = -1;
+  try {
+    principal = await sincronizarIntimacoes(tenant, null, (extras ?? []).length > 0, paraAvisar);
+    if (principal > 0) novas += principal;
+    if (!extras) falharam.push('?');
+    for (const e of extras ?? []) {
+      await pausa();
+      const n = await sincronizarIntimacoes(tenant, e, true, paraAvisar);
+      if (n < 0) falharam.push(refOab(e.numero, e.uf));
+      else novas += n;
+    }
+  } finally {
+    // o que já entrou é avisado mesmo que uma das OABs tenha dado erro no meio
+    if (paraAvisar.length) await avisarNovasDoEscritorio(tenant, paraAvisar, extras ?? []);
   }
-  if (paraAvisar.length) await avisarNovasDoEscritorio(tenant, paraAvisar, extras ?? []);
   return { novas, principal, falharam };
 }
 
@@ -639,18 +720,23 @@ export function iniciarHistorico(
               if (vale === false) return -9;
               if (vale === null) return -1;
               if (ref && !(await marcarAntigasDaPrincipal(tenant.id))) return -1;
-              const linhas = await montarLinhas(tenant.id, itens, { historicoAntesDe: corteTratadas, ref });
-              const { data, error } = await db
-                .from('crm_intimacoes')
-                .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
-                .select('id, djen_id');
-              if (error) return -1;
+              const { gravar, jaNoBanco } = await separarRepetidas(tenant.id, itens);
+              let data: any[] = [];
+              if (gravar.length) {
+                const linhas = await montarLinhas(tenant.id, gravar, { historicoAntesDe: corteTratadas, ref });
+                const up = await db
+                  .from('crm_intimacoes')
+                  .upsert(linhas, { onConflict: 'tenant_id,djen_id', ignoreDuplicates: true })
+                  .select('id, djen_id');
+                if (up.error) return -1;
+                data = up.data ?? [];
+              }
               if (ref) {
-                const novasIds = new Set((data ?? []).map((x: any) => String(x.djen_id)));
-                const jaTinha = itens.map((x) => x.djen_id).filter((id) => !novasIds.has(id));
+                const novasIds = new Set(data.map((x: any) => String(x.djen_id)));
+                const jaTinha = [...new Set(gravar.map((x) => x.djen_id).filter((id) => !novasIds.has(id)).concat(jaNoBanco))];
                 if (jaTinha.length && !(await marcarOab(tenant.id, jaTinha, ref))) return -1;
               }
-              return data?.length ?? 0;
+              return data.length;
             });
             if (r === -9) saiu = true;
             else if (r < 0) st.falhas++;

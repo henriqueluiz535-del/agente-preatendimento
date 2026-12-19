@@ -168,7 +168,7 @@ export async function enviarPushTenant(
         await sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           JSON.stringify({ titulo, corpo, tipo }),
-          { TTL: 3600 },
+          { TTL: 3600, timeout: 15_000 }, // aparelho/serviço que não responde em 15 s não segura os outros
         );
       } catch (err: any) {
         // 404/410 = inscrição morta (app desinstalado) — remove

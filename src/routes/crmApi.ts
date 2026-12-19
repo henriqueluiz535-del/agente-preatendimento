@@ -1224,17 +1224,19 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
           esquecerConferidas(u.tenant_id);
         }
       }
-      const { error } = await db
-        .from('tenants')
-        .update({ oab_numero: oab, oab_uf: uf })
-        .eq('id', u.tenant_id);
+      // número, UF e nome ("de quem é") numa gravação só: o nome acompanha a OAB — a promovida leva o dela, uma
+      // OAB nova começa sem nome, e reenviar a mesma OAB não mexe no nome. Se a coluna do nome ainda não existe
+      // (antes da atualização do banco), grava sem ela, como sempre foi.
+      const novo: Record<string, unknown> = { oab_numero: oab, oab_uf: uf };
+      if (mudou) novo.oab_nome = promovida?.nome ?? null;
+      let { error } = await db.from('tenants').update(novo).eq('id', u.tenant_id);
+      if (error && 'oab_nome' in novo && faltaNoBanco(error)) {
+        ({ error } = await db.from('tenants').update({ oab_numero: oab, oab_uf: uf }).eq('id', u.tenant_id));
+      }
       if (error)
         return faltaNoBanco(error)
           ? { code: 400, error: 'rode a migração das intimações no Supabase primeiro' }
           : { code: 500, error: 'não consegui salvar a OAB nova — tente de novo em instantes' };
-      // o nome ("de quem é") acompanha a OAB: a promovida leva o dela; uma OAB nova começa sem nome.
-      // (coluna opcional — se ainda não existir, o banco recusa e segue sem nome, como antes)
-      if (mudou) await db.from('tenants').update({ oab_nome: promovida?.nome ?? null }).eq('id', u.tenant_id);
       if (promovida) {
         const { error: eP } = await db.from('crm_oabs').delete().eq('id', promovida.id).eq('tenant_id', u.tenant_id);
         if (eP) logger.warn({ error: eP, tenant: u.tenant_id }, 'OAB promovida a principal continuou também como adicional (remover depois não apaga publicação)');

@@ -1065,6 +1065,7 @@ var NOVIDADES=[
   'Cada publicação mostra de qual OAB é. Se ela cita mais de um advogado do escritório, aparece uma vez só, com as duas marcas',
   'Filtro novo na lista: veja só as publicações de uma OAB',
   'Sem aviso repetido: a publicação que cita dois advogados do escritório gera um aviso só no celular, dizendo em nome de quem está (ex.: "em nome de Dr. Francisco e Dr. João"). Dê nome a cada OAB em "OABs do escritório"',
+  'O Diário às vezes publica a mesma comunicação duas vezes (mesmo processo, mesmo dia, texto idêntico). Agora ela entra uma vez só na lista. Se o texto for diferente, continua entrando separada, porque pode ser outro prazo',
   '"Buscar histórico" passa a percorrer todas as OABs do escritório'
  ]},
  {v:'2.7.14',data:'19/12/2026',titulo:'Parcelas com o valor já na lista',itens:[

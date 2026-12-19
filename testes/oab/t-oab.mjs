@@ -15,7 +15,7 @@ const ints = async (t) => (await db()).crm_intimacoes.filter(p => p.tenant_id ==
 const umaInt = async (djenId, t) => (await ints(t)).find(p => p.djen_id === djenId);
 const extras = async (t) => (await db()).crm_oabs.filter(o => o.tenant_id === (t || T));
 const avisos = async (t) => (await db()).pushes.filter(x => x === (t || T)).length;
-const pub = (id, dias, oabs, processo) => post(DJ + '/_publicar', { id, data: dia(dias), oabs, processo: processo || '000' + id.replace(/\D/g, '').padStart(4, '0') + '-11.2026.8.02.0001' });
+const pub = (id, dias, oabs, processo, texto) => post(DJ + '/_publicar', { id, data: dia(dias), oabs, processo: processo || '000' + id.replace(/\D/g, '').padStart(4, '0') + '-11.2026.8.02.0001', ...(texto ? { texto } : {}) });
 const ids = (lista) => lista.map(x => x.djen_id).sort().join(',');
 let r;
 
@@ -52,6 +52,14 @@ let r;
   a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '1', oabs: ['99999/SP', '11111/AL'] }], 1, [{ ref: '11111/AL', nome: 'Dr.\n  Francisco  ' + 'x'.repeat(80) }, { ref: '22222/AL', nome: null }]);
   ok(!/99999/.test(a.corpo) && !/\n/.test(a.corpo) && a.corpo.length < 140, 'OAB que não é do escritório não entra no texto; nome comprido ou com quebra de linha é aparado', a);
   ok(juntarNomes(['A']) === 'A' && juntarNomes(['A', 'B']) === 'A e B' && juntarNomes(['A', 'B', 'C']) === 'A, B e C', 'lista de nomes: "A", "A e B", "A, B e C"');
+  a = textoAvisoNovas([{ tribunal: 'TJAL', processo: '1', oabs: ['22222/AL'] }], 1, [{ ref: '22222/AL', nome: 'Dr. João' }, { ref: '22222/AL', nome: 'Dr. João' }, { ref: '11111/AL', nome: null }]);
+  ok(/em nome de Dr\. João —/.test(a.corpo), 'a mesma OAB listada duas vezes não vira "João e João"', a);
+  const { chaveMesmaComunicacao: ch } = await import('../../dist/core/intimacoesTexto.js');
+  const TX = 'Ficam as partes intimadas para se manifestarem no prazo de 15 (quinze) dias úteis.';
+  const base = { tribunal: 'TJAL', processo: '0700001-11.2026.8.02.0001', data: '2026-12-18', teor: TX };
+  ok(ch(base) !== null && ch(base) === ch({ ...base, processo: '07000011120268020001', tribunal: ' tjal ', teor: '  ' + TX.replace(/ /g, '  ') }), 'mesma comunicação: mesmo tribunal, processo (com ou sem máscara), data e texto');
+  ok(ch(base) !== ch({ ...base, teor: TX.replace('15 (quinze)', '5 (cinco)') }) && ch(base) !== ch({ ...base, data: '2026-12-19' }) && ch(base) !== ch({ ...base, processo: '0700002-11.2026.8.02.0001' }) && ch(base) !== ch({ ...base, tribunal: 'TRT19' }), 'texto, data, processo ou tribunal diferente = comunicação diferente (nunca junta dois prazos)');
+  ok(ch({ ...base, teor: 'Fica intimado.' }) === null && ch({ ...base, processo: null }) === null && ch({ ...base, data: null }) === null && ch({ ...base, teor: null }) === null, 'sem texto suficiente, sem processo ou sem data: não afirma que é a mesma (não junta)');
 }
 
 // O Diário de mentira: P1 só da principal; P2 cita os dois advogados; P3 só da Dra. Ana; P4 da suplementar em SP; PT2 do outro escritório
@@ -73,8 +81,12 @@ if (MODO === 'pendente') {
   r = await call('fran', 'DELETE', '/intimacoes/oabs/aaaaaaaa-0000-4000-8000-000000000099'); ok(r.st === 400, 'ANTES do SQL: remover OAB adicional responde 400', r);
   r = await call('fran', 'PATCH', '/intimacoes/oabs/principal', { nome: 'Dr. Francisco' }); ok(r.st === 400, 'ANTES do SQL: dar nome à OAB principal responde 400', r);
   r = await call('fran', 'POST', '/intimacoes/sync'); ok(r.st === 429 && /aguarde/.test(r.j.error), '"Verificar agora" duas vezes seguidas: a segunda é recusada (429) em vez de consultar o Diário de novo', r);
+  // a mesma comunicação publicada duas vezes pelo Diário (números diferentes, texto idêntico): entra uma vez só — isso vale já, sem SQL
+  const TXP = 'Ficam as partes intimadas, por seus advogados, para se manifestarem sobre o laudo pericial no prazo de 15 (quinze) dias úteis.';
+  await pub('DUP1', 3, ['11111/AL'], '0788888-88.2026.8.02.0001', TXP); await pub('DUP2', 3, ['11111/AL'], '0788888-88.2026.8.02.0001', TXP); await pub('DUP3', 3, ['11111/AL'], '0788888-88.2026.8.02.0001', TXP + ' Outro despacho.');
   r = await call('fran', 'POST', '/intimacoes/historico', { meses: 3 }); ok(r.st === 200 && r.j.historico.oabs === 1 && r.j.historico.janelas === 4, 'ANTES do SQL: o histórico busca só a principal (4 janelas pra 3 meses)', r);
   await ate(async () => !(await call('fran', 'GET', '/intimacoes/historico')).j.historico.rodando);
+  ok(ids((await ints()).filter(p => p.processo === '0788888-88.2026.8.02.0001')) === 'DUP1,DUP3', 'ANTES do SQL: comunicação repetida pelo Diário entra uma vez só; a de texto diferente entra separada', ids(await ints()));
   r = await call('fran', 'POST', '/intimacoes/config', { oab: '44444', uf: 'AL' }); await espera(500);
   ok(r.st === 200 && (await ints()).length === 0 && (await ints(T2)).length === 1, 'ANTES do SQL: trocar a OAB limpa as publicações do escritório, como hoje (o outro escritório fica intacto)', [r, (await ints()).length]);
   r = await call('fran', 'DELETE', '/intimacoes/config'); ok(r.st === 200 && (await db()).tenants.find(t => t.id === T).oab_numero === null, 'ANTES do SQL: desativar o radar continua funcionando', r);
@@ -198,6 +210,28 @@ ok(r.st === 400 && /limite/.test(r.j.error) && /3 OABs/.test(r.j.error) && (awai
 
 // escritório de dois sócios citados juntos em centenas de publicações: remover um deles não pode travar nem apagar as compartilhadas
 await ate(async () => (await extras(T2)).every(o => o.sincronizada_em), 15000);
+
+// O caso do Francisco: o MESMO processo chega duas vezes do Diário — uma comunicação endereçada aos dois advogados
+// e outra, idêntica, só a um deles (números de registro diferentes). Tem que entrar UMA vez e avisar UMA vez.
+const TXT = 'Ficam as partes intimadas, por seus advogados, para se manifestarem sobre o laudo pericial no prazo de 15 (quinze) dias úteis.';
+const PROC = '0755555-55.2026.8.26.0100';
+let av = await avisos(T2);
+await pub('DA', 0, ['77777/SP', '50000/RJ'], PROC, TXT); await pub('DB', 0, ['77777/SP'], PROC, TXT);
+await ate(async () => (await ints(T2)).some(p => p.processo === PROC && (p.oabs || []).length === 2)); await espera(2600);
+let iguais = (await ints(T2)).filter(p => p.processo === PROC);
+ok(iguais.length === 1 && JSON.stringify(iguais[0].oabs) === '["77777/SP","50000/RJ"]' && (await avisos(T2)) === av + 1, 'mesma comunicação publicada duas vezes (uma pros dois advogados, outra só pra um): UMA linha, com as duas marcas, e UM aviso', [iguais.map(p => [p.djen_id, p.oabs]), (await avisos(T2)) - av]);
+// na ordem inversa (a "só de um" chega antes): mesma coisa, e a marca do outro advogado entra na linha que ficou
+av = await avisos(T2);
+const PROC2 = '0766666-66.2026.8.26.0100';
+await pub('DC', 0, ['77777/SP'], PROC2, TXT); await pub('DD', 0, ['77777/SP', '50000/RJ'], PROC2, TXT);
+await ate(async () => (await ints(T2)).some(p => p.processo === PROC2 && (p.oabs || []).length === 2)); await espera(2600);
+iguais = (await ints(T2)).filter(p => p.processo === PROC2);
+ok(iguais.length === 1 && iguais[0].djen_id === 'DC' && JSON.stringify(iguais[0].oabs) === '["77777/SP","50000/RJ"]' && (await avisos(T2)) === av + 1, 'ordem inversa: fica a primeira, ganha a marca do outro advogado, e o aviso continua sendo um só', [iguais.map(p => [p.djen_id, p.oabs]), (await avisos(T2)) - av]);
+// mesmo processo, mesmo dia, TEXTO DIFERENTE = outro ato (pode ser outro prazo): entra separado e avisa
+av = await avisos(T2);
+await pub('DE', 0, ['77777/SP'], PROC, TXT.replace('15 (quinze)', '5 (cinco)'));
+await ate(async () => (await ints(T2)).some(p => p.djen_id === 'DE')); await espera(600);
+ok((await ints(T2)).filter(p => p.processo === PROC).length === 2 && (await avisos(T2)) === av + 1, 'mesmo processo e mesmo dia, mas texto diferente: é outra publicação — entra separada e avisa (não some prazo nenhum)', (await ints(T2)).filter(p => p.processo === PROC).map(p => p.djen_id));
 for (let i = 0; i < 320; i++) await post(PG + '/_semear', { tab: 'crm_intimacoes', linha: { tenant_id: T2, djen_id: 'LOTE' + i, data: dia(60), processo: '9' + String(i).padStart(6, '0') + '-00.2026.8.26.0001', tribunal: 'TJSP', oabs: ['77777/SP', '50000/RJ'] } });
 for (let i = 0; i < 5; i++) await post(PG + '/_semear', { tab: 'crm_intimacoes', linha: { tenant_id: T2, djen_id: 'SO' + i, data: dia(60), processo: '8' + String(i).padStart(6, '0') + '-00.2026.8.26.0001', tribunal: 'TJSP', oabs: ['50000/RJ'] } });
 const idRJ = (await extras(T2)).find(o => o.numero === '50000').id;

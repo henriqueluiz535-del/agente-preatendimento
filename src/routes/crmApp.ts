@@ -436,7 +436,6 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .aslinha.asfm{padding:8px 0;border-top:0}
 .aslinha.asfm+.aslinha.asfm{border-top:1px solid var(--linha)}
 .pop.fhres{margin:10px 0 0;font-variant-numeric:tabular-nums}
-input.calc{opacity:.72;cursor:default}
 .aset{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--linha)}
 .asetc{display:flex;align-items:center;gap:9px;padding-top:6px}
 .asetc b{font-size:13px;font-weight:600}
@@ -1056,7 +1055,7 @@ if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.j
 var VERSAO='2.7.14';
 var NOVIDADES=[
  {v:'2.7.14',data:'20/12/2026',titulo:'Parcelas com o valor já na lista',itens:[
-  'Honorários: com o valor total informado, a lista "Em quantas vezes" já mostra quanto fica cada parcela (ex.: 2x de R$ 2.500,00, 5x de R$ 1.000,00). O valor da parcela vem calculado; pra digitar o valor de cada parcela direto, deixe o valor total em branco',
+  'Honorários: com o valor total informado, a lista "Em quantas vezes" já mostra quanto fica cada parcela (ex.: 2x de R$ 2.500,00, 5x de R$ 1.000,00), sem campo pra preencher. Pra digitar o valor de cada parcela direto, deixe o valor total em branco',
   'Fechamento da venda: a lista de parcelas do restante também já mostra o valor de cada uma'
  ]},
  {v:'2.7.13',data:'19/12/2026',titulo:'Audiências, cobrança mensal e atendimento transferido',itens:[
@@ -2622,7 +2621,7 @@ function modalFechamento(lead){
   if(fin){
     h+='<label>O restante fica em</label><select id="f_n" onchange="fhMudou(1)"><option value="0">Não lançar parcelas agora</option><option value="1">1 parcela</option>'+
       VEZES_PARC.slice(1).map(function(n){return '<option value="'+n+'">'+n+'x (uma por mês)</option>'}).join('')+'</select>'+
-    '<div class="duo fhd hidden" id="f_pl"><div><label id="f_vp_l">Valor da parcela (R$)</label><input id="f_vp" type="number" min="0" step="0.01" oninput="fhMudou(0)"/></div>'+
+    '<div class="duo fhd hidden" id="f_pl"><div><label>Valor da parcela (R$)</label><input id="f_vp" type="number" min="0" step="0.01" oninput="fhMudou(0)"/></div>'+
     '<div><label>1º vencimento</label><input id="f_venc" type="date" value="'+fhVenc(hojeISOf(),1)+'" onchange="fhMudou(0)"/></div></div>'+
     '<div class="pop fhres hidden" id="f_res"></div>'+
     '<label class="asck hidden" id="f_ckent_l" style="margin-top:10px"><input type="checkbox" id="f_ckent" checked/><span id="f_ckent_t"></span></label>'+
@@ -2654,7 +2653,7 @@ function fhMudou(recalc){
   if(vp&&n>0&&rest>0)vp.value=(Math.round(rest/n*100)/100).toFixed(2);
   else if(recalc&&vp&&n>0)vp.value='';
   vezesPintar(sel,rest,['1 parcela','1 parcela de ']);
-  parcelaCalc(vp,document.getElementById('f_vp_l'),rest>0,'Valor da parcela');
+  parcelaCalc(vp,rest>0);
   var v=numF('f_vp'),venc=(document.getElementById('f_venc')||{}).value||'';
   var t='';
   if(n<1){if(rest>0)t='Restam <b>'+brl(rest)+'</b> sem parcela lançada. Escolha acima em quantas vezes fica.'}
@@ -5283,10 +5282,12 @@ function vezesPintar(sel,rest,umaSo){
     if(o.textContent!==tx)o.textContent=tx;
   }
 }
-// valor da parcela: calculado sozinho (travado) quando há um valor a dividir; digitável quando não há
-function parcelaCalc(inp,lbl,trava,nome){
-  if(inp){inp.readOnly=!!trava;inp.classList.toggle('calc',!!trava);inp.tabIndex=trava?-1:0}
-  if(lbl)lbl.textContent=nome+(trava?' — calculado':' (R$)');
+// valor da parcela: com um valor a dividir, é só a conta (o campo some: o valor já está na lista de vezes e no resumo);
+// sem valor a dividir, o campo aparece pra digitar quanto é cada parcela
+function parcelaCalc(inp,trava){
+  if(!inp)return;
+  inp.readOnly=!!trava;
+  if(inp.parentNode)inp.parentNode.classList.toggle('hidden',!!trava);
 }
 // divisão automática: quanto fica a última parcela pra soma fechar com o total (0 = não precisa de ajuste)
 function pcUltima(rest,n,v){
@@ -5307,7 +5308,7 @@ function modalParcela(leadId){
    '<div><label>Entrada (R$) — se houver</label><input id="pc_ent" type="number" min="0" step="0.01" placeholder="0" oninput="pcMudou(1)"/></div></div>'+
    '<label class="asck hidden" id="pc_entpg_l" style="margin-top:8px"><input type="checkbox" id="pc_entpg" onchange="pcMudou(0)"/> <span>A entrada já foi recebida</span></label>'+
    '<div class="duo"><div><label>Em quantas vezes</label><select id="pc_rep" onchange="pcMudou(1)">'+VEZES_PARC.map(function(n){return '<option value="'+n+'">'+(n===1?'À vista (1 parcela)':n+'x (uma por mês)')+'</option>'}).join('')+'</select></div>'+
-   '<div><label id="pc_valor_l">Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500" oninput="pcMudou(0)"/></div></div>'+
+   '<div><label>Valor de cada parcela (R$)</label><input id="pc_valor" type="number" min="0" step="0.01" placeholder="1500" oninput="pcMudou(0)"/></div></div>'+
    '<label>1º vencimento</label><input id="pc_venc" type="date" value="'+hojeISOf()+'" onchange="pcMudou(0)"/>'+
    '<div class="pop fhres hidden" id="pc_res"></div>'+
    (asaasPronto()&&ASA.podeEditar?'<label class="asck" style="margin-top:12px"><input type="checkbox" id="pc_asaas" checked onchange="document.getElementById(\\'pc_formaL\\').classList.toggle(\\'hidden\\',!this.checked)"/> Gerar a cobrança no Asaas</label>'+
@@ -5324,7 +5325,7 @@ function pcMudou(recalc){
   // com valor total, a parcela é sempre a conta (não se digita); sem total, digita-se o valor de cada parcela
   if(vp&&tot>0)vp.value=rest>0?(Math.round(rest/n*100)/100).toFixed(2):'';
   vezesPintar(sel,tot>0?rest:0,['À vista (1 parcela)','À vista — ']);
-  parcelaCalc(vp,document.getElementById('pc_valor_l'),tot>0,'Valor de cada parcela');
+  parcelaCalc(vp,tot>0);
   var v=numF('pc_valor'),venc=(document.getElementById('pc_venc')||{}).value||'',res=document.getElementById('pc_res');
   var el=document.getElementById('pc_entpg_l');if(el)el.classList.toggle('hidden',!(ent>0));
   var t='';

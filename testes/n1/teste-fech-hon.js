@@ -66,7 +66,7 @@ const PAG = process.env.PAG || 'crm-43.html';
   ok(/última em 28\/02\/2027/.test(await txt(pg, '#f_res')) && await pg.locator('#f_vp').inputValue() === '750.00', '2x a partir do dia 31: a última cai em 28/02 (mês curto), R$ 750 cada', await txt(pg, '#f_res'));
   const opsF = await pg.locator('#f_n option').evaluateAll(o => o.map(x => x.textContent.replace(/\u00a0/g, ' ')));
   ok(opsF[0] === 'Não lançar parcelas agora' && opsF[1] === '1 parcela de R$ 1.500,00' && opsF[2] === '2x de R$ 750,00' && opsF[3] === '3x de R$ 500,00', 'a lista de parcelas já mostra quanto fica cada uma (2x de R$ 750,00, 3x de R$ 500,00)', opsF.slice(0, 5));
-  ok(await pg.locator('#f_vp').evaluate(e => e.readOnly) && /calculado/.test(await pg.locator('#f_vp_l').innerText()), 'com valor a dividir, a parcela vem calculada e travada');
+  ok(!(await pg.locator('#f_vp').isVisible()) && await vis(pg, '#f_venc') && await pg.locator('#f_vp').inputValue() === '750.00', 'com valor a dividir, o campo da parcela some (a conta está na lista e no resumo); o 1º vencimento continua');
   await pg.selectOption('#f_n', '3');
   ok(await pg.locator('#f_vp').inputValue() === '500.00' && !/diferença/.test(await txt(pg, '#f_res')), 'trocar o nº de parcelas recalcula o valor');
   ok(!(await vis(pg, '#f_ckas_l')), 'módulo Asaas desligado: não oferece cobrança no Asaas');

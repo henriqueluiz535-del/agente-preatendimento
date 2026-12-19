@@ -61,7 +61,7 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   await pg.fill('#pc_total', '1000'); await pg.selectOption('#pc_rep', '3'); await pg.waitForTimeout(150);
   const ops3 = await pg.locator('#pc_rep option').evaluateAll(o => o.map(x => x.textContent.replace(/\u00a0/g, ' ')));
   ok(ops3[0] === 'À vista — R$ 1.000,00' && ops3[1] === '2x de R$ 500,00' && ops3[4] === '5x de R$ 200,00' && ops3[2] === '3x de R$ 333,33', 'com o valor total, a lista de vezes já mostra quanto fica cada parcela (2x de R$ 500,00, 5x de R$ 200,00…)', ops3.slice(0, 6));
-  ok(await pg.locator('#pc_valor').evaluate(e => e.readOnly) && /calculado/.test(await pg.locator('#pc_valor_l').innerText()) && await pg.locator('#pc_valor').inputValue() === '333.33', 'com o valor total, o valor da parcela vem calculado e travado (não se digita)');
+  ok(!(await pg.locator('#pc_valor').isVisible()) && await pg.locator('#pc_valor').inputValue() === '333.33' && await pg.locator('#pc_rep').evaluate(e => e.getBoundingClientRect().width > 300), 'com o valor total, o campo do valor da parcela some (a conta está na lista e no resumo) e a lista ocupa a linha toda');
   await pg.fill('#pc_ent', '400'); await pg.waitForTimeout(150);
   const ops4 = await pg.locator('#pc_rep option').evaluateAll(o => o.map(x => x.textContent.replace(/\u00a0/g, ' ')));
   ok(ops4[1] === '2x de R$ 300,00' && ops4[2] === '3x de R$ 200,00' && await pg.locator('#pc_valor').inputValue() === '200.00', 'com entrada, a lista divide só o que resta (R$ 600: 2x de R$ 300,00, 3x de R$ 200,00)', ops4.slice(0, 4));
@@ -74,11 +74,11 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   ({ pg, st, ctx } = await abrir(b));
   await pg.fill('#pc_valor', '800'); await pg.selectOption('#pc_rep', '4'); await pg.waitForTimeout(150);
   ok(/4x de R\$\s?800,00/.test(await res(pg)) && /Total lançado: R\$\s?3\.200,00/.test(await res(pg)), 'sem valor total: informar só o valor de cada parcela continua funcionando e mostra a soma');
-  ok(!(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'sem valor total: o campo da parcela fica livre e a lista não inventa valor');
+  ok(await pg.locator('#pc_valor').isVisible() && !(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'sem valor total: o campo da parcela aparece livre e a lista não inventa valor');
   await pg.fill('#pc_total', '1200'); await pg.waitForTimeout(150);
-  ok(await pg.locator('#pc_valor').inputValue() === '300.00' && await pg.locator('#pc_valor').evaluate(e => e.readOnly), 'digitou o total depois: a parcela passa a ser a conta (R$ 300,00) e trava');
+  ok(await pg.locator('#pc_valor').inputValue() === '300.00' && !(await pg.locator('#pc_valor').isVisible()) && /4x de R\$\s?300,00/.test(await res(pg)), 'digitou o total depois: a parcela passa a ser a conta (4x de R$ 300,00) e o campo some');
   await pg.fill('#pc_total', ''); await pg.waitForTimeout(150);
-  ok(!(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'apagou o total: o campo da parcela destrava e a lista volta ao normal');
+  ok(await pg.locator('#pc_valor').isVisible() && !(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'apagou o total: o campo da parcela volta e a lista volta ao normal');
   await pg.fill('#pc_valor', '800'); await pg.waitForTimeout(150);
   await pg.click('#pc_bt'); await pg.waitForTimeout(700);
   ok(st.posts.length === 1 && st.posts[0][2].valor === 800 && st.posts[0][2].repetir === 4, 'salva 4 parcelas de R$ 800', st.posts); await ctx.close();
@@ -112,6 +112,9 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   ({ pg, st, ctx } = await abrir(b, { w: 390, h: 844, cel: true }));
   await pg.fill('#pc_total', '7000'); await pg.fill('#pc_ent', '1000'); await pg.selectOption('#pc_rep', '12'); await pg.waitForTimeout(200);
   ok(await semRolagem(pg) && /12x de R\$\s?500,00/.test(await res(pg)) && st.erros.length === 0, 'celular (390): cabe na tela e calcula igual', await res(pg));
+  await pg.fill('#pc_total', '123456.78'); await pg.fill('#pc_ent', ''); await pg.selectOption('#pc_rep', '36'); await pg.waitForTimeout(200);
+  ok(await semRolagem(pg) && await pg.locator('#pc_rep').evaluate(e => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(e).font; return c.measureText(e.options[e.selectedIndex].textContent).width + 40 < e.getBoundingClientRect().width; }), 'celular: a opção escolhida cabe inteira na lista, mesmo com valor grande (36x de R$ 3.429,36)');
+  await pg.fill('#pc_total', '7000'); await pg.fill('#pc_ent', '1000'); await pg.selectOption('#pc_rep', '12'); await pg.waitForTimeout(200);
   await pg.screenshot({ path: S + '/fh/parc-2-celular.png' }); await ctx.close();
 
   // fechamento de venda: mesmas opções de vezes

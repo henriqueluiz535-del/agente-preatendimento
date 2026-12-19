@@ -1054,7 +1054,7 @@ var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
 var VERSAO='2.7.14';
 var NOVIDADES=[
- {v:'2.7.14',data:'20/12/2026',titulo:'Parcelas com o valor já na lista',itens:[
+ {v:'2.7.14',data:'19/12/2026',titulo:'Parcelas com o valor já na lista',itens:[
   'Honorários: com o valor total informado, a lista "Em quantas vezes" já mostra quanto fica cada parcela (ex.: 2x de R$ 2.500,00, 5x de R$ 1.000,00), sem campo pra preencher. Pra digitar o valor de cada parcela direto, deixe o valor total em branco',
   'Fechamento da venda: a lista de parcelas do restante também já mostra o valor de cada uma'
  ]},

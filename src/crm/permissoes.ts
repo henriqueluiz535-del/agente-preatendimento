@@ -84,6 +84,8 @@ export function areaDaRota(rota: string, metodo: string): Area | 'leads_escrita'
   if (r === '/modulos' && escrita) return 'admin';
   // trocar/desligar a OAB apaga todas as publicações do escritório: só o admin
   if (r === '/intimacoes/config' && escrita) return 'admin';
+  // cadastrar, renomear e remover OAB adicional também é do administrador (remover apaga publicações)
+  if ((r === '/intimacoes/oabs' || r === '/intimacoes/oabs/:id') && escrita) return 'admin';
   if (r.startsWith('/intimacoes')) return 'intimacoes';
   // Marcas no INPI são publicações também: quem cuida das intimações cuida delas
   if (r.startsWith('/inpi')) return 'intimacoes';

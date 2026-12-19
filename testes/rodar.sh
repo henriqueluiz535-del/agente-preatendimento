@@ -35,7 +35,7 @@ PY
   servidor_estatico
   echo "[http8099] $(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:8099/crm-43.html)"
   cd "$S/n1"
-  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia teste-ficha-conversa teste-mensal teste-anexo teste-transferir; do
+  for t in teste teste-chat teste-asaas teste-clipe teste-fin teste-menu teste-painel teste-equipe teste-reporte teste-demandas teste-v271 teste-aviso teste-audio-esc teste-fechar teste-fech-hon teste-conv-celular teste-inpi teste-oab-inicio teste-funil-arraste teste-janela teste-parcelas teste-audiencia teste-ficha-conversa teste-mensal teste-anexo teste-transferir teste-oabs; do
     servidor_estatico
     roda $t node "$S/n1/$t.js"
   done
@@ -56,6 +56,9 @@ if [ "$SO" = tudo ] || [ "$SO" = servidor ]; then
   cd "$S/inpi"; ./subir-inpi.sh migrado > "$O/subir-inpi1.txt" 2>&1; roda inpi-migrado node t-inpi.mjs migrado
   ./subir-inpi.sh pendente > "$O/subir-inpi2.txt" 2>&1; roda inpi-pendente node t-inpi.mjs pendente
   pkill -f "$S/inpi/fake" 2>/dev/null; [ -f "$S/inpi/inpi-app.pid" ] && kill $(cat "$S/inpi/inpi-app.pid") 2>/dev/null
+  cd "$S/oab"; DJEN_CICLO_MS=2000 ./subir-oab.sh migrado > "$O/subir-oab1.txt" 2>&1; roda oab-migrado node t-oab.mjs migrado
+  ./subir-oab.sh pendente > "$O/subir-oab2.txt" 2>&1; roda oab-pendente node t-oab.mjs pendente
+  pkill -f "$S/oab/fake" 2>/dev/null; [ -f "$S/oab/oab-app.pid" ] && kill $(cat "$S/oab/oab-app.pid") 2>/dev/null
   cd "$S/asaas"
   # a IA de mentira usa a porta 54600, que o sistema às vezes empresta por um instante a outra conexão:
   # se não subir de primeira, espera e tenta de novo (senão a suíte seguinte cai sem ter testado nada)

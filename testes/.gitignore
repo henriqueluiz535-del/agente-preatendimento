@@ -19,3 +19,6 @@ inpi/*.out
 inpi/*.log
 inpi/*.pid
 inpi/revistas-guardadas/
+oab/*.out
+oab/*.log
+oab/*.pid

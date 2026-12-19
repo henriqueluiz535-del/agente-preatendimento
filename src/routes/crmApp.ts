@@ -367,6 +367,11 @@ aside button.mi svg{flex-shrink:0;opacity:.9}
 .ipnm{color:var(--muted)}
 .chip.ipc{font-size:9.5px;padding:1px 7px;white-space:nowrap}
 .chip.ipc.am{border-color:rgba(232,163,61,.6);color:#e8a33d}
+.chip.ipc.oabtag{font-weight:600;color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+.oabrow{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--linha2)}
+.oabrow:first-child{border-top:0}
+.oabid{flex:1;min-width:0}
+.oabid .mini{margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mkst{font-size:12.5px;color:var(--t2);margin:-4px 0 12px;min-height:18px}
 #vw-inpi .card+.card{margin-top:12px}
 .mkdesp{font-size:13px;color:var(--texto);margin-top:2px}
@@ -1052,8 +1057,14 @@ button:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 // =============== infra ===============
 var TK='crm_token';
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/crm-sw.js',{scope:'/crm'}).catch(function(){})}catch(e){}}
-var VERSAO='2.7.14';
+var VERSAO='2.7.15';
 var NOVIDADES=[
+ {v:'2.7.15',data:'20/12/2026',titulo:'Mais de uma OAB no radar de Intimações',itens:[
+  'Intimações: o administrador pode cadastrar mais de uma OAB no botão "OABs do escritório" — a de outro advogado do escritório ou a inscrição em outro estado. O radar confere o Diário pra todas',
+  'Cada publicação mostra de qual OAB é. Se ela cita mais de um advogado do escritório, aparece uma vez só, com as duas marcas',
+  'Filtro novo na lista: veja só as publicações de uma OAB',
+  'O aviso no celular diz de qual OAB é a publicação nova, e "Buscar histórico" passa a percorrer todas as OABs'
+ ]},
  {v:'2.7.14',data:'19/12/2026',titulo:'Parcelas com o valor já na lista',itens:[
   'Honorários: com o valor total informado, a lista "Em quantas vezes" já mostra quanto fica cada parcela (ex.: 2x de R$ 2.500,00, 5x de R$ 1.000,00), sem campo pra preencher. Pra digitar o valor de cada parcela direto, deixe o valor total em branco',
   'Fechamento da venda: a lista de parcelas do restante também já mostra o valor de cada uma'
@@ -6443,7 +6454,7 @@ function imprimirDoc(){
   w.document.close();w.focus();setTimeout(function(){w.print()},300);
 }
 // ---------- Radar de Intimações (DJEN/CNJ por OAB) ----------
-var INTIM={config:null,lista:[],naoLidas:0,pend:false};
+var INTIM={config:null,lista:[],naoLidas:0,pend:false,oabs:[],temOabs:false,maxOabs:11};
 var UFS_BR=['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
 // ---------- Importar carteira: processos citados nas intimações ----------
 var IMPP=[];
@@ -6497,6 +6508,7 @@ function carregarIntimacoes(){
   api('/api/crm/intimacoes').then(function(d){
     INTIM.config=d.config||null;INTIM.lista=d.intimacoes||[];INTIM.naoLidas=d.naoLidas||0;INTIM.pend=!!d.pendenteMigracao;
     INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
+    INTIM.oabs=d.oabs||[];INTIM.temOabs=!!d.temOabs;if(d.maxOabs)INTIM.maxOabs=d.maxOabs;
     if(d.temIgnorar)IP.temIgn=true;
     desenhaIntimacoes();aplicarModulos();pintarBadgeIntim();
   }).catch(function(){});
@@ -6604,12 +6616,93 @@ function salvarOabBoasVindas(){
 }
 function pularOabBoasVindas(){fecharModal();toast('Sem problema. Quando quiser, cadastre a OAB em Intimações.')}
 function dispensarLembreteOab(){oabGuarda('semlembrete');var l=document.getElementById('oabLembrete');if(l)l.remove()}
+// ---------- mais de uma OAB no escritório (outro advogado ou inscrição em outro estado) ----------
+function oabsDoEscritorio(){return INTIM.oabs||[]}
+function oabRotulo(ref){
+  var L=oabsDoEscritorio();
+  for(var k=0;k<L.length;k++){if(L[k].ref===ref)return L[k].nome||('OAB '+ref)}
+  return 'OAB '+ref;
+}
+// etiqueta em cada publicação: só aparece quando o escritório tem mais de uma OAB
+function oabsChips(i){
+  if(oabsDoEscritorio().length<2||!i||!Array.isArray(i.oabs)||!i.oabs.length)return '';
+  return i.oabs.slice(0,3).map(function(r){return ' <span class="chip ipc oabtag" title="OAB '+esc(r)+'">'+esc(oabRotulo(r))+'</span>'}).join('')+(i.oabs.length>3?' <span class="chip ipc oabtag">+'+(i.oabs.length-3)+'</span>':'');
+}
+function oabsListaHtml(){
+  return oabsDoEscritorio().map(function(o){
+    return '<div class="oabrow"><div class="oabid"><b>'+esc(o.oab)+'/'+esc(o.uf)+'</b>'+
+      (o.principal?' <span class="chip ipc">principal</span>':(o.buscando?' <span class="chip ipc am">buscando…</span>':''))+
+      '<div class="mini">'+(o.principal?'É ela que liga o radar':esc(o.nome||'Sem nome'))+'</div></div>'+
+      (o.principal?'<button class="btn ghost sm" onclick="fecharModal();editarOabIntim()">Trocar</button>':
+        '<button class="btn ghost sm" onclick="renomearOab(\\''+esc(o.id)+'\\')">Renomear</button><button class="btn ghost sm" style="color:var(--erro)" onclick="removerOab(\\''+esc(o.id)+'\\',this)">Remover</button>')+
+      '</div>';
+  }).join('');
+}
+function oabsRepintar(){var l=document.getElementById('oabLista');if(l)l.innerHTML=oabsListaHtml()}
+function abrirOabs(){
+  var max=INTIM.maxOabs||11,cheio=oabsDoEscritorio().length>=max;
+  var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' OABs do escritório</h3>'+
+    '<p class="mini" style="margin:6px 0 10px;line-height:1.55">O radar confere o Diário pra cada OAB daqui: a de outro advogado do escritório ou a inscrição em outro estado. Publicação que cita mais de uma aparece uma vez só, marcada com todas.</p>'+
+    '<div id="oabLista">'+oabsListaHtml()+'</div>';
+  if(cheio)h+='<div class="mini" style="margin-top:12px">O escritório chegou ao limite de '+max+' OABs. Se precisar de mais, chame a gente no menu Suporte.</div>';
+  else h+='<div class="fhsec" style="margin-top:16px">Adicionar outra OAB</div>'+
+    '<div class="duo"><div><label>Número</label><input id="oxNum" inputmode="numeric" maxlength="10" placeholder="Só os números" onkeydown="if(event.key===\\'Enter\\')adicionarOab()"/></div>'+
+    '<div style="flex:0 0 96px"><label>UF</label><select id="oxUf"><option value="">UF</option>'+UFS_BR.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select></div></div>'+
+    '<label>De quem é (opcional)</label><input id="oxNome" maxlength="60" placeholder="Ex.: Dra. Ana Lima ou Suplementar SP" onkeydown="if(event.key===\\'Enter\\')adicionarOab()"/>'+
+    '<div class="mini" style="margin-top:8px;line-height:1.5">Use a OAB verdadeira: é por ela que as publicações são encontradas. A primeira busca traz os últimos 30 dias, sem disparar aviso no celular.</div>'+
+    '<div class="erroMsg" id="oxErr"></div>'+
+    '<button class="btn" style="width:100%;margin-top:8px" id="oxBt" onclick="adicionarOab()">Adicionar OAB</button>';
+  abrirModal(h);
+}
+function adicionarOab(){
+  var num=((document.getElementById('oxNum')||{}).value||'').replace(/\\D/g,''),uf=((document.getElementById('oxUf')||{}).value||'').trim(),nome=((document.getElementById('oxNome')||{}).value||'').trim();
+  var er=document.getElementById('oxErr'),bt=document.getElementById('oxBt');
+  if(bt&&bt.disabled)return;
+  if(num.length<2||num.length>8){if(er)er.textContent='Informe o número da OAB (só os números).';return}
+  if(!uf){if(er)er.textContent='Escolha a UF da OAB.';return}
+  if(er)er.textContent='';
+  if(bt){bt.disabled=true;bt.textContent='Adicionando…'}
+  api('/api/crm/intimacoes/oabs',{method:'POST',body:JSON.stringify({oab:num,uf:uf,nome:nome})})
+    .then(function(d){
+      if(d&&d.oab)INTIM.oabs=oabsDoEscritorio().concat([d.oab]);
+      toast('OAB '+num+'/'+uf+' adicionada. Buscando as publicações dos últimos 30 dias…');
+      abrirOabs();
+      if(INTIM_PG)desenhaIntimPg();
+      // a busca roda em segundo plano: a lista se atualiza sozinha (sem atrapalhar quem está selecionando publicações)
+      [4000,10000,20000,40000].forEach(function(ms){setTimeout(function(){if(INTIM_PG&&!Object.keys(IP.sel).length&&!IP.offset)carregarIntimPg(false)},ms)});
+    })
+    .catch(function(e){if(bt){bt.disabled=false;bt.textContent='Adicionar OAB'}if(er)er.textContent=e.message});
+}
+function renomearOab(id){
+  var o=oabsDoEscritorio().filter(function(x){return x.id===id})[0];if(!o)return;
+  var nome=prompt('De quem é a OAB '+o.oab+'/'+o.uf+'? (ex.: Dra. Ana Lima)',o.nome||'');
+  if(nome===null)return;
+  nome=String(nome).replace(/\\s+/g,' ').trim().slice(0,60);
+  api('/api/crm/intimacoes/oabs/'+id,{method:'PATCH',body:JSON.stringify({nome:nome})})
+    .then(function(){o.nome=nome||null;oabsRepintar();if(INTIM_PG)desenhaIntimPg();toast('Nome salvo')})
+    .catch(function(e){toast(e.message,'erro')});
+}
+function removerOab(id,bt){
+  var o=oabsDoEscritorio().filter(function(x){return x.id===id})[0];if(!o)return;
+  if(!confirm('Remover a OAB '+o.oab+'/'+o.uf+(o.nome?' ('+o.nome+')':'')+'?\\n\\nAs publicações que só ela encontrou saem do CRM (continuam no Diário oficial). As que outra OAB do escritório também encontrou ficam.'))return;
+  if(bt)bt.disabled=true;
+  api('/api/crm/intimacoes/oabs/'+id,{method:'DELETE'})
+    .then(function(d){
+      INTIM.oabs=oabsDoEscritorio().filter(function(x){return x.id!==id});
+      if(IP.oab===o.ref)IP.oab='';
+      toast(d&&d.aviso?d.aviso:'OAB '+o.oab+'/'+o.uf+' removida',d&&d.aviso?'erro':undefined);
+      abrirOabs();
+      if(INTIM_PG)recarregarIntimPg();
+    })
+    .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
+}
 function editarOabIntim(){INTIM.config=null;IP.trocando=true;if(INTIM_PG)desenhaIntimPg();else desenhaIntimacoes()}
 function desativarIntim(bt){
-  if(!confirm('Desativar o radar de intimações? As comunicações carregadas serão apagadas do CRM (continuam no Diário oficial).'))return;
+  var nx=Math.max(0,oabsDoEscritorio().length-1);
+  if(!confirm('Desativar o radar de intimações? As comunicações carregadas serão apagadas do CRM (continuam no Diário oficial)'+(nx?' e a'+(nx>1?'s '+nx+' OABs adicionais saem':' OAB adicional sai')+' do cadastro':'')+'.'))return;
   if(bt)bt.disabled=true;
   api('/api/crm/intimacoes/config',{method:'DELETE'})
-    .then(function(){toast('Radar de intimações desativado');INTIM.config=null;INTIM.lista=[];INTIM.naoLidas=0;INTIM.naoTratadas=0;pintarBadgeIntim();if(INTIM_PG)renderIntimPg();else desenhaIntimacoes()})
+    .then(function(){toast('Radar de intimações desativado');INTIM.config=null;INTIM.oabs=[];IP.oab='';INTIM.lista=[];INTIM.naoLidas=0;INTIM.naoTratadas=0;pintarBadgeIntim();if(INTIM_PG)renderIntimPg();else desenhaIntimacoes()})
     .catch(function(e){if(bt)bt.disabled=false;toast(e.message,'erro')});
 }
 function syncIntim(bt){
@@ -6622,6 +6715,7 @@ function abrirIntimacao(ix){
   var i=listaIntim()[ix];if(!i)return;
   abrirModal('<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' '+esc(i.tribunal||'Intimação')+(i.tipo?' · '+esc(i.tipo):'')+'</h3>'+
     '<div class="mini" style="margin:4px 0 10px">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'/'+i.data.slice(0,4)+' · ':'')+esc(i.orgao||'')+(i.classe?' · '+esc(i.classe):'')+'</div>'+
+    (oabsChips(i)?'<div class="mini" style="margin:-4px 0 10px">Encontrada pela'+(i.oabs.length>1?'s':'')+oabsChips(i)+'</div>':'')+
     (i.processo?'<label>Processo</label><input value="'+esc(i.processo)+'" readonly onclick="this.select()"/>':'')+
     '<label>Teor da comunicação</label><textarea rows="9" readonly style="font-size:12.5px;line-height:1.55">'+esc(i.teor||'(sem teor disponível — veja no link oficial)')+'</textarea>'+
     (i.link&&/^https?:\\/\\//i.test(String(i.link))?'<a class="btn ghost sm" style="margin-top:8px;display:inline-flex" href="'+esc(i.link)+'" target="_blank" rel="noopener">Abrir documento oficial</a>':'')+
@@ -6676,7 +6770,7 @@ function demandaDaIntim(ix){
 }
 // ---------- Página de Intimações (v2.7) — triagem do volume todo ----------
 var INTIM_PG=false;
-var IP={status:'sem_destino',q:'',tribunal:'',de:'',ate:'',offset:0,lista:[],total:0,sel:{},tribunais:[],temIgn:false,hist:null,ign:null,carregando:false};
+var IP={status:'sem_destino',q:'',tribunal:'',oab:'',de:'',ate:'',offset:0,lista:[],total:0,sel:{},tribunais:[],temIgn:false,hist:null,ign:null,carregando:false};
 var IP_BUSCA_T=null,IP_HIST_T=null;
 function listaIntim(){return INTIM_PG?IP.lista:INTIM.lista}
 function redesenhaIntim(){desenhaIntimacoes();if(INTIM_PG)desenhaIntimPg();pintarBadgeIntim()}
@@ -6702,6 +6796,7 @@ function qsIntimPg(extra){
   var p=['status='+encodeURIComponent(IP.status==='ignorados'?'todas':IP.status),'limite=50','offset='+IP.offset];
   if(IP.q)p.push('q='+encodeURIComponent(IP.q));
   if(IP.tribunal)p.push('tribunal='+encodeURIComponent(IP.tribunal));
+  if(IP.oab)p.push('oab='+encodeURIComponent(IP.oab));
   if(IP.de)p.push('de='+IP.de);
   if(IP.ate)p.push('ate='+IP.ate);
   if(extra)p.push(extra);
@@ -6714,22 +6809,25 @@ function carregarIntimPg(primeira){
     INTIM.config=d.config||null;INTIM.pend=!!d.pendenteMigracao;
     INTIM.naoLidas=d.naoLidas||0;INTIM.naoTratadas=d.naoTratadas||0;INTIM.temTrat=!!d.temTratamento;
     IP.temIgn=!!d.temIgnorar;
+    INTIM.oabs=d.oabs||[];INTIM.temOabs=!!d.temOabs;if(d.maxOabs)INTIM.maxOabs=d.maxOabs;
+    if(IP.oab&&!INTIM.oabs.some(function(o){return o.ref===IP.oab}))IP.oab='';
     if(d.tribunais)IP.tribunais=d.tribunais;
     IP.lista=IP.offset?IP.lista.concat(d.intimacoes||[]):(d.intimacoes||[]);
     IP.total=d.total||IP.lista.length;
     IP.hist=d.historico||null;
     if(IP.hist&&IP.hist.rodando)vigiarHistorico();
-    desenhaIntimPg();pintarBadgeIntim();
+    desenhaIntimPg();pintarBadgeIntim();oabsRepintar();
   }).catch(function(e){IP.carregando=false;var el=document.getElementById('vw-intimacoes');if(el)el.innerHTML='<div class="vazio">Erro: '+esc(e.message)+'</div>'});
 }
 function desenhaIntimPg(){
   var el=document.getElementById('vw-intimacoes');if(!el||!INTIM_PG)return;
-  var h='<div class="row"><h2>Intimações'+(INTIM.config?' <small class="mini" style="font-weight:500">· OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||'')+' · DJEN</small>':'')+'</h2>';
+  var nOabs=oabsDoEscritorio().length;
+  var h='<div class="row"><h2>Intimações'+(INTIM.config?' <small class="mini" style="font-weight:500">· '+(nOabs>1?nOabs+' OABs':'OAB '+esc(INTIM.config.oab)+'/'+esc(INTIM.config.uf||''))+' · DJEN</small>':'')+'</h2>';
   if(INTIM.config){
     h+='<div class="ipacoes"><button class="btn ghost sm" onclick="syncIntimPg(this)">'+ic('rfs',12)+' Verificar agora</button>'+
       '<button class="btn ghost sm" title="Publicações antigas do Diário — pra migrar a carteira de uma vez" onclick="modalHistorico()">Buscar histórico</button>'+
       '<button class="btn ghost sm" title="Os processos citados nas publicações viram casos vigiados" onclick="importarProcessosIntim()">Importar processos</button>'+
-      (EU.admin?'<button class="btn ghost sm" title="Vigiar outro número de OAB" onclick="editarOabIntim()">Trocar OAB</button><button class="btn ghost sm" style="color:var(--erro)" onclick="desativarIntim(this)">Desativar</button>':'')+'</div>';
+      (EU.admin?(INTIM.temOabs?'<button class="btn ghost sm" id="ipOabsBt" title="Cadastrar a OAB de outro advogado ou de outro estado, ou trocar a principal" onclick="abrirOabs()">OABs do escritório'+(nOabs>1?' ('+nOabs+')':'')+'</button>':'<button class="btn ghost sm" title="Vigiar outro número de OAB" onclick="editarOabIntim()">Trocar OAB</button>')+'<button class="btn ghost sm" style="color:var(--erro)" onclick="desativarIntim(this)">Desativar</button>':'')+'</div>';
   }
   h+='</div>';
   if(INTIM.pend){el.innerHTML=h+'<div class="card">Peça pra HENRIQUECER ativar o radar (migração das intimações no banco).</div>';return}
@@ -6746,7 +6844,7 @@ function desenhaIntimPg(){
   // histórico em andamento
   if(IP.hist&&IP.hist.rodando){
     var pc=Math.round(100*(IP.hist.feitas||0)/Math.max(1,IP.hist.janelas||1));
-    h+='<div class="card iphist"><b>Buscando o histórico no Diário…</b> <span class="mini">'+(IP.hist.feitas||0)+' de '+(IP.hist.janelas||0)+' meses · '+(IP.hist.novas||0)+' publicação(ões) nova(s)</span>'+
+    h+='<div class="card iphist"><b>Buscando o histórico no Diário…</b> <span class="mini">'+(IP.hist.feitas||0)+' de '+(IP.hist.janelas||0)+(IP.hist.oabs>1?' buscas ('+IP.hist.oabs+' OABs) · ':' meses · ')+(IP.hist.novas||0)+' publicação(ões) nova(s)</span>'+
       '<div class="ipbar"><i style="width:'+pc+'%"></i></div><div class="mini">Pode continuar usando o CRM — a lista atualiza sozinha quando terminar.</div></div>';
   }
   // abas de status
@@ -6760,9 +6858,10 @@ function desenhaIntimPg(){
   h+='<div class="ipfiltros">'+
     '<input id="ipQ" placeholder="Buscar por nº do processo, nome da parte ou palavra do teor" value="'+esc(IP.q)+'" oninput="buscarIntimPg(this.value)"/>'+
     '<select onchange="IP.tribunal=this.value;recarregarIntimPg()"><option value="">Todos os tribunais</option>'+IP.tribunais.map(function(t){return '<option'+(t===IP.tribunal?' selected':'')+'>'+esc(t)+'</option>'}).join('')+'</select>'+
+    (nOabs>1?'<select id="ipOab" title="Ver só as publicações de uma OAB" onchange="IP.oab=this.value;recarregarIntimPg()"><option value="">Todas as OABs</option>'+oabsDoEscritorio().map(function(o){return '<option value="'+esc(o.ref)+'"'+(o.ref===IP.oab?' selected':'')+'>'+esc((o.nome?o.nome+' · ':'')+o.oab+'/'+o.uf)+'</option>'}).join('')+'</select>':'')+
     '<label class="ipdt">de <input type="date" value="'+esc(IP.de)+'" onchange="IP.de=this.value;recarregarIntimPg()"/></label>'+
     '<label class="ipdt">até <input type="date" value="'+esc(IP.ate)+'" onchange="IP.ate=this.value;recarregarIntimPg()"/></label>'+
-    (IP.q||IP.tribunal||IP.de||IP.ate?'<button class="btn ghost sm" onclick="limparFiltrosIntim()">Limpar filtros</button>':'')+
+    (IP.q||IP.tribunal||IP.oab||IP.de||IP.ate?'<button class="btn ghost sm" onclick="limparFiltrosIntim()">Limpar filtros</button>':'')+
     '</div>';
   // barra de lote
   var nsel=Object.keys(IP.sel).length;
@@ -6773,7 +6872,7 @@ function desenhaIntimPg(){
   // lista
   if(!IP.lista.length){
     var msg=IP.status==='sem_destino'?['Tudo com destino','Nenhuma publicação esperando decisão. Cada nova que chegar aparece aqui até alguém criar a demanda ou marcar "ciente".']:
-      (IP.q||IP.tribunal||IP.de||IP.ate)?['Nada encontrado','Nenhuma publicação com esses filtros.']:['Nenhuma publicação aqui','O radar confere o Diário às 7h45, 9h20 e a cada 12h — sozinho.'];
+      (IP.q||IP.tribunal||IP.oab||IP.de||IP.ate)?['Nada encontrado','Nenhuma publicação com esses filtros.']:['Nenhuma publicação aqui','O radar confere o Diário às 7h45, 9h20 e a cada 12h — sozinho.'];
     h+='<div class="card">'+vz(msg[0],msg[1])+'</div>';
     el.innerHTML=h;return;
   }
@@ -6787,7 +6886,7 @@ function desenhaIntimPg(){
       '<input type="checkbox" style="width:auto;margin-top:3px"'+(IP.sel[i.id]?' checked':'')+' onchange="selIntim(\\''+i.id+'\\',this.checked)"/>'+
       '<div class="ipdata">'+(i.data?i.data.slice(8,10)+'/'+i.data.slice(5,7)+'<small>'+i.data.slice(0,4)+'</small>':'—')+'</div>'+
       '<div class="ipcorpo" onclick="abrirIntimacao('+ix+')">'+
-        '<div><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip ipc">nova</span>')+(sd?' <span class="chip ipc am">sem destino</span>':'')+'</div>'+
+        '<div><b>'+esc(i.tribunal||'')+(i.tipo?' · '+esc(i.tipo):'')+'</b>'+(i.lida?'':' <span class="chip ipc">nova</span>')+(sd?' <span class="chip ipc am">sem destino</span>':'')+oabsChips(i)+'</div>'+
         '<div class="mini">'+esc(i.processo||'sem nº de processo')+(i.orgao?' · '+esc(String(i.orgao).slice(0,70)):'')+'</div>'+
         (teor?'<div class="ipteor">'+esc(teor.slice(0,220))+(teor.length>220?'…':'')+'</div>':'')+
       '</div>'+
@@ -6811,7 +6910,7 @@ function buscarIntimPg(v){
     setTimeout(function(){var i=document.getElementById('ipQ');if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}},350);
   },450);
 }
-function limparFiltrosIntim(){IP.q='';IP.tribunal='';IP.de='';IP.ate='';recarregarIntimPg()}
+function limparFiltrosIntim(){IP.q='';IP.tribunal='';IP.oab='';IP.de='';IP.ate='';recarregarIntimPg()}
 function selIntim(id,on){
   if(on)IP.sel[id]=1;else delete IP.sel[id];
   var n=Object.keys(IP.sel).length;

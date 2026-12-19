@@ -1,9 +1,17 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import {
   sincronizarIntimacoes,
+  sincronizarEscritorio,
   temColunaIgnorada,
   iniciarHistorico,
   statusHistorico,
+  temOabsExtras,
+  oabsExtras,
+  refOab,
+  refOabValida,
+  removerPublicacoesDaOab,
+  MAX_OABS_EXTRAS,
+  UFS_OAB,
 } from '../core/intimacoes.js';
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
@@ -908,7 +916,16 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .slice(0, 60);
 
     const comIgn = await temColunaIgnorada();
-    const COLS = 'id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida, tratada';
+    // mais de uma OAB no escritório: a lista, o filtro e a marca em cada publicação
+    const comOabs = await temOabsExtras();
+    const extras = comOabs ? await oabsExtras(u.tenant_id) : [];
+    const refPrincipal = refOab(config.oab, config.uf);
+    const oabs = [{ id: null as string | null, ref: refPrincipal, oab: String(config.oab), uf: String(config.uf ?? ''), nome: null as string | null, principal: true, buscando: false }].concat(
+      extras.map((e) => ({ id: e.id, ref: refOab(e.numero, e.uf), oab: e.numero, uf: e.uf, nome: e.nome ?? null, principal: false, buscando: !e.sincronizada_em })),
+    );
+    // só filtra por OAB que é do escritório (o que vier diferente disso é ignorado)
+    const oabFiltro = comOabs && refOabValida(qs.oab) && oabs.some((o) => o.ref === qs.oab) ? String(qs.oab) : null;
+    const COLS = 'id, djen_id, data, tribunal, orgao, processo, classe, tipo, teor, link, lida, tratada' + (comOabs ? ', oabs' : '');
     const montar = (cols: string, comTrat: boolean) => {
       let qb = db
         .from('crm_intimacoes')
@@ -921,6 +938,7 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       if (de) qb = qb.gte('data', de);
       if (ate) qb = qb.lte('data', ate);
       if (tribunal) qb = qb.eq('tribunal', tribunal);
+      if (oabFiltro) qb = qb.contains('oabs', [oabFiltro]);
       if (q) {
         const dig = q.replace(/\D/g, '');
         // nº de processo digitado sem máscara: casa pelos dígitos com curingas
@@ -986,6 +1004,9 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       temIgnorar: comIgn,
       tribunais,
       historico: hist,
+      temOabs: comOabs,
+      oabs,
+      maxOabs: MAX_OABS_EXTRAS + 1,
     });
   });
 
@@ -1108,7 +1129,8 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(429).send({ error: 'o histórico acabou de ser importado — aguarde alguns minutos pra repetir' });
     // o escritório escolhe o período (o Diário nacional é recente: mais antigo que isso volta vazio)
     const meses = [3, 6, 12, 24, 36].includes(Number((req.body as any)?.meses)) ? Number((req.body as any).meses) : 12;
-    const st = iniciarHistorico({ ...t, id: u.tenant_id }, meses);
+    const comOabsH = await temOabsExtras();
+    const st = iniciarHistorico({ ...t, id: u.tenant_id }, meses, comOabsH ? await oabsExtras(u.tenant_id) : [], comOabsH);
     if (!st) return reply.code(400).send({ error: 'OAB inválida' });
     return reply.send({ ok: true, historico: st });
   });
@@ -1153,7 +1175,16 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('id', u.tenant_id)
       .maybeSingle();
     if (antes && (antes.oab_numero !== oab || antes.oab_uf !== uf)) {
-      await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+      const extrasC = (await temOabsExtras()) ? await oabsExtras(u.tenant_id) : [];
+      if (extrasC.some((e) => refOab(e.numero, e.uf) === refOab(oab, uf)))
+        return reply.code(409).send({ error: 'essa OAB já está cadastrada no escritório como adicional — remova de lá antes de torná-la a principal' });
+      if (antes.oab_numero && extrasC.length) {
+        // com outras OABs no escritório, só as publicações da principal antiga saem (as das outras ficam)
+        const okLimpa = await removerPublicacoesDaOab(u.tenant_id, refOab(antes.oab_numero, antes.oab_uf), true);
+        if (!okLimpa) return reply.code(500).send({ error: 'não consegui limpar as publicações da OAB anterior — tente de novo em instantes' });
+      } else {
+        await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+      }
     }
     const { error } = await db
       .from('tenants')
@@ -1175,12 +1206,105 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
     const u = await auth(req, reply);
     if (!u) return;
     await db.from('crm_intimacoes').delete().eq('tenant_id', u.tenant_id);
+    // desligar o radar tira também as OABs adicionais (senão voltariam a buscar sozinhas ao religar)
+    if (await temOabsExtras()) {
+      const { error: eX } = await db.from('crm_oabs').delete().eq('tenant_id', u.tenant_id);
+      if (eX) return reply.code(500).send({ error: 'não consegui remover as OABs adicionais — tente de novo em instantes' });
+    }
     const { error } = await db
       .from('tenants')
       .update({ oab_numero: null, oab_uf: null })
       .eq('id', u.tenant_id);
     if (error) return reply.code(500).send({ error: error.message });
     return reply.send({ ok: true });
+  });
+
+  // ---------- OABs adicionais do escritório (outro advogado ou inscrição em outro estado) ----------
+  // Só o administrador cadastra, renomeia e remove (a rota é "admin" em permissoes.ts).
+  const nomeOab = (v: unknown): string | null =>
+    String(v ?? '')
+      .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60) || null;
+
+  app.post('/api/crm/intimacoes/oabs', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const b = (req.body ?? {}) as any;
+    const numero = String(b.oab ?? '').replace(/\D/g, '');
+    const uf = String(b.uf ?? '').toUpperCase().trim();
+    if (numero.length < 2 || numero.length > 8) return reply.code(400).send({ error: 'número de OAB inválido' });
+    if (!UFS_OAB.includes(uf)) return reply.code(400).send({ error: 'escolha a UF da OAB' });
+    if (!(await temOabsExtras()))
+      return reply.code(400).send({ error: 'peça pra HENRIQUECER ativar o cadastro de mais de uma OAB (atualização do banco)', pendenteMigracao: true });
+    const { data: t, error: eT } = await db
+      .from('tenants')
+      .select('id, nome_escritorio, oab_numero, oab_uf')
+      .eq('id', u.tenant_id)
+      .maybeSingle();
+    if (eT) return reply.code(503).send({ error: 'não consegui conferir agora — tente de novo em instantes' });
+    if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre primeiro a OAB principal do escritório' });
+    const ref = refOab(numero, uf);
+    if (ref === refOab(t.oab_numero, t.oab_uf)) return reply.code(409).send({ error: 'essa já é a OAB principal do escritório' });
+    const { count, error: eC } = await db
+      .from('crm_oabs')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', u.tenant_id);
+    if (eC) return reply.code(503).send({ error: 'não consegui conferir agora — tente de novo em instantes' });
+    if ((count ?? 0) >= MAX_OABS_EXTRAS)
+      return reply.code(400).send({ error: `o escritório já tem ${MAX_OABS_EXTRAS + 1} OABs cadastradas, que é o limite — fale com a HENRIQUECER se precisar de mais` });
+    const { data: nova, error } = await db
+      .from('crm_oabs')
+      .insert({ tenant_id: u.tenant_id, numero, uf, nome: nomeOab(b.nome) })
+      .select('id, numero, uf, nome, sincronizada_em')
+      .maybeSingle();
+    if (error) {
+      if ((error as any).code === '23505' || /duplicate|unique/i.test(error.message))
+        return reply.code(409).send({ error: 'essa OAB já está cadastrada no escritório' });
+      return reply.code(500).send({ error: 'não consegui cadastrar a OAB — tente de novo em instantes' });
+    }
+    // primeira busca em segundo plano (30 dias, sem aviso no celular) — a tela mostra "buscando"
+    if (nova) sincronizarIntimacoes({ ...t, id: u.tenant_id }, nova as any, true).catch(() => {});
+    return reply.send({ ok: true, oab: nova ? { id: (nova as any).id, ref, oab: numero, uf, nome: (nova as any).nome ?? null, principal: false, buscando: true } : null });
+  });
+
+  app.patch('/api/crm/intimacoes/oabs/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'OAB inválida' });
+    if (!(await temOabsExtras())) return reply.code(400).send({ error: 'cadastro de mais de uma OAB ainda não ativado' });
+    const { data, error } = await db
+      .from('crm_oabs')
+      .update({ nome: nomeOab(((req.body ?? {}) as any).nome) })
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .select('id');
+    if (error) return reply.code(500).send({ error: 'não consegui salvar — tente de novo em instantes' });
+    if (!(data ?? []).length) return reply.code(404).send({ error: 'OAB não encontrada' });
+    return reply.send({ ok: true });
+  });
+
+  app.delete('/api/crm/intimacoes/oabs/:id', async (req, reply) => {
+    const u = await auth(req, reply);
+    if (!u) return;
+    const { id } = req.params as { id: string };
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'OAB inválida' });
+    if (!(await temOabsExtras())) return reply.code(400).send({ error: 'cadastro de mais de uma OAB ainda não ativado' });
+    const { data: o, error: eO } = await db
+      .from('crm_oabs')
+      .select('id, numero, uf')
+      .eq('id', id)
+      .eq('tenant_id', u.tenant_id)
+      .maybeSingle();
+    if (eO) return reply.code(503).send({ error: 'não consegui conferir agora — tente de novo em instantes' });
+    if (!o) return reply.code(404).send({ error: 'OAB não encontrada' });
+    // primeiro o cadastro (pra rotina parar de buscar), depois as publicações que só ela encontrou
+    const { error: eD } = await db.from('crm_oabs').delete().eq('id', id).eq('tenant_id', u.tenant_id);
+    if (eD) return reply.code(500).send({ error: 'não consegui remover a OAB — tente de novo em instantes' });
+    const limpou = await removerPublicacoesDaOab(u.tenant_id, refOab((o as any).numero, (o as any).uf));
+    return reply.send({ ok: true, ...(limpou ? {} : { aviso: 'A OAB foi removida, mas algumas publicações dela podem ter ficado na lista.' }) });
   });
 
   app.post('/api/crm/intimacoes/sync', async (req, reply) => {
@@ -1192,13 +1316,14 @@ export async function crmApiRoutes(app: FastifyInstance): Promise<void> {
       .eq('id', u.tenant_id)
       .maybeSingle();
     if (!t?.oab_numero) return reply.code(400).send({ error: 'cadastre a OAB primeiro' });
-    const novas = await sincronizarIntimacoes(t);
-    if (novas === -2)
+    // confere a principal e as adicionais; se alguma falhar, diz (as que responderam já entraram)
+    const { novas, pior } = await sincronizarEscritorio(t);
+    if (pior === -2)
       return reply.code(400).send({ error: 'rode a migração das intimações no Supabase primeiro' });
-    if (novas < 0)
+    if (pior < 0)
       return reply
         .code(502)
-        .send({ error: 'o DJEN não respondeu agora — o radar tenta de novo sozinho no próximo ciclo' });
+        .send({ error: 'o DJEN não respondeu agora' + (novas ? ` pra todas as OABs (${novas} publicação(ões) nova(s) já entraram)` : '') + ' — o radar tenta de novo sozinho no próximo ciclo' });
     return reply.send({ ok: true, novas });
   });
 

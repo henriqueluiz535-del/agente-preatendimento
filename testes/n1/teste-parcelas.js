@@ -21,7 +21,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/fin/relatorio') return J(r, { hoje: '2026-12-18', temLancamentos: false, mesAMes: [], totais: {}, categoriasDespesa: [], categoriasReceita: [], inadimplencia: { total: 0, parcelas: 0, clientes: 0, idade: [], lista: [] }, fluxo: { semanas: [] } });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => { irPara('financeiro') }); await pg.waitForTimeout(900);
   await pg.evaluate(() => modalParcela()); await pg.waitForTimeout(400);
@@ -59,8 +59,12 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   ok(st.posts.length === 1 && st.posts[0][2].valor === 333.33 && st.posts[0][2].repetir === 3 && st.posts[0][2].soma === 1000, 'ao salvar, o servidor recebe a soma (R$ 1.000) pra pôr os centavos na última parcela', st.posts[0]); await ctx.close();
   ({ pg, st, ctx } = await abrir(b));
   await pg.fill('#pc_total', '1000'); await pg.selectOption('#pc_rep', '3'); await pg.waitForTimeout(150);
-  await pg.fill('#pc_valor', '333.34'); await pg.waitForTimeout(150);
-  ok(/3x de R\$\s?333,34/.test(await res(pg)) && await pg.locator('#pc_total').inputValue() === '1000', 'dá pra ajustar o valor da parcela na mão; o total informado não muda');
+  const ops3 = await pg.locator('#pc_rep option').evaluateAll(o => o.map(x => x.textContent.replace(/\u00a0/g, ' ')));
+  ok(ops3[0] === 'À vista — R$ 1.000,00' && ops3[1] === '2x de R$ 500,00' && ops3[4] === '5x de R$ 200,00' && ops3[2] === '3x de R$ 333,33', 'com o valor total, a lista de vezes já mostra quanto fica cada parcela (2x de R$ 500,00, 5x de R$ 200,00…)', ops3.slice(0, 6));
+  ok(await pg.locator('#pc_valor').evaluate(e => e.readOnly) && /calculado/.test(await pg.locator('#pc_valor_l').innerText()) && await pg.locator('#pc_valor').inputValue() === '333.33', 'com o valor total, o valor da parcela vem calculado e travado (não se digita)');
+  await pg.fill('#pc_ent', '400'); await pg.waitForTimeout(150);
+  const ops4 = await pg.locator('#pc_rep option').evaluateAll(o => o.map(x => x.textContent.replace(/\u00a0/g, ' ')));
+  ok(ops4[1] === '2x de R$ 300,00' && ops4[2] === '3x de R$ 200,00' && await pg.locator('#pc_valor').inputValue() === '200.00', 'com entrada, a lista divide só o que resta (R$ 600: 2x de R$ 300,00, 3x de R$ 200,00)', ops4.slice(0, 4));
   await pg.fill('#pc_ent', '1500'); await pg.waitForTimeout(150); await pg.click('#pc_bt'); await pg.waitForTimeout(300);
   ok(/entrada é maior/.test(await pg.locator('#pc_erro').innerText()) && st.posts.length === 0, 'entrada maior que o total: avisa e não salva nada');
   await pg.fill('#pc_ent', '1000'); await pg.waitForTimeout(150);
@@ -70,6 +74,12 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   ({ pg, st, ctx } = await abrir(b));
   await pg.fill('#pc_valor', '800'); await pg.selectOption('#pc_rep', '4'); await pg.waitForTimeout(150);
   ok(/4x de R\$\s?800,00/.test(await res(pg)) && /Total lançado: R\$\s?3\.200,00/.test(await res(pg)), 'sem valor total: informar só o valor de cada parcela continua funcionando e mostra a soma');
+  ok(!(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'sem valor total: o campo da parcela fica livre e a lista não inventa valor');
+  await pg.fill('#pc_total', '1200'); await pg.waitForTimeout(150);
+  ok(await pg.locator('#pc_valor').inputValue() === '300.00' && await pg.locator('#pc_valor').evaluate(e => e.readOnly), 'digitou o total depois: a parcela passa a ser a conta (R$ 300,00) e trava');
+  await pg.fill('#pc_total', ''); await pg.waitForTimeout(150);
+  ok(!(await pg.locator('#pc_valor').evaluate(e => e.readOnly)) && await pg.locator('#pc_rep option').nth(3).textContent() === '4x (uma por mês)', 'apagou o total: o campo da parcela destrava e a lista volta ao normal');
+  await pg.fill('#pc_valor', '800'); await pg.waitForTimeout(150);
   await pg.click('#pc_bt'); await pg.waitForTimeout(700);
   ok(st.posts.length === 1 && st.posts[0][2].valor === 800 && st.posts[0][2].repetir === 4, 'salva 4 parcelas de R$ 800', st.posts); await ctx.close();
   ({ pg, st, ctx } = await abrir(b));
@@ -95,7 +105,7 @@ const semRolagem = (pg) => pg.evaluate(() => document.documentElement.scrollWidt
   await pg.fill('#pc_total', '7000'); await pg.fill('#pc_ent', '2000'); await pg.selectOption('#pc_rep', '5'); await pg.fill('#pc_venc', '0026-05-10'); await pg.click('#pc_bt'); await pg.waitForTimeout(400);
   ok(/ano precisa ter 4 números/.test(await pg.locator('#pc_erro').innerText()) && st.posts.length === 0, 'vencimento com ano errado (0026): avisa e não grava nem a entrada', [await pg.locator('#pc_erro').innerText(), st.posts]);
   // entrada igual ao total: o resumo diz o mesmo que vai ser gravado
-  await pg.fill('#pc_venc', '2027-05-10'); await pg.fill('#pc_ent', '7000'); await pg.fill('#pc_valor', '300'); await pg.waitForTimeout(200);
+  await pg.fill('#pc_venc', '2027-05-10'); await pg.fill('#pc_ent', '7000'); await pg.waitForTimeout(200);
   ok(/Só a entrada de R\$\s?7\.000,00/.test(await res(pg)) && !/1 parcela|x de/.test(await res(pg)), 'entrada igual ao total: o resumo mostra só a entrada (o mesmo que será gravado)', await res(pg)); await ctx.close();
 
   // celular

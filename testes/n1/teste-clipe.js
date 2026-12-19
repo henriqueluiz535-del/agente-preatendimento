@@ -20,7 +20,7 @@ const S = BAT + '';
     if (u === '/api/crm/modulos') return J(r, { modulos: { intimacoes: true }, catalogo: [] });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1000);
   await pg.evaluate(() => irPara('conversas')); await pg.waitForTimeout(700);
   await pg.evaluate(() => abrirChat('l1')); await pg.waitForTimeout(700);

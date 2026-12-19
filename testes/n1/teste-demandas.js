@@ -34,7 +34,7 @@ async function abrir(b, quem, vp) {
     if (u === '/api/crm/leads') o = { leads: LEADS };
     if (u === '/api/crm/modulos') o = { modulos: { intimacoes: true }, catalogo: [] };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }) });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(900);
   await pg.evaluate(() => irPara('demandas')); await pg.waitForTimeout(700);
   return { pg, erros, posts };

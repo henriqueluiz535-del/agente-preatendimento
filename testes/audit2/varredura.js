@@ -9,7 +9,7 @@ const FINABAS = ['geral','honorarios','despesa','receita','resultado','fluxo','i
   for (const modo of ['escuro','claro','celular']) {
     const ctx = await b.newContext(modo === 'celular' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1320, height: 860 } });
     const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', e => erros.push(e.message));
-    await pg.addInitScript((m) => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_tema', m === 'claro' ? 'claro' : 'escuro'); }, modo);
+    await pg.addInitScript((m) => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_tema', m === 'claro' ? 'claro' : 'escuro'); }, modo);
     await pg.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(700);
     await pg.evaluate(M);

@@ -34,7 +34,7 @@ async function abrir(b, o) {
     if (u === '/api/crm/time') return J(r, { membros: [{ id: 'u1', nome: NOMES.u1 }, { id: 'u2', nome: NOMES.u2 }, { id: 'u3', nome: NOMES.u3 }, { id: 'u9', nome: NOMES.u9 }], eu: o.eu, d3: true, admin: o.admin });
     return J(r, { ok: true });
   });
-  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.13'); localStorage.setItem('crm_nov_visto', '2.7.13'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
+  await pg.addInitScript(() => { localStorage.setItem('crm_tour_visto', '2.7.14'); localStorage.setItem('crm_nov_visto', '2.7.14'); localStorage.setItem('crm_token', 't'); localStorage.setItem('crm_cklok', '1'); });
   await pg.goto('http://localhost:8099/crm-43.html'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => irPara('conversas')); await pg.waitForTimeout(900);
   return { pg, st, ctx };

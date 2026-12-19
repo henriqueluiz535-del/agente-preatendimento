@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { ICONE_512, ICONE_192, ICONE_180 } from './pwaIcons.js';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { prepararTexto, enviarTexto } from './comprimido.js';
 
 // html2canvas (MIT) servido do próprio servidor — o print do "Reportar problema"
 // não depende de CDN de terceiros. Carregado só quando alguém clica no botão.
@@ -6454,7 +6455,7 @@ function imprimirDoc(){
   w.document.close();w.focus();setTimeout(function(){w.print()},300);
 }
 // ---------- Radar de Intimações (DJEN/CNJ por OAB) ----------
-var INTIM={config:null,lista:[],naoLidas:0,pend:false,oabs:[],temOabs:false,maxOabs:11};
+var INTIM={config:null,lista:[],naoLidas:0,pend:false,oabs:[],temOabs:false,maxOabs:3};
 var UFS_BR=['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
 // ---------- Importar carteira: processos citados nas intimações ----------
 var IMPP=[];
@@ -6640,7 +6641,7 @@ function oabsListaHtml(){
 }
 function oabsRepintar(){var l=document.getElementById('oabLista');if(l)l.innerHTML=oabsListaHtml()}
 function abrirOabs(){
-  var max=INTIM.maxOabs||11,cheio=oabsDoEscritorio().length>=max;
+  var max=INTIM.maxOabs||3,cheio=oabsDoEscritorio().length>=max;
   var h='<button class="fechar" onclick="fecharModal()">×</button><h3>'+ic('scale')+' OABs do escritório</h3>'+
     '<p class="mini" style="margin:6px 0 10px;line-height:1.55">O radar confere o Diário pra cada OAB daqui: a de outro advogado do escritório ou a inscrição em outro estado. Publicação que cita mais de uma aparece uma vez só, marcada com todas.</p>'+
     '<div id="oabLista">'+oabsListaHtml()+'</div>';
@@ -7581,12 +7582,13 @@ self.addEventListener('notificationclick',function(e){
 });`;
 
 export async function crmAppRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/crm', async (_req, reply) => {
-    reply.header('Content-Type', 'text/html; charset=utf-8').send(HTML);
-  });
-  app.get('/crm/print.js', async (_req, reply) => {
-    if (!HTML2CANVAS) return reply.code(404).send('');
-    reply.header('Content-Type', 'text/javascript; charset=utf-8').header('Cache-Control', 'public, max-age=86400').send(HTML2CANVAS);
+  // comprimidas uma vez, na subida do servidor (a tela do CRM é grande: ~600 KB sem compressão)
+  const HTML_PRONTO = prepararTexto(HTML);
+  const PRINT_PRONTO = HTML2CANVAS ? prepararTexto(HTML2CANVAS) : null;
+  app.get('/crm', async (req, reply) => enviarTexto(req, reply, 'text/html; charset=utf-8', HTML_PRONTO));
+  app.get('/crm/print.js', async (req, reply) => {
+    if (!PRINT_PRONTO) return reply.code(404).send('');
+    return enviarTexto(req, reply, 'text/javascript; charset=utf-8', PRINT_PRONTO, 'public, max-age=86400');
   });
   app.get('/crm/manifest.json', async (_req, reply) => {
     reply.header('Content-Type', 'application/manifest+json').send(MANIFEST);

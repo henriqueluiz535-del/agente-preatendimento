@@ -129,7 +129,9 @@ export async function processosIgnorados(tenantId: string): Promise<Set<string>>
 // crm_oabs: outro advogado do escritório ou a inscrição suplementar em outro estado. Cada publicação
 // guarda em `oabs` TODAS as OABs do escritório que a encontraram (uma publicação costuma citar mais de
 // um advogado do mesmo escritório), no formato "12345/AL".
-export const MAX_OABS_EXTRAS = 10;
+// Limite de OABs ADICIONAIS por escritório (3 no total, com a principal). Começa baixo de propósito: cada OAB é
+// mais uma consulta ao Diário a cada varredura. Aumentar é só mudar este número.
+export const MAX_OABS_EXTRAS = 2;
 export const UFS_OAB = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 
 export interface OabExtra {

@@ -11,7 +11,7 @@ const pubs = () => [
   { id: 'i3', djen_id: 'P3', data: '2026-12-16', tribunal: 'TJAL', orgao: '3ª Vara de Família', processo: '0700333-33.2026.8.02.0001', tipo: 'Intimação', teor: 'Vista à parte autora.', link: null, lida: true, tratada: true, oabs: ['22222/AL'] },
 ];
 async function abrir(b, o) {
-  o = Object.assign({ w: 1366, h: 768, cel: false, admin: true, temOabs: true, oabs: [PRINC], semLista: false, erroAdd: null, hist: null }, o || {});
+  o = Object.assign({ w: 1366, h: 768, cel: false, admin: true, temOabs: true, oabs: [PRINC], semLista: false, erroAdd: null, hist: null, max: 3 }, o || {});
   const ctx = await b.newContext({ viewport: { width: o.w, height: o.h }, isMobile: !!o.cel, hasTouch: !!o.cel });
   const pg = await ctx.newPage(); const st = { erros: [], posts: [], gets: [], dialogos: [], oabs: o.oabs.slice(), n: 0 };
   pg.on('pageerror', e => st.erros.push(e.message));
@@ -31,7 +31,7 @@ async function abrir(b, o) {
       if (f && refs.includes(f)) lista = lista.filter(p => p.oabs.includes(f));
       if (!o.temOabs) lista = lista.map(({ oabs, ...p }) => p);
       const resp = { config: { oab: '11111', uf: 'AL' }, intimacoes: lista, total: lista.length, naoLidas: 2, naoTratadas: 2, temTratamento: true, temIgnorar: true, tribunais: ['TJAL', 'TRT19'], historico: o.hist };
-      if (!o.semLista) Object.assign(resp, { temOabs: o.temOabs, oabs: o.temOabs ? st.oabs : [PRINC], maxOabs: 11 });
+      if (!o.semLista) Object.assign(resp, { temOabs: o.temOabs, oabs: o.temOabs ? st.oabs : [PRINC], maxOabs: o.max });
       return J(r, resp);
     }
     if (u === '/api/crm/intimacoes/oabs' && m === 'POST') {
@@ -137,12 +137,12 @@ const linhas = (pg) => pg.locator('.iprow').count();
   ok(await pg.locator('button', { hasText: 'Trocar OAB' }).isVisible() && await linhas(pg) === 2 && st.erros.length === 0, 'servidor antigo (sem a lista de OABs na resposta): a página abre normal, sem erro de JS', st.erros); await ctx.close();
 
   // ===== 8) limite, nome comprido, nome malicioso, histórico =====
-  const muitas = [PRINC].concat(Array.from({ length: 10 }, (_, i) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000000c' + i, ref: (50000 + i) + '/RJ', oab: String(50000 + i), uf: 'RJ', nome: i === 0 ? '<img src=x onerror="window.__x=1">' : i === 1 ? 'Dr. Maximiliano Albuquerque de Vasconcelos Cavalcanti Neto' : null, principal: false, buscando: false, semResposta: i === 2 })));
-  ({ pg, st, ctx } = await abrir(b, { oabs: muitas, hist: { rodando: true, oabs: 11, janelas: 44, feitas: 6, novas: 3, falhas: 0 } }));
-  ok(/6 de 44 buscas \(11 OABs\)/.test(await pg.locator('.iphist').innerText()), 'histórico com várias OABs: o progresso fala em buscas, não em meses', await pg.locator('.iphist').innerText());
+  const muitas = [PRINC].concat(Array.from({ length: 2 }, (_, i) => ({ id: 'aaaaaaaa-0000-4000-8000-0000000000c' + i, ref: (50000 + i) + '/RJ', oab: String(50000 + i), uf: 'RJ', nome: i === 0 ? '<img src=x onerror="window.__x=1">' : 'Dr. Maximiliano Albuquerque de Vasconcelos Cavalcanti Neto', principal: false, buscando: false, semResposta: i === 1 })));
+  ({ pg, st, ctx } = await abrir(b, { oabs: muitas, hist: { rodando: true, oabs: 3, janelas: 12, feitas: 6, novas: 3, falhas: 0 } }));
+  ok(/6 de 12 buscas \(3 OABs\)/.test(await pg.locator('.iphist').innerText()), 'histórico com várias OABs: o progresso fala em buscas, não em meses', await pg.locator('.iphist').innerText());
   await pg.click('#ipOabsBt'); await pg.waitForTimeout(300);
-  ok(await pg.locator('.oabrow').count() === 11 && await pg.locator('#oxBt').count() === 0 && /limite de 11 OABs/.test(await pg.locator('.modal').innerText()) && /menu Suporte/.test(await pg.locator('.modal').innerText()), 'no limite: lista as 11, tira o formulário e manda pro menu Suporte');
-  ok(/sem resposta do Diário/.test(await pg.locator('.oabrow').nth(3).innerText()) && !/sem resposta/.test(await pg.locator('.oabrow').nth(2).innerText()), 'OAB cuja primeira busca não concluiu aparece como "sem resposta do Diário" (as outras, não)');
+  ok(await pg.locator('.oabrow').count() === 3 && await pg.locator('#oxBt').count() === 0 && /limite de 3 OABs/.test(await pg.locator('.modal').innerText()) && /menu Suporte/.test(await pg.locator('.modal').innerText()), 'no limite (3 OABs): lista as 3, tira o formulário e manda pro menu Suporte');
+  ok(/sem resposta do Diário/.test(await pg.locator('.oabrow').nth(2).innerText()) && !/sem resposta/.test(await pg.locator('.oabrow').nth(1).innerText()), 'OAB cuja primeira busca não concluiu aparece como "sem resposta do Diário" (as outras, não)');
   ok(await pg.evaluate(() => window.__x) === undefined && /<img src=x/.test(await pg.locator('.oabrow').nth(1).innerText()), 'nome com código malicioso aparece como texto, não roda');
   ok(st.erros.length === 0, 'limite: sem erro de JS', st.erros); await ctx.close();
 

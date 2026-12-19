@@ -19,6 +19,22 @@ const pub = (id, dias, oabs, processo) => post(DJ + '/_publicar', { id, data: di
 const ids = (lista) => lista.map(x => x.djen_id).sort().join(',');
 let r;
 
+// a tela do CRM sai comprimida (ela tem ~600 KB) e, sem mudar de versão, o navegador nem baixa de novo
+{
+  const zlib = await import('node:zlib'); const http = await import('node:http');
+  const pega = (cab) => new Promise((res) => http.get(B + '/crm', { headers: cab }, (r) => { const p = []; r.on('data', (c) => p.push(c)); r.on('end', () => res({ st: r.statusCode, h: r.headers, corpo: Buffer.concat(p) })); }));
+  const puro = await pega({ 'Accept-Encoding': 'identity' });
+  const gz = await pega({ 'Accept-Encoding': 'gzip, deflate' });
+  const br = await pega({ 'Accept-Encoding': 'gzip, deflate, br' });
+  ok(puro.st === 200 && !puro.h['content-encoding'] && /var VERSAO='/.test(puro.corpo.toString('utf8')) && puro.corpo.length > 400000, 'tela do CRM sem compressão (quem não aceita): chega inteira, como antes', [puro.st, puro.h['content-encoding'], puro.corpo.length]);
+  ok(gz.h['content-encoding'] === 'gzip' && zlib.gunzipSync(gz.corpo).equals(puro.corpo) && gz.corpo.length < puro.corpo.length / 3, 'com gzip: mesmo conteúdo, menos de 1/3 do tamanho', [gz.h['content-encoding'], gz.corpo.length, puro.corpo.length]);
+  ok(br.h['content-encoding'] === 'br' && zlib.brotliDecompressSync(br.corpo).equals(puro.corpo) && br.corpo.length < gz.corpo.length, 'com brotli (navegadores atuais): mesmo conteúdo, menor ainda', [br.h['content-encoding'], br.corpo.length]);
+  const de304 = await pega({ 'Accept-Encoding': 'gzip, br', 'If-None-Match': br.h.etag });
+  const outra = await pega({ 'Accept-Encoding': 'gzip, br', 'If-None-Match': '"versao-antiga"' });
+  ok(!!br.h.etag && br.h['cache-control'] === 'no-cache' && /accept-encoding/i.test(br.h.vary || '') && de304.st === 304 && de304.corpo.length === 0 && outra.st === 200 && outra.corpo.length > 1000, 'quem já tem esta versão recebe 304 (não baixa de novo); quem tem versão antiga recebe a nova', [br.h.etag, de304.st, outra.st]);
+  console.log('     tamanhos da tela do CRM — sem compressão: ' + puro.corpo.length + ' · gzip: ' + gz.corpo.length + ' · brotli: ' + br.corpo.length);
+}
+
 // O Diário de mentira: P1 só da principal; P2 cita os dois advogados; P3 só da Dra. Ana; P4 da suplementar em SP; PT2 do outro escritório
 await pub('P1', 2, ['11111/AL']); await pub('P2', 1, ['11111/AL', '22222/AL']); await pub('P3', 3, ['22222/AL']); await pub('P4', 10, ['33333/SP']); await pub('PT2', 1, ['77777/SP']);
 // publicação antiga da principal, gravada ANTES do SQL (sem marca de OAB)
@@ -47,7 +63,7 @@ if (MODO === 'pendente') {
 
 ok(JSON.stringify((await umaInt('P1')).oabs) === '["11111/AL"]' && JSON.stringify((await umaInt('ANTIGA')).oabs) === '["11111/AL"]', 'cada publicação fica marcada com a OAB que a encontrou; a antiga (de antes do SQL) ganha a marca da principal', await ints());
 r = await call('fran', 'GET', '/intimacoes?status=todas');
-ok(r.st === 200 && r.j.temOabs === true && r.j.oabs.length === 1 && r.j.oabs[0].principal === true && r.j.oabs[0].ref === '11111/AL' && r.j.maxOabs === 11, 'a página recebe a lista de OABs do escritório (por enquanto, só a principal)', r.j && r.j.oabs);
+ok(r.st === 200 && r.j.temOabs === true && r.j.oabs.length === 1 && r.j.oabs[0].principal === true && r.j.oabs[0].ref === '11111/AL' && r.j.maxOabs === 3, 'a página recebe a lista de OABs do escritório (por enquanto, só a principal)', r.j && r.j.oabs);
 
 // quem pode cadastrar
 r = await call(null, 'POST', '/intimacoes/oabs', { oab: '22222', uf: 'AL' }); ok(r.st === 401, 'sem login: 401', r.st);
@@ -142,10 +158,10 @@ ok(ids(await ints()) === 'ANTIGA,P1,P2,P4,P6,P8,PX2' && JSON.stringify((await um
 r = await call('fran', 'DELETE', '/intimacoes/oabs/' + ANA); ok(r.st === 404, 'remover de novo: 404', r.st);
 r = await call('fran', 'GET', '/intimacoes?status=todas&oab=22222/AL'); ok(r.j.intimacoes.length === 7 && r.j.oabs.length === 2, 'a OAB removida some da lista e o filtro por ela deixa de valer', r.j && r.j.oabs);
 
-// limite: 10 adicionais por escritório (no outro escritório, pra não sujar este)
-for (let i = 0; i < 10; i++) await call('intruso', 'POST', '/intimacoes/oabs', { oab: String(50000 + i), uf: 'RJ' });
+// limite: 3 OABs por escritório — a principal e 2 adicionais (no outro escritório, pra não sujar este)
+for (let i = 0; i < 2; i++) await call('intruso', 'POST', '/intimacoes/oabs', { oab: String(50000 + i), uf: 'RJ' });
 r = await call('intruso', 'POST', '/intimacoes/oabs', { oab: '59999', uf: 'RJ' });
-ok(r.st === 400 && /limite/.test(r.j.error) && (await extras(T2)).length === 10, 'limite de 10 OABs adicionais: a 11ª é recusada', [r, (await extras(T2)).length]);
+ok(r.st === 400 && /limite/.test(r.j.error) && /3 OABs/.test(r.j.error) && (await extras(T2)).length === 2, 'limite de 3 OABs por escritório (principal + 2): a 4ª é recusada', [r, (await extras(T2)).length]);
 
 // escritório de dois sócios citados juntos em centenas de publicações: remover um deles não pode travar nem apagar as compartilhadas
 await ate(async () => (await extras(T2)).every(o => o.sincronizada_em), 15000);
@@ -193,7 +209,7 @@ ok(rProm.st === 200 && rRem.st === 404 && (await ints(T2)).filter(p => p.djen_id
 // desativar o radar: tudo do escritório sai, o outro escritório fica intacto
 r = await call('fran', 'DELETE', '/intimacoes/config');
 ok(r.st === 200 && (await ints()).length === 0 && (await extras()).length === 0 && (await db()).tenants.find(t => t.id === T).oab_numero === null, 'desativar o radar: saem as publicações e as OABs adicionais do escritório', r);
-ok((await ints(T2)).filter(p => p.djen_id.startsWith('EX')).length === 3 && (await extras(T2)).length === 8 && (await db()).tenants.find(t => t.id === T2).oab_numero === '50001', 'o outro escritório continua com tudo dele');
+ok((await ints(T2)).filter(p => p.djen_id.startsWith('EX')).length === 3 && (await extras(T2)).length === 0 && (await db()).tenants.find(t => t.id === T2).oab_numero === '50001', 'o outro escritório continua com tudo dele');
 r = await call('fran', 'POST', '/intimacoes/oabs', { oab: '22222', uf: 'AL' }); ok(r.st === 400 && /principal/.test(r.j.error), 'sem OAB principal não dá pra cadastrar adicional (400)', r);
 
 // religar o radar com a mesma OAB: a recarga dos últimos 30 dias não pode virar aviso de "intimações novas"

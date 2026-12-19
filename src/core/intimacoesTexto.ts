@@ -62,20 +62,34 @@ export function textoAvisoNovas(linhas: LinhaAviso[], total: number, oabsDoEscri
 // ---------- a mesma comunicação publicada duas vezes ----------
 // O próprio Diário às vezes manda a MESMA comunicação com dois números de registro (ex.: uma endereçada aos
 // dois advogados e outra só a um deles). Pro advogado é uma coisa só. Duas comunicações são "a mesma" quando
-// têm o mesmo tribunal, o mesmo processo, a mesma data e o texto idêntico. Texto diferente = ato diferente:
-// nunca junta (podem ser dois prazos).
+// têm o mesmo tribunal, órgão, tipo, processo, data e o texto COMPLETO idêntico. Qualquer diferença = ato
+// diferente: nunca junta (podem ser dois prazos).
+export const TEOR_MAX = 4000; // o CRM guarda só o começo do texto; a comparação usa a impressão digital do texto inteiro
 export interface ItemDiario {
   data?: string | null;
   tribunal?: string | null;
+  orgao?: string | null;
+  tipo?: string | null;
   processo?: string | null;
   teor?: string | null;
+  /** impressão digital do texto INTEIRO (antes do corte) — obrigatória pra comparar texto que chegou ao limite */
+  teor_hash?: string | null;
 }
 
-/** Chave de "mesma comunicação", ou null quando não dá pra afirmar (sem processo, sem data ou sem texto). */
+/** Chave de "mesma comunicação", ou null quando não dá pra afirmar (sem processo, sem data, sem texto, ou texto cortado sem a impressão digital do inteiro). */
 export function chaveMesmaComunicacao(i: ItemDiario): string | null {
   const proc = String(i.processo ?? '').replace(/\D/g, '');
   const data = String(i.data ?? '').slice(0, 10);
-  const teor = String(i.teor ?? '').replace(/\s+/g, ' ').trim();
+  const bruto = String(i.teor ?? '');
+  const teor = bruto.replace(/\s+/g, ' ').trim();
   if (proc.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(data) || teor.length < 40) return null;
-  return [String(i.tribunal ?? '').trim().toUpperCase(), proc, data, teor].join('\u0001');
+  // texto que bateu no limite foi cortado: só o começo é igual com certeza. Sem a impressão digital do texto
+  // inteiro, não afirma que é a mesma.
+  let conteudo = 't:' + teor;
+  if (bruto.length >= TEOR_MAX) {
+    if (!i.teor_hash) return null;
+    conteudo = 'h:' + i.teor_hash;
+  }
+  const campo = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  return [campo(i.tribunal), campo(i.orgao), campo(i.tipo), proc, data, conteudo].join('\u0001');
 }

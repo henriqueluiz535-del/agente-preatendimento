@@ -14,7 +14,8 @@
 import { db } from '../db/client.js';
 import { logger } from '../logger.js';
 import { enviarPushTenant } from './push.js';
-import { textoAvisoNovas, chaveMesmaComunicacao, type OabNome, type LinhaAviso } from './intimacoesTexto.js';
+import { createHash } from 'node:crypto';
+import { textoAvisoNovas, chaveMesmaComunicacao, TEOR_MAX, type OabNome, type LinhaAviso } from './intimacoesTexto.js';
 
 // (DJEN_URL_BASE e DJEN_CICLO_MS só existem pros testes — um Diário de mentira e uma varredura sem
 // esperar horas. Em produção são ignorados, pra uma variável esquecida não desligar o radar de ninguém.)
@@ -34,6 +35,8 @@ export interface IntimacaoNormalizada {
   tipo: string | null;
   teor: string | null;
   link: string | null;
+  /** impressão digital do texto INTEIRO (o banco guarda só o começo). Só existe em memória: não vai pro banco. */
+  teor_hash?: string | null;
 }
 
 function campo(it: any, ...nomes: string[]): any {
@@ -83,8 +86,12 @@ export async function consultarDJEN(
       const id = campo(it, 'id', 'hash', 'codigo');
       if (id == null) return null;
       // teor: texto pode vir com HTML — remove tags pro CRM mostrar limpo
+      // (sem caractere nulo nem "meio caractere" no corte: o banco recusaria o lote inteiro por causa de um)
       const bruto = String(campo(it, 'texto', 'teor', 'conteudo') ?? '');
-      const teor = bruto.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000) || null;
+      const inteiro = bruto.replace(/<[^>]+>/g, ' ').replace(/\u0000/g, ' ').replace(/\s+/g, ' ').trim();
+      const cortado = inteiro.slice(0, TEOR_MAX);
+      const teor = (typeof (cortado as any).toWellFormed === 'function' ? (cortado as any).toWellFormed() : cortado) || null;
+      const teor_hash = inteiro ? createHash('sha1').update(inteiro).digest('hex') : null;
       const dataRaw = String(campo(it, 'data_disponibilizacao', 'dataDisponibilizacao', 'data') ?? '');
       const data = /^\d{4}-\d{2}-\d{2}/.test(dataRaw) ? dataRaw.slice(0, 10) : null;
       return {
@@ -97,6 +104,7 @@ export async function consultarDJEN(
         tipo: campo(it, 'tipoComunicacao', 'tipo_comunicacao', 'tipoDocumento', 'tipodocumento', 'tipo'),
         teor,
         link: linkSeguro(campo(it, 'link', 'url')),
+        teor_hash,
       };
     })
     .filter((x): x is IntimacaoNormalizada => x !== null);
@@ -366,16 +374,30 @@ export function removerPublicacoesDaOab(tenantId: string, ref: string, comSemMar
 }
 
 /**
- * Tira do lote as comunicações que são "a mesma" de outra (mesmo tribunal, processo, data e texto idêntico —
- * o Diário às vezes publica duas vezes, com números de registro diferentes). Devolve o que gravar e os
- * djen_id das que JÁ ESTÃO no banco e correspondem às descartadas (pra ganharem a marca desta OAB).
- * Na dúvida (banco não respondeu), não descarta nada: no máximo fica uma linha repetida, nunca uma a menos.
- * (Chamar de dentro da fila do escritório.)
+ * Impressão digital do texto INTEIRO das comunicações longas vistas neste processo, por escritório+registro.
+ * O banco guarda só o começo do texto; como cada conferência relê a janela dos últimos dias, a de uma
+ * comunicação já gravada volta a ficar conhecida a cada ciclo. Sem ela, texto cortado nunca é dado como igual.
+ */
+const hashesVistos = new Map<string, string>();
+function lembrarHashes(tenantId: string, itens: IntimacaoNormalizada[]): void {
+  if (hashesVistos.size > 50_000) hashesVistos.clear(); // teto de memória (recomeça; no máximo deixa de juntar uma repetida)
+  for (const i of itens) {
+    if (i.teor_hash && String(i.teor ?? '').length >= TEOR_MAX) hashesVistos.set(`${tenantId}|${i.djen_id}`, i.teor_hash);
+  }
+}
+
+/**
+ * Tira do lote as comunicações que são "a mesma" de outra (mesmo tribunal, órgão, tipo, processo, data e texto
+ * completo idêntico — o Diário às vezes publica duas vezes, com números de registro diferentes). Devolve o que
+ * gravar e os djen_id das que JÁ ESTÃO no banco e correspondem às descartadas (pra ganharem a marca desta OAB).
+ * Na dúvida (banco não respondeu, texto cortado sem impressão digital), não descarta nada: no máximo fica uma
+ * linha repetida, nunca uma a menos. Cada descarte fica registrado no log. (Chamar de dentro da fila do escritório.)
  */
 async function separarRepetidas(
   tenantId: string,
   itens: IntimacaoNormalizada[],
 ): Promise<{ gravar: IntimacaoNormalizada[]; jaNoBanco: string[] }> {
+  lembrarHashes(tenantId, itens);
   // 1) dentro do próprio lote: fica a primeira
   const doLote = new Map<string, string>();
   const semRepetir: IntimacaoNormalizada[] = [];
@@ -383,7 +405,10 @@ async function separarRepetidas(
     const k = chaveMesmaComunicacao(i);
     if (k) {
       const ja = doLote.get(k);
-      if (ja && ja !== i.djen_id) continue;
+      if (ja && ja !== i.djen_id) {
+        logger.info({ tenant: tenantId, descartada: i.djen_id, igualA: ja, processo: i.processo, data: i.data }, 'Intimação repetida pelo Diário (mesmo conteúdo, outro registro): não gravada');
+        continue;
+      }
       doLote.set(k, i.djen_id);
     }
     semRepetir.push(i);
@@ -397,7 +422,7 @@ async function separarRepetidas(
   for (let a = 0; a < procs.length; a += 100) {
     const { data, error } = await db
       .from('crm_intimacoes')
-      .select('djen_id, data, tribunal, processo, teor')
+      .select('djen_id, data, tribunal, orgao, tipo, processo, teor')
       .eq('tenant_id', tenantId)
       .in('processo', procs.slice(a, a + 100))
       .gte('data', datas[0])
@@ -406,7 +431,8 @@ async function separarRepetidas(
       .limit(1000);
     if (error) return { gravar: semRepetir, jaNoBanco: [] };
     for (const r of (data ?? []) as any[]) {
-      const k = chaveMesmaComunicacao(r);
+      // texto gravado cortado: só vale se a impressão digital do inteiro for conhecida (vista neste processo)
+      const k = chaveMesmaComunicacao({ ...r, teor_hash: hashesVistos.get(`${tenantId}|${r.djen_id}`) ?? null });
       if (k && !noBanco.has(k)) noBanco.set(k, String(r.djen_id));
     }
   }
@@ -415,8 +441,10 @@ async function separarRepetidas(
   for (const i of semRepetir) {
     const k = chaveMesmaComunicacao(i);
     const igual = k ? noBanco.get(k) : undefined;
-    if (igual && igual !== i.djen_id) jaNoBanco.push(igual);
-    else gravar.push(i);
+    if (igual && igual !== i.djen_id) {
+      logger.info({ tenant: tenantId, descartada: i.djen_id, igualA: igual, processo: i.processo, data: i.data }, 'Intimação repetida pelo Diário (igual a uma já gravada): não gravada');
+      jaNoBanco.push(igual);
+    } else gravar.push(i);
   }
   return { gravar, jaNoBanco };
 }
@@ -430,7 +458,8 @@ async function montarLinhas(
   const comIgn = await temColunaIgnorada();
   const ign = comIgn ? await processosIgnorados(tenantId) : new Set<string>();
   return itens.map((i) => {
-    const l: Record<string, unknown> = { tenant_id: tenantId, ...i };
+    const { teor_hash: _soMemoria, ...campos } = i;
+    const l: Record<string, unknown> = { tenant_id: tenantId, ...campos };
     if (opts.ref) l.oabs = [opts.ref];
     if (comIgn) l.ignorada = ign.has(soDig(i.processo));
     // Histórico antigo (importação de 1 ano) entra como já tratado: prazo
@@ -780,7 +809,12 @@ export async function rodarIntimacoes(): Promise<void> {
     }
     for (const t of tenants ?? []) {
       if (!t.oab_numero) continue;
-      await sincronizarEscritorio(t);
+      try {
+        await sincronizarEscritorio(t);
+      } catch (err) {
+        // um escritório com erro não pode deixar os outros sem a conferência do dia
+        logger.error({ err, tenant: t.id }, 'Falha ao conferir as intimações de um escritório (seguindo pros próximos)');
+      }
       await pausa(); // educação com a API pública
     }
   } finally {

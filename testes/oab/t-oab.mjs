@@ -60,6 +60,9 @@ let r;
   ok(ch(base) !== null && ch(base) === ch({ ...base, processo: '07000011120268020001', tribunal: ' tjal ', teor: '  ' + TX.replace(/ /g, '  ') }), 'mesma comunicação: mesmo tribunal, processo (com ou sem máscara), data e texto');
   ok(ch(base) !== ch({ ...base, teor: TX.replace('15 (quinze)', '5 (cinco)') }) && ch(base) !== ch({ ...base, data: '2026-12-19' }) && ch(base) !== ch({ ...base, processo: '0700002-11.2026.8.02.0001' }) && ch(base) !== ch({ ...base, tribunal: 'TRT19' }), 'texto, data, processo ou tribunal diferente = comunicação diferente (nunca junta dois prazos)');
   ok(ch({ ...base, teor: 'Fica intimado.' }) === null && ch({ ...base, processo: null }) === null && ch({ ...base, data: null }) === null && ch({ ...base, teor: null }) === null, 'sem texto suficiente, sem processo ou sem data: não afirma que é a mesma (não junta)');
+  ok(ch({ ...base, orgao: '1ª Vara', tipo: 'Intimação' }) === ch({ ...base, orgao: ' 1ª  vara ', tipo: 'INTIMAÇÃO' }) && ch({ ...base, orgao: '1ª Vara' }) !== ch({ ...base, orgao: '2ª Vara' }) && ch({ ...base, tipo: 'Intimação' }) !== ch({ ...base, tipo: 'Citação' }), 'órgão ou tipo diferente = comunicação diferente');
+  const LONGO = 'A'.repeat(4000);
+  ok(ch({ ...base, teor: LONGO }) === null && ch({ ...base, teor: LONGO, teor_hash: 'h1' }) !== null && ch({ ...base, teor: LONGO, teor_hash: 'h1' }) === ch({ ...base, teor: LONGO, teor_hash: 'h1' }) && ch({ ...base, teor: LONGO, teor_hash: 'h1' }) !== ch({ ...base, teor: LONGO, teor_hash: 'h2' }), 'texto que bateu no limite de 4.000 caracteres: só é "a mesma" se a impressão digital do texto INTEIRO for igual; sem ela, não junta');
 }
 
 // O Diário de mentira: P1 só da principal; P2 cita os dois advogados; P3 só da Dra. Ana; P4 da suplementar em SP; PT2 do outro escritório
@@ -232,6 +235,18 @@ av = await avisos(T2);
 await pub('DE', 0, ['77777/SP'], PROC, TXT.replace('15 (quinze)', '5 (cinco)'));
 await ate(async () => (await ints(T2)).some(p => p.djen_id === 'DE')); await espera(600);
 ok((await ints(T2)).filter(p => p.processo === PROC).length === 2 && (await avisos(T2)) === av + 1, 'mesmo processo e mesmo dia, mas texto diferente: é outra publicação — entra separada e avisa (não some prazo nenhum)', (await ints(T2)).filter(p => p.processo === PROC).map(p => p.djen_id));
+// textos LONGOS (o CRM guarda só os primeiros 4.000 caracteres): iguais no começo e diferentes no fim NÃO podem ser juntados
+const COMECO = 'Relatório do processo. '.repeat(200); // ~4.600 caracteres iguais
+const PROC3 = '0777777-77.2026.8.26.0100', PROC4 = '0788888-88.2026.8.26.0100', PROC5 = '0799999-99.2026.8.26.0100';
+await pub('DL1', 0, ['77777/SP'], PROC3, COMECO + 'DISPOSITIVO: prazo de 15 dias.'); await pub('DL2', 0, ['77777/SP'], PROC3, COMECO + 'DISPOSITIVO: prazo de 5 dias.');
+await pub('DL3', 0, ['77777/SP'], PROC4, COMECO + 'DISPOSITIVO: prazo de 10 dias.'); await pub('DL4', 0, ['77777/SP'], PROC4, COMECO + 'DISPOSITIVO: prazo de 10 dias.');
+// e a longa idêntica que chega por OABs diferentes (uma só pela principal, outra só pela adicional)
+await pub('DL5', 0, ['77777/SP'], PROC5, COMECO + 'DISPOSITIVO: vista às partes.'); await pub('DL6', 0, ['50000/RJ'], PROC5, COMECO + 'DISPOSITIVO: vista às partes.');
+await ate(async () => (await ints(T2)).some(p => p.processo === PROC5 && (p.oabs || []).length === 2), 15000); await espera(2600);
+const dl = (pr) => ints(T2).then(x => x.filter(p => p.processo === pr));
+ok(ids(await dl(PROC3)) === 'DL1,DL2' && (await dl(PROC3)).every(p => p.teor.length === 4000 && !('teor_hash' in p)), 'textos longos iguais nos primeiros 4.000 caracteres e DIFERENTES no fim: as duas entram (não some o segundo prazo)', (await dl(PROC3)).map(p => [p.djen_id, p.teor.length, Object.keys(p).includes('teor_hash')]));
+ok((await dl(PROC4)).length === 1, 'textos longos idênticos por inteiro: entra uma só', ids(await dl(PROC4)));
+ok((await dl(PROC5)).length === 1 && JSON.stringify((await dl(PROC5))[0].oabs) === '["77777/SP","50000/RJ"]', 'texto longo idêntico que chega por duas OABs diferentes: uma linha só, com as duas marcas', (await dl(PROC5)).map(p => [p.djen_id, p.oabs]));
 for (let i = 0; i < 320; i++) await post(PG + '/_semear', { tab: 'crm_intimacoes', linha: { tenant_id: T2, djen_id: 'LOTE' + i, data: dia(60), processo: '9' + String(i).padStart(6, '0') + '-00.2026.8.26.0001', tribunal: 'TJSP', oabs: ['77777/SP', '50000/RJ'] } });
 for (let i = 0; i < 5; i++) await post(PG + '/_semear', { tab: 'crm_intimacoes', linha: { tenant_id: T2, djen_id: 'SO' + i, data: dia(60), processo: '8' + String(i).padStart(6, '0') + '-00.2026.8.26.0001', tribunal: 'TJSP', oabs: ['50000/RJ'] } });
 const idRJ = (await extras(T2)).find(o => o.numero === '50000').id;

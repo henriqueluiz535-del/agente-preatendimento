@@ -200,9 +200,24 @@ export async function oabsExtras(tenantId: string): Promise<OabExtra[]> {
 const filas = new Map<string, Promise<unknown>>();
 export function naFilaDoEscritorio<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
   const antes = filas.get(tenantId) ?? Promise.resolve();
-  const minha = antes.then(fn, fn);
-  // quem vem depois espera esta terminar — ou 2 minutos, pra um banco travado não parar o radar do escritório
-  const livre = Promise.race([minha.then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, 120_000).unref?.())]);
+  // quem vem depois espera esta terminar — ou 2 minutos depois de ela COMEÇAR, pra um banco travado não
+  // parar o radar do escritório
+  let soltar: () => void = () => {};
+  const estouro = new Promise<void>((r) => {
+    soltar = r;
+  });
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const rodar = (): Promise<T> => {
+    relogio = setTimeout(soltar, 120_000);
+    relogio.unref?.();
+    return fn();
+  };
+  const minha = antes.then(rodar, rodar);
+  const desligar = (): void => {
+    if (relogio) clearTimeout(relogio);
+  };
+  minha.then(desligar, desligar);
+  const livre = Promise.race([minha.then(() => undefined, () => undefined), estouro]);
   filas.set(tenantId, livre);
   livre.then(() => {
     if (filas.get(tenantId) === livre) filas.delete(tenantId);
@@ -239,7 +254,8 @@ async function marcarAntigasDaPrincipal(tenantId: string): Promise<boolean> {
 async function oabValeAgora(tenantId: string, numero: string, uf: string, extraId?: string | null): Promise<boolean | null> {
   const { data: tn, error } = await db.from('tenants').select('oab_numero, oab_uf').eq('id', tenantId).maybeSingle();
   if (error) return null;
-  const ehPrincipal = !!tn?.oab_numero && soDig(tn.oab_numero) === numero && String(tn.oab_uf ?? '').toUpperCase() === uf;
+  if (!tn?.oab_numero) return false; // radar desligado: nada é gravado, nem de adicional que tenha sobrado
+  const ehPrincipal = soDig(tn.oab_numero) === numero && String(tn.oab_uf ?? '').toUpperCase() === uf;
   if (!extraId) return ehPrincipal;
   if (ehPrincipal) return true; // a adicional foi promovida a principal no meio do caminho: continua valendo
   const { data: o, error: eO } = await db.from('crm_oabs').select('id').eq('id', extraId).eq('tenant_id', tenantId).maybeSingle();
@@ -432,6 +448,16 @@ export async function sincronizarIntimacoes(
     if (vale === null) return { n: -2 };
     // publicações antigas da principal, sem marca: ganham a dela antes de qualquer OAB mexer nelas
     if (ref && !(await marcarAntigasDaPrincipal(tenant.id))) return { n: -2 };
+    // As publicações da principal podem ter saído (radar desligado e religado, OAB trocada e destrocada)
+    // enquanto o Diário respondia. Se agora ela está "do zero" e esta consulta não foi a de 30 dias, não
+    // grava: a busca completa que a própria troca dispara faz a carga certa, sem aviso de "novas".
+    if (!extra && !primeiraSync) {
+      let qc2 = db.from('crm_intimacoes').select('id', { count: 'exact', head: true }).eq('tenant_id', tenant.id);
+      if (ref) qc2 = qc2.contains('oabs', [ref]);
+      const { count: agora, error: eC } = await qc2;
+      if (eC) return { n: -2 };
+      if ((agora ?? 0) === 0 && !jaConferidas.has(chave)) return { n: 0 };
+    }
     let inseridas: any[] = [];
     if (itens.length) {
       const linhas = await montarLinhas(tenant.id, itens, { ref });

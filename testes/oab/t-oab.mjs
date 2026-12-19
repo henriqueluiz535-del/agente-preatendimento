@@ -177,14 +177,23 @@ await post(PG + '/_falha', { tabs: [] });
 
 // a adicional vira a principal (o advogado da principal saiu do escritório): as publicações dela ficam, com o que já foi tratado
 await call('fran', 'POST', '/intimacoes/' + (await umaInt('P4')).id + '/tratar');
-r = await call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' }); await espera(600);
-ok(r.st === 200 && (await db()).tenants.find(t => t.id === T).oab_numero === '33333' && (await extras()).length === 0, 'tornar principal uma OAB que era adicional: ela muda de lugar (sai da lista de adicionais)', [r, await extras()]);
+// (dois pedidos iguais ao mesmo tempo, como duas abas abertas: o segundo não pode apagar o que o primeiro preservou)
+const [c1, c2] = await Promise.all([call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' }), call('fran', 'POST', '/intimacoes/config', { oab: '33333', uf: 'SP' })]); await espera(600); r = c1;
+ok(c1.st === 200 && c2.st === 200 && (await db()).tenants.find(t => t.id === T).oab_numero === '33333' && (await extras()).length === 0, 'tornar principal uma OAB que era adicional (pedido duplicado ao mesmo tempo): ela muda de lugar e sai da lista de adicionais', [c1, c2, await extras()]);
 ok(ids(await ints()) === 'P4,P8,PX2' && (await umaInt('P4')).tratada === true, 'as publicações dela continuam, inclusive a que já estava tratada; só as da principal antiga saem (P9)', [ids(await ints()), await umaInt('P4')]);
+
+// no outro escritório: um administrador promove a OAB adicional a principal e, no mesmo instante, outro manda removê-la
+for (let i = 0; i < 3; i++) await post(PG + '/_semear', { tab: 'crm_intimacoes', linha: { tenant_id: T2, djen_id: 'EX' + i, data: dia(60), processo: '7' + String(i).padStart(6, '0') + '-00.2026.8.19.0001', tribunal: 'TJRJ', oabs: ['50001/RJ'] } });
+const id50001 = (await extras(T2)).find(o => o.numero === '50001').id;
+const pProm = call('intruso', 'POST', '/intimacoes/config', { oab: '50001', uf: 'RJ' }); await espera(15);
+const pRem = call('intruso', 'DELETE', '/intimacoes/oabs/' + id50001);
+const [rProm, rRem] = await Promise.all([pProm, pRem]); await espera(500);
+ok(rProm.st === 200 && rRem.st === 404 && (await ints(T2)).filter(p => p.djen_id.startsWith('EX')).length === 3 && (await db()).tenants.find(t => t.id === T2).oab_numero === '50001', 'promover e remover a mesma OAB ao mesmo tempo: a remoção chega atrasada, responde 404 e NÃO apaga as publicações da nova principal', [rProm.st, rRem.st, (await ints(T2)).length]);
 
 // desativar o radar: tudo do escritório sai, o outro escritório fica intacto
 r = await call('fran', 'DELETE', '/intimacoes/config');
 ok(r.st === 200 && (await ints()).length === 0 && (await extras()).length === 0 && (await db()).tenants.find(t => t.id === T).oab_numero === null, 'desativar o radar: saem as publicações e as OABs adicionais do escritório', r);
-ok((await ints(T2)).length >= 1 && (await extras(T2)).length === 9 && (await db()).tenants.find(t => t.id === T2).oab_numero === '77777', 'o outro escritório continua com tudo dele');
+ok((await ints(T2)).filter(p => p.djen_id.startsWith('EX')).length === 3 && (await extras(T2)).length === 8 && (await db()).tenants.find(t => t.id === T2).oab_numero === '50001', 'o outro escritório continua com tudo dele');
 r = await call('fran', 'POST', '/intimacoes/oabs', { oab: '22222', uf: 'AL' }); ok(r.st === 400 && /principal/.test(r.j.error), 'sem OAB principal não dá pra cadastrar adicional (400)', r);
 
 // religar o radar com a mesma OAB: a recarga dos últimos 30 dias não pode virar aviso de "intimações novas"
